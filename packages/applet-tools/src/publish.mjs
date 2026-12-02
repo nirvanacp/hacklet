@@ -79,7 +79,7 @@ async function requireLockedCopies(root, packages) {
     const want = key && locked[key];
     const have = key && installed[key];
     requireValue(want && have && want.resolved === have.resolved && want.integrity === have.integrity,
-      `The installed ${name} (${file}) is not the copy ${path.join(root, LOCKFILE)} names, for example after npm run workspace -- link-framework. Run npm ci in ${root}.`);
+      `The installed ${name} (${file}) is not the copy ${path.join(root, LOCKFILE)} names, for example after let/scripts/link-framework.mjs. Run npm ci in ${root}.`);
   }
 }
 
