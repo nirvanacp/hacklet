@@ -1,6 +1,7 @@
 /**
  * The version of every serialized boundary. Only the developer changes these values;
- * `crates/contracts` holds the same constants and `tools/check-packages.mjs` compares the two.
+ * the Genesis runtime's `crates/contracts` holds the same constants and its `tools/check-packages.mjs`
+ * compares the two.
  */
 export const COMPAT = {
   manifestSchema: 6,     // applet.json shape

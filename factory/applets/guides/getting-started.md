@@ -162,15 +162,25 @@ The release build of Genesis refuses development installs. It installs the apple
 
 `create` already put this kit in the applet's `let/` directory. `npx let-applet kit export --out <new-directory>` writes another copy: `AGENTS.md`, `README.md`, `factory/` and `kit.json` with the matching versions. Give a coding agent the path to `AGENTS.md`.
 
-## Working inside a Genesis checkout
+## Working in a workspace
 
-This section is for Genesis platform developers, who change the framework and the applets in one checkout. Applet builders skip it.
+This section is for Genesis platform developers, who change the framework and applets side by side. Applet builders skip it.
 
-```sh
-npm run workspace -- setup              # clone Let and the applets, npm ci in the applets
-npm ci                                  # the Let packages at the Genesis root
-npm run workspace -- link-framework     # install packed copies of let/packages/* into the applets
-npm run workspace -- unlink-framework   # npm ci in the applets, back to the npm versions
+A workspace is a folder that holds the Let checkout, the runtime checkout and an `applets/` folder of applet repositories, each its own git repository:
+
+```
+<workspace>/
+  let/        this repository
+  runtime/    the Genesis runtime
+  applets/    applet repositories, at any depth; a repository holds one applet or several
 ```
 
-The applets directory is its own npm workspace and installs the Let packages from npm. `link-framework` replaces them with copies of the checkout's `let/packages/*` without changing `package.json` or the lockfile; a Genesis debug build runs it by itself when the framework files changed. `publish` refuses tools and an SDK that differ from the lockfile, so run `unlink-framework` before publishing.
+```sh
+(cd let && npm install)                                          # the framework's own dependencies
+node let/scripts/link-framework.mjs applets/<repository>          # install packed copies of let/packages/* into the repository
+node let/scripts/link-framework.mjs applets/<repository> --ensure # the same, only when the framework files changed
+node let/scripts/link-framework.mjs applets/<repository> --unlink # npm ci, back to the npm versions
+node let/scripts/applet-servers.mjs applets/<repository> [--device <serial>] [--check | --stop]
+```
+
+`link-framework` replaces the npm copies of the Let packages in the repository's `node_modules` with copies of the checkout's `let/packages/*` without changing `package.json` or the lockfile; a Genesis debug build runs it by itself for the applets it bundles when the framework files changed. `publish` refuses tools and an SDK that differ from the lockfile, so run `--unlink` before publishing. `applet-servers` starts, checks or stops the computer-side backends an applet declares, and has nothing to do for servelets, which run on the phone.

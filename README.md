@@ -186,7 +186,7 @@ You need Node 24.15.0 or later, `adb` from the Android SDK platform tools, an An
 - Go 1.24 or later, to build servelets
 - The Genesis developer build, `genesis-<version>-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/genesis/releases), on an Android device or emulator reachable over `adb`, to install and try applets
 
-You don't need this repository or the Genesis repository to build an app. The packages are published to npm; until their first release is there, install tarballs made with `npm pack` from a Let checkout instead:
+You don't need this repository or the Genesis repository to build an app. The packages are published to npm; until their first release is there, install tarballs made with `npm pack` from a Let checkout instead; `node scripts/link-framework.mjs <applet directory>` does that for you:
 
 | Package | Install |
 | --- | --- |
@@ -207,7 +207,7 @@ This release matches manifest schema 6, bundle format 3, document protocol 2 and
 
 ## Contributing
 
-Changes to the packages, the tools, the Go library and the factory guidance are Genesis platform work. Follow the root `AGENTS.md` of the Genesis workspace. When a change alters what applet or servelet authors can do, update the matching guides in `factory/` in the same change. Pull requests go to `develop`.
+Changes to the packages, the tools, the Go library and the factory guidance are Genesis platform work. Follow `AGENTS.md` in the Genesis runtime repository, which holds the rules for the whole workspace. When a change alters what applet or servelet authors can do, update the matching guides in `factory/` in the same change. Pull requests go to `develop`.
 
 ## Licence
 
