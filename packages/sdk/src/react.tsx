@@ -478,13 +478,19 @@ export function useScrollMemory() {
   // A history index is reused by the next page pushed or replaced there: a position recorded on
   // another URL under the same key belongs to that earlier page.
   const url = router ? entryUrl(router, screen) : state.url;
+  // The element and key the callback last ran with: a new URL on the same key and element is the
+  // same entry whose URL changed (`replaceState`, a redirect), which keeps its position.
+  const shown = useRef<{ element: HTMLElement; key: string } | null>(null);
   return useCallback((element: HTMLElement | null) => {
     if (!element) return;
+    const sameEntry = shown.current?.element === element && shown.current.key === key;
+    shown.current = { element, key };
     const stored = scroll.get(key);
-    const target = stored && stored.url === url ? stored.top : 0;
+    if (sameEntry && stored && stored.url !== url) scroll.set(key, { url, top: stored.top });
+    const target = stored && (stored.url === url || sameEntry) ? stored.top : 0;
     let restoring = target > 0;
     // The element may be reused from the previous screen, which leaves its offset.
-    if (!restoring) element.scrollTop = 0;
+    if (!restoring && !sameEntry) element.scrollTop = 0;
     const started = performance.now();
     let frame = 0;
     const restore = () => {
