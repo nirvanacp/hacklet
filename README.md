@@ -2,12 +2,14 @@
 
 Let is a framework for building phone apps on top of live websites. Your app draws its own screens, while the real website runs underneath in the same session, signed in as the user. Your code reads the website's pages into JSON records and acts on them with clicks and form fills. Pages your app doesn't customize appear as the website itself.
 
-Let apps run in [Genesis](https://github.com/nirvanacp/genesis), an Android app. Let holds everything an app author needs: the SDK, the build tools, the Go library for backends, and the instructions coding agents follow to build an app from a plain description.
+Let apps run in [Genesis](https://github.com/nirvanacp/runtime), an Android app. Let holds everything an app author needs: the SDK, the build tools, the Go library for backends, and the instructions coding agents follow to build an app from a plain description.
+
+Let is for developers who want a better phone app for a website they use, and for coding agents building one on their behalf. You need no access to the website's code or API: the app works with the pages the website already serves.
 
 ## An app has two parts
 
 - **An applet** is the UI and the page logic. It is a web app in any framework, plus an optional page module that runs inside the website's pages and turns them into records.
-- **A servelet** is the app's own backend, when it needs one: a small Go service with its own SQLite database. Genesis runs it on the phone as WebAssembly, so there is no server to host.
+- **A servelet** is the app's own backend, when it needs one: a small Go service with a SQLite database. Genesis runs it on the phone as WebAssembly, so there is no server to host. Genesis keeps one instance and one database per servelet id, shared by every applet that bundles that servelet; `servelet.Caller(r)` names the applet behind each request.
 
 Where data lives decides which parts an app needs:
 
@@ -65,7 +67,8 @@ function Stories() {
   const stories = useWatch<never, { title: string; url: string }>(
     "home:stories", { reader: "stories" }, { context: "primary", when: [{ pattern: "/" }] },
   );
-  if (stories.status !== "ready") return <p role="status">Loading…</p>;
+  if (stories.status === "error") return <p role="alert">This page couldn't be read.</p>;
+  if (stories.status === "loading") return <p role="status">Loading…</p>;
   return (
     <ul>
       {stories.order.map(key => (
@@ -121,16 +124,31 @@ The applet declares it as a service and calls it like any HTTP backend. `let-app
 
 The tools refuse a choice that isn't implemented and name the ones that are. The table comes from [`packages/core/src/choices.ts`](packages/core/src/choices.ts).
 
-## Packages
+## The parts of Let
+
+Let has three parts: the npm packages, the Go servelet library, and the factory guidance. Each package has its own reference:
 
 | Path | Package | What it is |
 | --- | --- | --- |
-| `packages/sdk` | `@nirvanacp/sdk` | The applet client (`@nirvanacp/sdk`), the page agent and page modules (`/page`), the router helper (`/router`) and React bindings (`/react`) |
-| `packages/core` | `@nirvanacp/core` | Shared rules with no DOM: manifest and servelet validation, route matching, the presentation coordinator, protocol types, the bundle format, the compatibility table and the choice tree |
-| `packages/applet-tools` | `@nirvanacp/applet-tools` | The `let-applet` command, also installed as `genesis-applet` |
-| `packages/servelet-tools` | `@nirvanacp/servelet-tools` | The `let-servelet` command |
-| `go/servelet` | `github.com/nirvanacp/let/go/servelet` | The Go library every servelet imports: `Serve`, `DB`, `Migrate`, `JSON`, `Fail`, `Logf` |
-| `factory/` | | Instructions, guides, skills and templates for building applets and servelets |
+| [`packages/sdk`](packages/sdk/README.md) | `@nirvanacp/sdk` | The applet client (`@nirvanacp/sdk`), the page agent and page modules (`/page`), the router (`/router`) and React bindings (`/react`) |
+| [`packages/core`](packages/core/README.md) | `@nirvanacp/core` | Shared rules with no DOM: manifest and servelet validation, route matching, the presentation coordinator, protocol types, the bundle format, the compatibility table and the choice tree |
+| [`packages/applet-tools`](packages/applet-tools/README.md) | `@nirvanacp/applet-tools` | The `let-applet` command, also installed as `genesis-applet` |
+| [`packages/servelet-tools`](packages/servelet-tools/README.md) | `@nirvanacp/servelet-tools` | The `let-servelet` command |
+| [`go/servelet`](go/servelet/README.md) | `github.com/nirvanacp/let/go/servelet` | The Go library every servelet imports: `Serve`, `Caller`, `OnErase`, `DB`, `Migrate`, `JSON`, `Fail`, `Logf` |
+| [`factory/`](factory/) | | Instructions, guides, skills and templates for building applets and servelets |
+
+The factory guides most people start with:
+
+| Guide | What it covers |
+| --- | --- |
+| [Getting started](factory/applets/guides/getting-started.md) | From an empty folder to an applet on a phone |
+| [Page modules](factory/applets/guides/page-modules.md) | Readers and commands that run in the website's page |
+| [Navigation](factory/applets/guides/navigation.md) | Routes, contexts, Back and the router |
+| [Services and data](factory/applets/guides/services-and-data.md) | Document storage, services and servelets |
+| [SDK reference](factory/applets/guides/sdk-reference.md) | Every SDK call, in guide form |
+| [Verification](factory/applets/guides/verification.md) | Checking an applet on a device |
+| [Publishing](factory/applets/guides/publishing.md) | Publishing and releasing an applet |
+| [Servelet contract](factory/servelets/guides/contract.md), [data](factory/servelets/guides/data.md), [Go](factory/servelets/guides/go.md) | Routes and errors, tables and migrations, the Go library |
 
 ## Tools
 
@@ -141,7 +159,7 @@ The tools refuse a choice that isn't implemented and name the ones that are. The
 | `create <dir> --origin <https://host>` | Starts an applet from the `react` (default) or `vanilla` template |
 | `check <dir>` | Checks compatibility and the manifest, type-checks, and loads the page module |
 | `build <dir>` | Bundles the UI, the page module and any local servelets into `dist/` |
-| `dev install <dir> --device <serial>` | Sends the last build to the Genesis developer build over `adb`, which applies it without a restart. Add `--application app.nirvana.genesis.dev` |
+| `dev install <dir> --device <serial>` | Sends the last build to a debuggable Genesis over `adb` and waits for its receipt. Add `--application app.nirvana.genesis.dev` for Genesis Dev |
 | `dev status`, `dev cookies` | Lists installed applets; copies a desktop Chrome sign-in into the developer build |
 | `publish <dir>`, `release <dir>` | Writes the published build and tags the version for GitHub release |
 | `kit export --out <dir>` | Writes the applet guidance with its version record |
@@ -161,11 +179,11 @@ Every command accepts `--json`. `check` and `build` run the project's own code, 
 
 You need Node 24.15.0 or later, `adb` from the Android SDK platform tools, an Android emulator or a phone with USB debugging, and Go 1.24 or later if the app needs a servelet. The tools are tested on macOS; Linux is expected to work; Windows is untested.
 
-1. Download `genesis-<version>-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/genesis/releases) and install it: `adb -s <serial> install genesis-<version>-developer.apk`. `adb devices` lists the serials.
+1. Download `genesis-0.3.0-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/runtime/releases) and install it: `adb -s <serial> install genesis-0.3.0-developer.apk`. `adb devices` lists the serials. This is Genesis Dev (`app.nirvana.genesis.dev`), which installs beside the regular app and accepts development installs; the regular `genesis-0.3.0.apk` refuses them.
 2. Create, check, build and install an applet:
 
    ```sh
-   npx @nirvanacp/applet-tools create my-applet --origin https://news.ycombinator.com --ci
+   npx @nirvanacp/applet-tools@0.3.0 create my-applet --origin https://news.ycombinator.com --ci
    cd my-applet
    npm install
    npx let-applet check .
@@ -178,13 +196,22 @@ You need Node 24.15.0 or later, `adb` from the Android SDK platform tools, an An
 3. For a backend, start a servelet next to the applet: `npx @nirvanacp/servelet-tools create servelets/notes`, then follow the [servelet factory](factory/servelets/README.md).
 4. Give a coding agent `my-applet/let/AGENTS.md` and a request in your own words.
 
-**Compatibility.** Genesis and the Let packages share one version line. An applet built with tools `0.3.x` runs on Genesis `0.3.x`; `dev install` and `dev status` report a mismatch. An applet's own version in its `package.json` is yours to choose and is independent of both.
+## Compatibility with Genesis
+
+Genesis and the Let packages share one version line: Let 0.3.0 builds applets for Genesis 0.3.0. Two checks enforce it:
+
+| Check | Compares | On a difference |
+| --- | --- | --- |
+| `let-applet check` and `build` | `applet.json`'s `schemaVersion` and the `@nirvanacp/sdk` version (declared and installed) with the tools | `APPLET_INCOMPATIBLE`, before anything is built |
+| Genesis, on import and on every launch | The bundle's format (3), manifest schema (6), document protocol (2) and page control API (1) with its own | The applet is listed as needing an update (or a newer Genesis) and does not launch; `dev install` and `dev status` show each mismatch |
+
+An applet's own version in its `package.json` is yours to choose and is independent of both.
 
 ## Requirements and install
 
 - Node 24.15.0 or later
 - Go 1.24 or later, to build servelets
-- The Genesis developer build, `genesis-<version>-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/genesis/releases), on an Android device or emulator reachable over `adb`, to install and try applets
+- The Genesis developer build, `genesis-0.3.0-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/runtime/releases), on an Android 8.0 (API 26) or later device or emulator reachable over `adb`, to install and try applets
 
 You don't need this repository or the Genesis repository to build an app. The packages are published to npm; until their first release is there, install tarballs made with `npm pack` from a Let checkout instead; `node scripts/link-framework.mjs <applet directory>` does that for you:
 
