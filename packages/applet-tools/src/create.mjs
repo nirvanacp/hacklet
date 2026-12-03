@@ -91,7 +91,7 @@ export const HOME_PAGES = [{ pattern: "/" }];
 
 const REACT_MAIN = `import { memo } from "react";
 import { record } from "@nirvanacp/sdk";
-import { mount, useGenesis, usePending, useRecord, useRouter, useWatch, ScrollMemory } from "@nirvanacp/sdk/react";
+import { mount, useGenesis, usePending, useRecord, useWatch, ScreenStack, ScrollMemory } from "@nirvanacp/sdk/react";
 import type { Link } from "./page";
 import { HOME_PAGES, ROUTES } from "./routes";
 import "./theme.css";
@@ -129,13 +129,15 @@ function Home() {
   );
 }
 
-/** A URL without a route shows the website itself, so only routed screens render here. */
+/** Each screen id's component. A URL without a route shows the website itself, so only routed screens render. */
+const SCREENS = { home: Home };
+
+/** The stack keeps the screens under the front one mounted and animates push, pop and tab changes. */
 function App() {
-  const { screen } = useRouter();
-  return screen?.id === "home" ? <Home /> : null;
+  return <ScreenStack screens={SCREENS} />;
 }
 
-void mount(<App />, { router: { routes: ROUTES, viewTransitions: true } });
+void mount(<App />, { router: { routes: ROUTES } });
 `;
 
 const VANILLA_MAIN = `import { connect, record, type WatchValue } from "@nirvanacp/sdk";
@@ -213,8 +215,8 @@ void start();
 const THEME = `:root { color-scheme: light dark; --paper: #ffffff; --ink: #182026; --line: #e6e9ec; }
 @media (prefers-color-scheme: dark) { :root { --paper: #171a1c; --ink: #e7e9ea; --line: #303438; } }
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
-#root, .screen { height: 100%; }
-.screen { overflow-y: auto; padding: 16px; box-sizing: border-box; }
+#root { position: relative; height: 100%; }
+.screen { height: 100%; flex: 1; min-height: 0; overflow-y: auto; padding: 16px; box-sizing: border-box; }
 /* The shell's floating menu button covers the top-right corner. */
 .screen::before { content: ""; float: right; width: 44px; height: 44px; }
 .notice { padding: 16px; }
@@ -228,7 +230,7 @@ button, a, [role="button"] { touch-action: manipulation; -webkit-tap-highlight-c
 button:focus-visible { outline: 2px solid var(--genesis-accent, #2f6fde); }
 /* Images reserve their box from width and height, so a late load never shifts the list. */
 img { max-width: 100%; height: auto; }
-/* Screen changes cross-fade briefly (the router's viewTransitions option). */
+/* Without React, screen changes cross-fade briefly (the router's viewTransitions option); with React, the ScreenStack animates them. */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; } }
 `;

@@ -67,7 +67,7 @@ Each routed screen draws every state below, in this order of precedence ([presen
 
 - Back closes the open menu, sheet or dialog first, then returns to the previous entry at once with its scroll position (`ScrollMemory`). It never waits for an animation or a page ([navigation](navigation.md#back)).
 - Reselecting the current tab returns to its start page, then scrolls to the top.
-- Screen changes take their motion from where the screens sit: push, pop, fade through, drawer, sheet ([motion](motion.md#screen-transitions), `Stage` in the [UI kit](ui-kit.md#motion-stage)).
+- Screen changes take their motion from where the screens sit: push, pop, fade through, drawer, sheet ([motion](motion.md#screen-transitions), with `ScreenStack` and `SheetHost` from `@nirvanacp/sdk/react`).
 - Loaders follow the data state: kept data shows at once as `stale`, a skeleton only when nothing is known (`loading`), a progress bar after 250 ms when content is, a spinner inside Load more, an ongoing label on the control that runs ([motion](motion.md#loaders)).
 - Pull to refresh where the product has it, plus a labeled Refresh control.
 - Reduced motion swaps at once and keeps every state change, including pseudo-element animations such as a progress bar's `::before` ([motion](motion.md#reduced-motion)).

@@ -1,5 +1,4 @@
 import {
-  createContext,
   memo,
   useCallback,
   useContext,
@@ -20,32 +19,17 @@ import { connect, type ConnectOptions, type Genesis } from "./client/session.js"
 import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
 import { createRouter, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
 import type { Storage, StorageBatch, StoredDocument } from "./types.js";
+import { noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useGated, useRouterValue, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
 
 /**
  * `@nirvanacp/sdk/react`: React bindings over the client. Every hook reads the client of the
  * surrounding `GenesisProvider`; `mount` connects and renders in one call.
  */
 
-interface Runtime {
-  genesis: Genesis;
-  router: Router | null;
-  /** Watches opened by `useWatch`, by context and id, so `useRecord` can read them. */
-  watches: Registry;
-  /** Scroll positions by screen key, with the URL of the entry they were recorded on. */
-  scroll: Map<string, { url: string; top: number }>;
-}
-
-const RuntimeContext = createContext<Runtime | null>(null);
 
 export function GenesisProvider({ genesis, router, children }: { genesis: Genesis; router?: Router | null; children?: ReactNode }) {
   const runtime = useMemo<Runtime>(() => ({ genesis, router: router ?? null, watches: createRegistry(), scroll: new Map() }), [genesis, router]);
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
-}
-
-function useRuntime(): Runtime {
-  const runtime = useContext(RuntimeContext);
-  if (!runtime) throw new Error("Genesis hooks need mount or GenesisProvider");
-  return runtime;
 }
 
 /** The connected client of the surrounding `GenesisProvider`. */
@@ -92,11 +76,9 @@ export async function mount(element: ReactNode, options: MountOptions = {}): Pro
 
 // ---- Contexts -----------------------------------------------------------------------------------
 
-const noSubscribe = () => () => {};
-
 /** The router's version, so a hook re-renders on its changes; 0 without a router. */
 function useRouterVersion(router: Router | null): number {
-  return useSyncExternalStore(router ? router.subscribe : noSubscribe, () => router?.version ?? 0);
+  return useSyncExternalStore(useGated(router ? router.subscribe : noSubscribe), () => router?.version ?? 0);
 }
 
 /**
@@ -106,28 +88,8 @@ function useRouterVersion(router: Router | null): number {
 function useContextHandle(contextId?: string): ContextHandle {
   const { genesis, router } = useRuntime();
   const follows = contextId === undefined && router !== null;
-  const active = useSyncExternalStore(follows ? router.subscribe : noSubscribe, () => router?.state.active);
+  const active = useSyncExternalStore(useGated(follows ? router.subscribe : noSubscribe), () => router?.state.active);
   return genesis.context(contextId ?? active);
-}
-
-/**
- * A value derived from the router, re-rendering only when `same` says it changed. The value
- * returned stays the same object while it is unchanged.
- */
-function useRouterValue<T>(router: Router, select: (router: Router) => T, same: (a: T, b: T) => boolean = Object.is): T {
-  const last = useRef<{ value: T } | null>(null);
-  const snapshot = () => {
-    const value = select(router);
-    if (last.current && same(last.current.value, value)) return last.current.value;
-    last.current = { value };
-    return value;
-  };
-  return useSyncExternalStore(router.subscribe, snapshot);
-}
-
-function requireRouter(router: Router | null, hook: string): Router {
-  if (!router) throw new Error(`${hook} needs a router: pass \`router\` to mount or GenesisProvider`);
-  return router;
 }
 
 function sameScreen(a: CurrentScreen | null, b: CurrentScreen | null): boolean {
@@ -146,16 +108,10 @@ function handleAt(runtime: Runtime, contextId?: string): ContextHandle {
 /** A context's state, the active context by default. */
 export function useContextState(contextId?: string): ContextState {
   const handle = useContextHandle(contextId);
-  return useSyncExternalStore(handle.subscribe, () => handle.state);
+  return useSyncExternalStore(useGated(handle.subscribe), () => handle.state);
 }
 
 // ---- Watches ------------------------------------------------------------------------------------
-
-interface Registry {
-  get(context: string, id: string): Watch | undefined;
-  add(context: string, watch: Watch): () => void;
-  subscribe(listener: () => void): () => void;
-}
 
 function createRegistry(): Registry {
   const watches = new Map<string, { watch: Watch; refs: number }>();
@@ -208,7 +164,7 @@ export function useWatch<V = unknown, R = unknown>(id: string, spec: ReadSpec, o
       setWatch(current => (current === opened ? null : current));
     };
   }, [handle, id, json, watches]);
-  const value = useSyncExternalStore(watch ? watch.subscribe : noSubscribe, () => watch?.get() ?? EMPTY);
+  const value = useSyncExternalStore(useGated(watch ? watch.subscribe : noSubscribe), () => watch?.get() ?? EMPTY);
   return value as WatchValue<V, R>;
 }
 
@@ -239,7 +195,7 @@ export function useRecord<R = unknown>(watchId: string, key: string, contextId?:
     follow();
     return () => { stopRegistry(); stopWatch(); };
   }, [watches, handle, watchId]);
-  return useSyncExternalStore(subscribe, () => watches.get(handle.id, watchId)?.get().records[key] as R | undefined);
+  return useSyncExternalStore(useGated(subscribe), () => watches.get(handle.id, watchId)?.get().records[key] as R | undefined);
 }
 
 export interface CommandOptions {
@@ -262,7 +218,7 @@ export function useCommand<A = unknown, T = unknown>(name: string, contextId?: s
 /** The inputs that have not settled in a context, only those on `target` when given; for optimistic display. */
 export function usePending(target?: Locator, contextId?: string): readonly PendingInput[] {
   const handle = useContextHandle(contextId);
-  return useSyncExternalStore(handle.subscribePending, () => handle.pending(target));
+  return useSyncExternalStore(useGated(handle.subscribePending), () => handle.pending(target));
 }
 
 // ---- Router -------------------------------------------------------------------------------------
@@ -343,10 +299,15 @@ export function useRouterActions(): RouterActions {
   }), [router]);
 }
 
-/** The screen to render, re-rendering only when it changes: another screen, or new params. */
+/**
+ * The screen to render, re-rendering only when it changes: another screen, or new params. Inside
+ * a `ScreenStack` it is the screen the component belongs to, also while another covers it.
+ */
 export function useScreen(): CurrentScreen | null {
+  const own = useContext(StackScreenContext);
   const router = requireRouter(useRuntime().router, "useScreen");
-  return useRouterValue(router, r => r.screen(), sameScreen);
+  const current = useRouterValue(router, r => r.screen(), sameScreen);
+  return own ?? current;
 }
 
 /** The router's latest screen change, re-rendering when a new one starts. */
@@ -555,7 +516,9 @@ export function useScrollMemory() {
   const { router, scroll } = useRuntime();
   useRouterVersion(router);
   const state = useContextState();
-  const screen = router?.screen() ?? null;
+  // In a `ScreenStack` a screen keeps its own key while another covers it.
+  const own = useContext(StackScreenContext);
+  const screen = own ?? router?.screen() ?? null;
   const key = router ? screen?.key ?? `${router.state.active}:none` : `${state.id}:${state.index}`;
   const context = router ? (screen && !screen.overlay ? screen.context : null) : state.id;
   // A history index is reused by the next page pushed or replaced there: a position recorded on
@@ -789,4 +752,7 @@ export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute,
 export type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 export type { Genesis } from "./client/session.js";
 export { watchStatus } from "./client/watch.js";
+export { useScreenActive } from "./react/runtime.js";
+export { ScreenStack, SheetHost } from "./react/stack.js";
+export type { ScreenPresentation, ScreenStackProps, SheetHostProps } from "./react/stack.js";
 export type { DataStatus, WatchValue } from "./client/watch.js";
