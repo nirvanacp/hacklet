@@ -1,20 +1,97 @@
-# Publishes the four framework packages to npm when a `v<version>` tag is pushed. The tag must
-# equal FRAMEWORK_VERSION in packages/core/src/compat.ts and the version of every package.
+# Releases Let when a commit lands on `main`: publishes the four framework packages to npm and
+# tags the version `v<version>` with a GitHub Release. The version is the one every package's
+# package.json and FRAMEWORK_VERSION in packages/core/src/compat.ts name; they must agree.
+# A run does nothing when every package is already on npm at that version and its tag and
+# release exist, so merging to `main` without raising the version releases nothing.
 # A publish is permanent: the job stops at the first failure, and a rerun skips each package
-# whose version is already on npm.
+# whose version is already on npm, then creates the tag and the release that are missing.
 name: Publish npm packages
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# One release at a time; a later run waits for the running one instead of cancelling it.
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
 jobs:
+  plan:
+    name: Read version
+    # A manual run releases only from main.
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.state.outputs.publish }}
+      release: ${{ steps.state.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.15.0
+          registry-url: https://registry.npmjs.org
+      - name: Check that the versions agree
+        id: version
+        run: |
+          node --input-type=module -e '
+            import { appendFileSync, readFileSync } from "node:fs";
+            const versions = new Map();
+            const compat = "packages/core/src/compat.ts";
+            versions.set(compat, readFileSync(compat, "utf8").match(/export const FRAMEWORK_VERSION = "([^"]+)"/)?.[1]);
+            for (const name of ["core", "sdk", "applet-tools", "servelet-tools"]) {
+              const file = `packages/${name}/package.json`;
+              versions.set(file, JSON.parse(readFileSync(file, "utf8")).version);
+            }
+            const version = versions.get("packages/core/package.json");
+            if (!version || [...versions.values()].some(v => v !== version)) {
+              console.error(`The versions differ:\n${[...versions].map(([file, v]) => `${file}: ${v}`).join("\n")}`);
+              process.exit(1);
+            }
+            appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+          '
+      - name: Find what is missing
+        id: state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          publish=false
+          for name in core servelet-tools sdk applet-tools; do
+            package="@nirvanacp/$name"
+            if [ "$(npm view "$package@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
+              echo "$package@$VERSION is on npm."
+            else
+              echo "$package@$VERSION is not on npm."
+              publish=true
+            fi
+          done
+          release=false
+          if ! gh release view "v$VERSION" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v$VERSION does not exist."
+            release=true
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          if [ "$publish" = false ] && [ "$release" = false ]; then
+            echo "::notice::Let $VERSION is already released; nothing to do."
+          fi
+
   publish:
-    name: Publish ${{ github.ref_name }}
+    name: Publish ${{ needs.plan.outputs.version }}
+    needs: plan
+    if: ${{ needs.plan.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -31,42 +108,59 @@ jobs:
       - run: npm install -g npm@11.14.1
       # The repository has no lockfile; its third-party dependencies are pinned exactly.
       - run: npm install --no-audit --no-fund
-      - name: Check the tag against the versions
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          node --input-type=module -e '
-            import { readFileSync } from "node:fs";
-            const version = process.env.TAG.replace(/^v/, "");
-            const problems = [];
-            const compat = "packages/core/src/compat.ts";
-            const framework = readFileSync(compat, "utf8").match(/export const FRAMEWORK_VERSION = "([^"]+)"/)?.[1];
-            if (framework !== version) problems.push(`${compat}: FRAMEWORK_VERSION is ${framework}`);
-            for (const name of ["core", "sdk", "applet-tools", "servelet-tools"]) {
-              const file = `packages/${name}/package.json`;
-              const json = JSON.parse(readFileSync(file, "utf8"));
-              if (json.version !== version) problems.push(`${file}: version is ${json.version}`);
-            }
-            if (problems.length > 0) {
-              console.error(`Tag ${process.env.TAG} does not match version ${version}:\n${problems.join("\n")}`);
-              process.exit(1);
-            }
-          '
       - run: npm run typecheck
       - run: npm test -w packages/core -w packages/sdk
       # Dependency order: core first, then the packages that depend on it.
       - name: Publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
-          version="${TAG#v}"
           for name in core servelet-tools sdk applet-tools; do
             package="@nirvanacp/$name"
-            if [ "$(npm view "$package@$version" version 2>/dev/null || true)" = "$version" ]; then
-              echo "$package@$version is already on npm; skipping."
+            if [ "$(npm view "$package@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
+              echo "$package@$VERSION is already on npm; skipping."
               continue
             fi
             npm publish -w "packages/$name" --provenance --access public --tag latest
           done
+
+  release:
+    name: Release v${{ needs.plan.outputs.version }}
+    needs: [plan, publish]
+    # After a publish, or without one when only the tag or the release is missing.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.plan.outputs.release == 'true')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      TAG: v${{ needs.plan.outputs.version }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    # Runs no code from the repository: it only calls the GitHub API.
+    steps:
+      - name: Create the tag
+        run: |
+          set -euo pipefail
+          if [ -n "$(gh api "repos/$REPOSITORY/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .ref")" ]; then
+            echo "Tag $TAG already exists."
+            exit 0
+          fi
+          object="$(gh api "repos/$REPOSITORY/git/tags" -f tag="$TAG" -f message="Let $VERSION" \
+            -f object="$GITHUB_SHA" -f type=commit --jq .sha)"
+          gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$object" >/dev/null
+          echo "Created tag $TAG on $GITHUB_SHA."
+      - name: Create the release
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists."
+            exit 0
+          fi
+          prerelease=()
+          case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$TAG" --repo "$REPOSITORY" --verify-tag --title "Let $VERSION" \
+            --notes "@nirvanacp/core, @nirvanacp/sdk, @nirvanacp/applet-tools and @nirvanacp/servelet-tools $VERSION on npm, with provenance." \
+            "${prerelease[@]}"

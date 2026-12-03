@@ -2,7 +2,7 @@
 
 Let is a framework for building phone apps on top of live websites. Your app draws its own screens, while the real website runs underneath in the same session, signed in as the user. Your code reads the website's pages into JSON records and acts on them with clicks and form fills. Pages your app doesn't customize appear as the website itself.
 
-Let apps run in [Genesis](https://github.com/nirvanacp/runtime), an Android app. Let holds everything an app author needs: the SDK, the build tools, the Go library for backends, and the instructions coding agents follow to build an app from a plain description.
+Let apps run in [Genesis](https://github.com/nirvanacp/genesis), an Android app. Let holds everything an app author needs: the SDK, the build tools, the Go library for backends, and the instructions coding agents follow to build an app from a plain description.
 
 Let is for developers who want a better phone app for a website they use, and for coding agents building one on their behalf. You need no access to the website's code or API: the app works with the pages the website already serves.
 
@@ -179,7 +179,7 @@ Every command accepts `--json`. `check` and `build` run the project's own code, 
 
 You need Node 24.15.0 or later, `adb` from the Android SDK platform tools, an Android emulator or a phone with USB debugging, and Go 1.24 or later if the app needs a servelet. The tools are tested on macOS; Linux is expected to work; Windows is untested.
 
-1. Download `genesis-0.3.0-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/runtime/releases) and install it: `adb -s <serial> install genesis-0.3.0-developer.apk`. `adb devices` lists the serials. This is Genesis Dev (`app.nirvana.genesis.dev`), which installs beside the regular app and accepts development installs; the regular `genesis-0.3.0.apk` refuses them.
+1. Download `genesis-0.3.0-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/genesis/releases) and install it: `adb -s <serial> install genesis-0.3.0-developer.apk`. `adb devices` lists the serials. This is Genesis Dev (`app.nirvana.genesis.dev`), which installs beside the regular app and accepts development installs; the regular `genesis-0.3.0.apk` refuses them.
 2. Create, check, build and install an applet:
 
    ```sh
@@ -211,7 +211,7 @@ An applet's own version in its `package.json` is yours to choose and is independ
 
 - Node 24.15.0 or later
 - Go 1.24 or later, to build servelets
-- The Genesis developer build, `genesis-0.3.0-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/runtime/releases), on an Android 8.0 (API 26) or later device or emulator reachable over `adb`, to install and try applets
+- The Genesis developer build, `genesis-0.3.0-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/genesis/releases), on an Android 8.0 (API 26) or later device or emulator reachable over `adb`, to install and try applets
 
 You don't need this repository or the Genesis repository to build an app. The packages are published to npm; until their first release is there, install tarballs made with `npm pack` from a Let checkout instead; `node scripts/link-framework.mjs <applet directory>` does that for you:
 
@@ -226,7 +226,7 @@ You don't need this repository or the Genesis repository to build an app. The pa
 
 ## Releases
 
-A tag `v<version>` on this repository runs [npm-publish.yml](.github/workflows/npm-publish.yml), which checks that the tag equals every package's version and publishes the four packages to npm with provenance. Every package shares one version, and applet repositories pin it exactly.
+A merge to `main` releases Let: [npm-publish.yml](.github/workflows/npm-publish.yml) checks that every package's version and `FRAMEWORK_VERSION` agree, runs the type check and tests, publishes the packages that are not yet on npm with provenance, then creates the tag `v<version>` and its GitHub Release. When the version is already released, it does nothing. Every package shares one version, and applet repositories pin it exactly.
 
 ## Versions
 
