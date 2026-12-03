@@ -143,7 +143,7 @@ The differences:
 | Caller | None: `servelet.Caller(r)` is empty | The id of the applet that sent the request |
 | Time | No limit | 5 s per request |
 | Memory | Node's | 256 MiB per servelet |
-| Database | `:memory:` for `check`; one file for `run` | One database per servelet id, shared by every applet that bundles it |
+| Database | `:memory:` for `check`; one file for `run` | One database per servelet id, shared by the applets that bundle the same build of it |
 | Erase | Never sent | `ERASE` when the user clears or removes an applet that shares the servelet |
 
 ## Errors

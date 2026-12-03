@@ -9,7 +9,7 @@ Let is for developers who want a better phone app for a website they use, and fo
 ## An app has two parts
 
 - **An applet** is the UI and the page logic. It is a web app in any framework, plus an optional page module that runs inside the website's pages and turns them into records.
-- **A servelet** is the app's own backend, when it needs one: a small Go service with a SQLite database. Genesis runs it on the phone as WebAssembly, so there is no server to host. Genesis keeps one instance and one database per servelet id, shared by every applet that bundles that servelet; `servelet.Caller(r)` names the applet behind each request.
+- **A servelet** is the app's own backend, when it needs one: a small Go service with a SQLite database. Genesis runs it on the phone as WebAssembly, so there is no server to host. Genesis keeps one database per servelet id, shared by the applets that bundle the same build of it, and each of them keeps it through its own updates; `servelet.Caller(r)` names the applet behind each request.
 
 Where data lives decides which parts an app needs:
 

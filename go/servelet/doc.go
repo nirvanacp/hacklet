@@ -19,11 +19,14 @@
 // Build it with let-servelet build. A build for the computer compiles, so go vet works, but every
 // database or log call panics.
 //
-// Every applet that bundles the same build of a servelet (the same module, by its SHA-256) talks
-// to one running instance over one database. Caller(r) names the applet that sent a request; the
-// host sets it and an applet cannot, so a shared servelet records which applet owns each piece of
-// data and refuses or hides other applets' data. OnErase registers what deletes one applet's
-// data when the user clears or removes that applet while another still uses the servelet.
+// A servelet has one database per servelet id, which the applets that bundle that id share. The
+// first applet to use it becomes a member; another applet joins only with the module (by its
+// SHA-256) a member runs now, and a member keeps its access through its own updates. An applet
+// the host does not admit gets a database of its own. Applets that bundle the same build talk to
+// one running instance. Caller(r) names the applet that sent a request; the host sets it and an
+// applet cannot, so a shared servelet records which applet owns each piece of data and refuses
+// or hides other applets' data. OnErase registers what deletes one applet's data when the user
+// clears or removes that applet while another still uses the servelet.
 //
 // The driver binds a time.Time argument as RFC 3339 text in UTC and returns every text column as
 // a string, so read such a column into a string and parse it with time.Parse(time.RFC3339Nano, s);

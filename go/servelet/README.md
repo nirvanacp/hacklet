@@ -125,7 +125,7 @@ The applet receives `{ status, body }` from `genesis.services.request`.
 
 ## The caller and shared data
 
-Genesis keeps one database per servelet id. Every applet that bundles a servelet with that id talks to the same instance and the same database, also across newer builds of it. So use `Caller(r)` whenever data must stay with one applet: store it with each row, and filter on it. An applet cannot send another applet's id.
+Genesis keeps one database per servelet id. The first applet that uses it, and every applet that bundles the module (the same SHA-256) one of those runs now, talk to the same database, and each keeps it across its own newer builds; an applet with another build of the same id gets a database of its own. So use `Caller(r)` whenever data must stay with one applet: store it with each row, and filter on it. An applet cannot send another applet's id.
 
 A servelet may also share data between applets on purpose. One way is a namespace that records the applet that created it as its owner:
 
