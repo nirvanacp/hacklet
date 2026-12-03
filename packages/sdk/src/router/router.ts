@@ -77,10 +77,14 @@ export interface RouterOptions {
   viewTransitions?: boolean;
 }
 
-/** `{ url }` loads a website URL in a context; `{ screen }` opens an overlay screen. */
+/**
+ * `{ url }` loads a website URL in a context; `{ screen }` opens an overlay screen. `skipGuard`
+ * navigates without asking the leave guard, which the navigation clears: for a guard that only
+ * intercepts Back, such as one that clears a selection, when a tap should open the next screen.
+ */
 export type NavigateTarget =
-  | { url: string; context?: string; mode?: NavigateMode; sameDocument?: boolean }
-  | { screen: string; params?: Record<string, string>; mode?: "push" | "replace" | "root" };
+  | { url: string; context?: string; mode?: NavigateMode; sameDocument?: boolean; skipGuard?: boolean }
+  | { screen: string; params?: Record<string, string>; mode?: "push" | "replace" | "root"; skipGuard?: boolean };
 
 /** What the UI renders now: the top overlay screen, or the route screen of the active context. */
 export interface CurrentScreen {
@@ -448,10 +452,11 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   }
 
   function navigate(target: NavigateTarget) {
+    const ask = target.skipGuard === true ? (go: () => void) => { go(); } : guarded;
     if ("screen" in target) {
       if (!table.screens.includes(target.screen)) throw new GenesisError("NOT_FOUND", `No screen ${target.screen}`);
       const screen: Screen = { key: screenKey(), id: target.screen, params: target.params ?? {} };
-      guarded(() => dispatch({ type: "navigate.screen", screen, mode: target.mode ?? "push" }));
+      ask(() => dispatch({ type: "navigate.screen", screen, mode: target.mode ?? "push" }));
       return;
     }
     const base = state.contexts[state.active]?.url ?? manifest.contexts[0].startUrl;
@@ -462,11 +467,11 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     const shown = state.contexts[id].url;
     // The context shows this page already: switch to it instead of adding a history entry.
     if (shown !== null && entryKey(shown) === entryKey(url) && (target.mode ?? "push") === "push") {
-      if (id !== state.active || state.overlay.length > 0) guarded(() => dispatch({ type: "select", id }));
+      if (id !== state.active || state.overlay.length > 0) ask(() => dispatch({ type: "select", id }));
       return;
     }
     const sameDocument = target.sameDocument === true ? { sameDocument: true } : {};
-    guarded(() => dispatch({ type: "navigate.url", url, context: id, mode: target.mode ?? "push", ...sameDocument }));
+    ask(() => dispatch({ type: "navigate.url", url, context: id, mode: target.mode ?? "push", ...sameDocument }));
   }
 
   /**
