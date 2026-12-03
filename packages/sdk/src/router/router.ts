@@ -48,6 +48,8 @@ export interface RouterRoute {
 
 export interface RouterOptions {
   routes: RouterRoute[];
+  /** The `onError` of every route that sets none: `"applet"` keeps the applet screens up for errors and slow pages. */
+  onError?: "applet";
   /** Overlay screens: applet screens with no website page. */
   screens?: string[];
   account?: {
@@ -69,7 +71,8 @@ export interface RouterOptions {
   /**
    * `true` runs each screen change inside a View Transition where the engine has them and the
    * person has not asked for reduced motion, so the screens cross-fade. Off by default, because an
-   * applet with its own screen animation would animate every change twice. The transition
+   * applet with its own screen animation, such as the `ScreenStack` of `@nirvanacp/sdk/react`,
+   * would animate every change twice. The transition
    * captures the new screen one `setTimeout(0)` after the router tells its listeners, so it
    * assumes the UI library renders a state change at once or within that task, as React does
    * for store updates. A library that renders later cross-fades to the old screen.
@@ -88,13 +91,39 @@ export type NavigateTarget =
 
 /** What the UI renders now: the top overlay screen, or the route screen of the active context. */
 export interface CurrentScreen {
-  /** Unique per overlay entry, or `context:index` for a context's history entry. Scroll memory uses it. */
+  /**
+   * Unique per overlay entry, or `context:index` for a context's history entry, with a suffix
+   * after the router replaced that entry with another page. Scroll memory uses it.
+   */
   key: string;
   id: string;
   params: Record<string, string>;
   /** The active context. */
   context: string;
   overlay: boolean;
+  /**
+   * The history index of a context screen, or the position of an overlay screen in the overlay (0
+   * for its root). Not enumerable, so copies and comparisons of a screen see the fields above.
+   */
+  readonly index: number;
+}
+
+/**
+ * How the screen or the shown surface changed last. `push` and `pop` go deeper or back in a
+ * context's history or in the overlay; `replace` swaps the screen in place; `select` switches tab
+ * (another context, or an overlay root); `reveal` shows the website over the applet and `cover`
+ * returns from it. `none` is the first record, before any change.
+ */
+export type TransitionKind = "none" | "push" | "pop" | "replace" | "select" | "reveal" | "cover";
+
+/** The router's latest screen change, so a UI can animate it. A new record has a greater `seq`. */
+export interface ScreenTransition {
+  seq: number;
+  kind: TransitionKind;
+  /** The screen before the change, or null when there was none. */
+  from: CurrentScreen | null;
+  /** The screen after it, also for `reveal`, where it stays under the website. */
+  to: CurrentScreen | null;
 }
 
 /** The page a context shows, as the router judges it. */
@@ -118,6 +147,8 @@ export interface Router {
   subscribe(listener: () => void): () => void;
   /** The screen to render, or null when the active context shows a URL without a route. */
   screen(): CurrentScreen | null;
+  /** The latest screen change; it changes when `screen()` or `revealed()` does. */
+  readonly transition: ScreenTransition;
   status(contextId?: string): RouteStatus;
   presentation(contextId?: string): Presentation;
   /** The context whose website is shown, or null when the applet is. */
@@ -173,7 +204,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   const { manifest, limits } = genesis;
   const table: RouteTable = {
     origins: manifest.origins,
-    routes: options.routes.map(route => tableRoute(route)),
+    routes: options.routes.map(route => tableRoute(route, options.onError)),
     contexts: manifest.contexts,
     screens: options.screens ?? [],
   };
@@ -197,8 +228,14 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
    * and the status its screen shows meanwhile. The new screen shows at once, loading, instead of
    * the previous page's screen until the website starts the new page.
    */
-  const pending = new Map<string, { screen: string; params: Readonly<Record<string, string>>; status: RouteStatus; timer: ReturnType<typeof setTimeout> }>();
+  const pending = new Map<string, Pending>();
   let pendingChanged = false;
+  /**
+   * History entries the router replaced with another page, by `context:index`: the suffix their
+   * screen key takes, so the replacing screen mounts as a new screen.
+   */
+  const replaced = new Map<string, number>();
+  let replaces = 0;
 
   let version = 0;
   /** The screen last written to the debug log. */
@@ -207,10 +244,13 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   let shownKey: string | null = null;
   /** A View Transition is waiting to tell the listeners. */
   let transitioning = false;
+  /** The event being dispatched, which names a tab switch or a Back the screens alone cannot tell. */
+  let cause: CoordinatorEvent | null = null;
   function notify() {
     version++;
     pendingChanged = false;
     screenCache = undefined;
+    record();
     if (debug.on) logScreen();
     if (transitioning) return;
     const previous = shownKey;
@@ -231,6 +271,23 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
 
   function tell() {
     for (const listener of [...listeners]) listener();
+  }
+
+  let transition: ScreenTransition = { seq: 0, kind: "none", from: null, to: null };
+  let recordedRevealed: string | null = null;
+  /** Starts a new transition record when the screen or the shown surface changed. */
+  function record() {
+    const to = currentScreen();
+    const from = transition.to;
+    const shown = revealedNow();
+    const wasShown = recordedRevealed;
+    if (to?.key === from?.key && shown === wasShown) {
+      // The same screen, with new params or state: keep the record, with the screen as it is now.
+      if (to && from && (to.id !== from.id || JSON.stringify(to.params) !== JSON.stringify(from.params))) transition = { ...transition, to };
+      return;
+    }
+    recordedRevealed = shown;
+    transition = { seq: transition.seq + 1, kind: kindOf(from, to, wasShown, shown, cause), from, to };
   }
 
   function canTransition() {
@@ -260,14 +317,29 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
 
   function dispatch(event: CoordinatorEvent): CoordinatorEffect[] {
     if (destroyed) return [];
+    const wasShown = revealedNow();
     const result = reduce(state, event, table, presentationFor);
     const changed = result.state !== state;
     state = result.state;
     const rest = result.effects.filter(effect => !run(effect));
-    show();
     if (changed) genesis.save({ router: serialize(state).state });
     if (changed) holdLoading();
-    if (changed || pendingChanged) notify();
+    const tells = changed || pendingChanged;
+    const outer = cause;
+    cause = event;
+    try {
+      // Covering the website: the UI renders the screen first, so the website hides over a drawn screen.
+      // Revealing it: the website shows first, and the UI that changes under it is not seen.
+      if (wasShown !== null && revealedNow() === null && tells) {
+        notify();
+        show();
+      } else {
+        show();
+        if (tells) notify();
+      }
+    } finally {
+      cause = outer;
+    }
     return rest;
   }
 
@@ -286,7 +358,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       case "cover":
         return true; // `show` follows the rules after each event.
       case "context.navigate":
-        if (effect.mode === "push") startPending(effect.id, effect.url);
+        startPending(effect.id, effect.url, effect.mode);
         genesis.context(effect.id).navigate(effect.url, { mode: effect.mode, sameDocument: effect.sameDocument }).catch(error => {
           if (endPending(effect.id)) notify();
           failed("navigate")(error);
@@ -317,23 +389,29 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   }
 
   /**
-   * Marks a push to a URL with an applet screen as pending, so that screen shows loading at once.
-   * A push to a website page, or one the website never starts, ends after the readiness deadline.
+   * Marks a navigation to a URL with an applet screen as pending, so that screen shows loading at
+   * once: a push as the next history entry, a replace to another page as a new screen in place of
+   * the current one. One to a website page, or one the website never starts, ends after the
+   * readiness deadline.
    */
-  function startPending(id: string, url: string) {
+  function startPending(id: string, url: string, mode: NavigateMode) {
     endPending(id);
+    const context = state.contexts[id];
+    if (mode === "replace" && (!context?.url || entryKey(context.url) === entryKey(url))) return;
     const match = matchRoute(table, url);
     if (match.kind !== "route") return;
     const route = routes.get(match.routeId);
     const current = tracked.get(id)?.status;
-    if (!route || route.website || !current) return;
+    if (!route || route.website || !current || !context) return;
     const status: RouteStatus = { ...current, status: "loading", routeId: route.id, params: match.params, stale: false, error: null, url };
     const timer = setTimeout(() => {
       timers.delete(timer);
       if (pending.get(id)?.timer === timer && endPending(id)) notify();
     }, limits.documentReadyMs);
     timers.add(timer);
-    pending.set(id, { screen: match.screen, params: match.params, status, timer });
+    const index = mode === "push" ? context.index + 1 : context.index;
+    const suffix = mode === "replace" ? ++replaces : replaced.get(`${id}:${index}`);
+    pending.set(id, { screen: match.screen, params: match.params, status, timer, index, suffix, replace: mode === "replace" });
     pendingChanged = true;
   }
 
@@ -420,14 +498,17 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     const next = pending.get(state.active);
     let screen: CurrentScreen | null = null;
     if (top) {
-      screen = { key: top.key, id: top.id, params: top.params, context: state.active, overlay: true };
+      screen = screenOf({ key: top.key, id: top.id, params: top.params, context: state.active, overlay: true }, state.overlay.length - 1);
     } else if (active && next) {
-      // A push takes the next history index, so the screen keeps its key when the page arrives.
-      screen = { key: `${active.id}:${active.index + 1}`, id: next.screen, params: next.params, context: active.id, overlay: false };
+      // A push takes the next history index and a replace the entry's new suffix, so the screen keeps its key when the page arrives.
+      const key = next.suffix === undefined ? `${active.id}:${next.index}` : `${active.id}:${next.index}.${next.suffix}`;
+      screen = screenOf({ key, id: next.screen, params: next.params, context: active.id, overlay: false }, next.index);
     } else if (active?.url) {
       const match = matchRoute(table, active.url);
       if (match.kind === "route") {
-        screen = { key: `${active.id}:${active.index}`, id: match.screen, params: match.params, context: active.id, overlay: false };
+        const suffix = replaced.get(`${active.id}:${active.index}`);
+        const key = suffix === undefined ? `${active.id}:${active.index}` : `${active.id}:${active.index}.${suffix}`;
+        screen = screenOf({ key, id: match.screen, params: match.params, context: active.id, overlay: false }, active.index);
       }
     }
     return (screenCache = screen);
@@ -654,8 +735,14 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     }
     stops.push(context.subscribe(() => update(id)));
     stops.push(context.onNavigated(navigation => {
-      // Any navigation ends the push, even a step the previous page takes first: at worst that
-      // page's screen shows again until the new page starts, as it did before pending pushes.
+      const started = pending.get(id);
+      const key = `${id}:${navigation.index}`;
+      // The replacing page arrived: its entry keeps the pending screen's key.
+      if (started?.replace && started.index === navigation.index) replaced.set(key, started.suffix!);
+      // A new entry at an index drops the suffix of the entry it took the place of.
+      else if (navigation.index === navigation.size - 1 && navigation.index > (state.contexts[id]?.index ?? -1)) replaced.delete(key);
+      // Any navigation ends the pending one, even a step the previous page takes first: at worst
+      // that page's screen shows again until the new page starts, as it did before pending pushes.
       endPending(id);
       dispatch({ type: "context.navigated", ...navigation });
       update(id);
@@ -674,9 +761,13 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   stops.push(genesis.onBack(() => back(true)));
   show();
 
+  transition = { seq: 0, kind: "none", from: null, to: currentScreen() };
+  recordedRevealed = revealedNow();
+
   return {
     get state() { return state; },
     get version() { return version; },
+    get transition() { return transition; },
     subscribe(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -727,12 +818,49 @@ const failed = (method: string) => (error: unknown) => {
   if (!(error instanceof GenesisError && error.code === "RETIRED")) console.error(`Genesis router: ${method} failed`, error);
 };
 
-function tableRoute(route: RouterRoute): TableRoute {
+interface Pending {
+  screen: string;
+  params: Readonly<Record<string, string>>;
+  status: RouteStatus;
+  timer: ReturnType<typeof setTimeout>;
+  /** The history index the page takes. */
+  index: number;
+  /** The key suffix of that entry; a replace takes a new one. */
+  suffix: number | undefined;
+  replace: boolean;
+}
+
+/** A screen with its `index`, which is not enumerable. */
+function screenOf(fields: Omit<CurrentScreen, "index">, index: number): CurrentScreen {
+  return Object.defineProperty(fields, "index", { value: index, enumerable: false }) as CurrentScreen;
+}
+
+/** The kind of a screen change, from the screens, the shown website and the event that caused it. */
+function kindOf(
+  from: CurrentScreen | null, to: CurrentScreen | null,
+  wasShown: string | null, shown: string | null, cause: CoordinatorEvent | null,
+): TransitionKind {
+  if (wasShown === null && shown !== null) return "reveal";
+  if (wasShown !== null && shown === null) return "cover";
+  if (cause?.type === "select" || cause?.type === "user.showContext") return "select";
+  if (cause?.type === "navigate.screen" && cause.mode === "root") return "select";
+  if (cause?.type === "back") return "pop";
+  if (!from || !to) return "replace";
+  if (!from.overlay && !to.overlay) {
+    if (from.context !== to.context) return "select";
+    return to.index > from.index ? "push" : to.index < from.index ? "pop" : "replace";
+  }
+  const depth = (screen: CurrentScreen) => screen.overlay ? screen.index + 1 : 0;
+  return depth(to) > depth(from) ? "push" : depth(to) < depth(from) ? "pop" : "replace";
+}
+
+function tableRoute(route: RouterRoute, onError: "applet" | undefined): TableRoute {
   const out: TableRoute = { id: route.id, pattern: route.pattern, screen: route.screen ?? route.id };
   if (route.query) out.query = route.query;
   if (route.context !== undefined) out.context = route.context;
   if (route.website) out.website = true;
-  if (route.onError) out.onError = route.onError;
+  const fallback = route.onError ?? onError;
+  if (fallback) out.onError = fallback;
   return out;
 }
 

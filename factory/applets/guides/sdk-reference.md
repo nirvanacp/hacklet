@@ -278,11 +278,13 @@ The router helper keeps the Genesis presentation rules in code. Per context it d
 | Export | Signature | Purpose |
 | --- | --- | --- |
 | `createRouter` | `createRouter(genesis: Genesis, options: RouterOptions): Router` | Starts the router over a connected client. |
-| `RouterOptions` | `{ routes, screens?, account?, decide?, viewTransitions? }` | The route table, the overlay screen ids, how to tell the signed-in state (`{ signedIn: ReadSpec, signInUrl?(url) }`), an optional replacement for the presentation rules, and `viewTransitions: true` to cross-fade screen changes with the View Transitions API. Off by default; it never runs under reduced motion or while the website shows. Leave it off when the applet animates screens itself. |
+| `RouterOptions` | `{ routes, screens?, account?, decide?, onError?, viewTransitions? }` | The route table, the overlay screen ids, how to tell the signed-in state (`{ signedIn: ReadSpec, signInUrl?(url) }`), an optional replacement for the presentation rules, `onError: "applet"` as the default of every route that sets none, and `viewTransitions: true` to cross-fade screen changes with the View Transitions API. Off by default; it never runs under reduced motion or while the website shows. Leave it off with a `ScreenStack`, which animates screens itself. |
 | `RouterRoute` | `{ id, pattern, query?, screen?, context?, ready?, requiresAccount?, website?, onError? }` | One route. The first route whose pattern and query keys match a URL wins. `ready` is a read whose truthy value means the page is ready. `screen` defaults to the route id. |
-| `Router` | interface | `state`, `version`, `subscribe`, `screen()`, `status(contextId?)`, `presentation(contextId?)`, `revealed()`, `navigate`, `select`, `back`, `reload`, `viewWebsite`, `done`, `setLeaveGuard`, `onConfirmLeave`, `onScrollToTop`, `onDone` and `destroy`. |
+| `Router` | interface | `state`, `version`, `subscribe`, `screen()`, `transition`, `status(contextId?)`, `presentation(contextId?)`, `revealed()`, `navigate`, `select`, `back`, `reload`, `viewWebsite`, `done`, `setLeaveGuard`, `onConfirmLeave`, `onScrollToTop`, `onDone` and `destroy`. |
 | `NavigateTarget` | `{ url, context?, mode?, sameDocument?, skipGuard? }` or `{ screen, params?, mode?, skipGuard? }` | A website URL in a context, or an overlay screen (`push`, `replace` or `root`). `skipGuard: true` navigates without asking the leave guard, which the navigation clears. |
-| `CurrentScreen` | `{ key, id, params, context, overlay }` | The screen to render. |
+| `CurrentScreen` | `{ key, id, params, context, overlay, index }` | The screen to render. `key` is `context:index` for a history entry, with a suffix once the router replaced the entry with another page, and unique per overlay screen. `index` is the history index, or the position in the overlay (0 for its root); it is not enumerable, so a spread copy leaves it out. |
+| `ScreenTransition` | `{ seq: number; kind: TransitionKind; from: CurrentScreen \| null; to: CurrentScreen \| null }` | `router.transition`: the latest screen change. Each change takes a greater `seq`; the first record is `{ seq: 0, kind: "none", from: null }`. |
+| `TransitionKind` | `"none" \| "push" \| "pop" \| "replace" \| "select" \| "reveal" \| "cover"` | Deeper or back in a context's history or the overlay, a screen swapped in place, a tab switch (another context or an overlay root), the website shown over the applet, and the applet back over it. |
 | `RouteStatus` | `{ status, routeId, params, stale, error, signedIn, url }` | A context's route status, one of `loading`, `ready`, `error`, `auth` or `unsupported`. |
 | `CoordinatorState` | `{ active, overlay, contexts, leaveGuard }` | `router.state`. |
 | `RouterContextState` | type | One context in `router.state.contexts` (the core `ContextState`). |
@@ -322,7 +324,11 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 | `CommandOptions` | `{ target?, expect?, navigates?, timeoutMs? }` | Options of a command call. |
 | `usePending` | `usePending(target?, contextId?): PendingInput[]` | Inputs that have not settled, for optimistic display. |
 | `useRouter` | `useRouter(): RouterView` | The router helper's state and methods. Throws without a router. |
-| `RouterView` | `{ active, screen, revealed, status, presentation, state, navigate, back, select, reload, viewWebsite, done, setLeaveGuard, onConfirmLeave }` | What `useRouter` returns. |
+| `RouterView` | `{ active, screen, revealed, status, presentation, state, navigate, back, select, reload, viewWebsite, done, setLeaveGuard, onConfirmLeave }` | What `useRouter` returns. It re-renders on every router change, statuses included; prefer the narrower hooks below in screens. |
+| `useRouterActions` | `useRouterActions(): RouterActions` | `{ navigate, back, select, reload, viewWebsite, done, setLeaveGuard, onConfirmLeave, status, presentation }`, the same object on every render. It never re-renders for the router; `status` and `presentation` read at call time. |
+| `useScreen` | `useScreen(): CurrentScreen \| null` | The screen to render, re-rendering only for another screen or new params. |
+| `useTransition` | `useTransition(): ScreenTransition` | `router.transition`, re-rendering when a new change starts. |
+| `useRevealed` | `useRevealed(): string \| null` | The context whose website is shown, re-rendering only when that changes. |
 | `useRecords` | `useRecords(collection, { storage? })` | `{ records, loading, error, put, remove, commit }` over every document of a collection. |
 | `useService` | `useService(serviceId)` | `request(path, { method?, body? })` for a declared service. |
 | `useNotifications` | `useNotifications(): Notifications` | `genesis.notifications`. |
@@ -334,7 +340,7 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 | `VirtualList` | `<VirtualList keys estimateHeight renderItem overscan? className? />` | Renders only the rows near the visible part of a long list. `keys` are the row keys in order (a list watch's `order`), `estimateHeight` the usual row height in pixels, `renderItem(key)` one row, and `overscan` the rows kept beyond each edge (8). It scrolls with its nearest scrolling ancestor, such as a `ScrollMemory`, or the page, and measures each row once drawn. |
 | `useAppResume` | `useAppResume(callback)` | Runs on resume from the background and, with the router, after Done on the website. |
 
-It also re-exports `createRouter`, `watchStatus` and the types `DataStatus`, `CurrentScreen`, `NavigateTarget`, `Router`, `RouterOptions`, `RouterRoute`, `RouteStatus`, `ContextHandle`, `ContextState`, `Expect`, `PendingInput`, `Watch`, `WatchOptions`, `Genesis` and `WatchValue`. Hooks that take `contextId` use the router's active context by default, or the first context without a router.
+It also re-exports `createRouter`, `watchStatus` and the types `DataStatus`, `CurrentScreen`, `NavigateTarget`, `Router`, `RouterOptions`, `RouterRoute`, `RouteStatus`, `ScreenTransition`, `TransitionKind`, `ContextHandle`, `ContextState`, `Expect`, `PendingInput`, `Watch`, `WatchOptions`, `Genesis` and `WatchValue`. Hooks that take `contextId` use the router's active context by default, or the first context without a router.
 
 ```tsx
 import { mount, useCommand, usePending, useRouter, useWatch } from "@nirvanacp/sdk/react";

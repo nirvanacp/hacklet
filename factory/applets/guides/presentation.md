@@ -23,18 +23,21 @@ The router's default table:
 | A route page in `error` while the last copy of that entry is still shown, within the deadline | The applet screen, with an inline error |
 | Any other `error` | The website |
 | A route with `requiresAccount` while the account watch reads signed out (`auth`) | The website, at the router's `account.signInUrl` when it returns one |
-| A route with `onError: "applet"` that is loading past the deadline or in error | The applet screen, with its own error state |
+| A route with `onError: "applet"` (or every route, with `RouterOptions.onError: "applet"`) that is loading past the deadline or in error | The applet screen, with its own error state |
 | A route with `website: true`, a URL with no route, or another origin | The website |
 | The user chose View website | The website, until Done |
 
-A route's page is ready when its `ready` read is truthy; a route without `ready` is ready once the page is bound. The website appears under a website bar with Done, below the floating menu button. A window the website opens for another site appears as a sheet over the revealed website, only from a tap. A hidden context opens one only with a `window` grant from the user's tap on the applet UI; it appears as a sheet over the applet, under the website bar, and closing it returns to the applet (see [website features](website-features.md#sign-in-with-another-provider)). Overlay screens always render over the active context, whatever it shows. Screens never decide this themselves: `useRouter().presentation(contextId)` reports it, and `useRouter().revealed` names the context whose website is shown.
+A route's page is ready when its `ready` read is truthy; a route without `ready` is ready once the page is bound. The website appears under a website bar with Done, below the floating menu button. A window the website opens for another site appears as a sheet over the revealed website, only from a tap. A hidden context opens one only with a `window` grant from the user's tap on the applet UI; it appears as a sheet over the applet, under the website bar, and closing it returns to the applet (see [website features](website-features.md#sign-in-with-another-provider)). Overlay screens always render over the active context, whatever it shows. Screens never decide this themselves: `useRouter().presentation(contextId)` reports it, and `useRevealed()` (or `useRouter().revealed`) names the context whose website is shown.
+
+When the website is shown the router shows it first and then tells the UI, so the screen changes under the website unseen. When the applet returns it tells the UI first, so the screen renders before the website hides; `router.transition.kind` is `reveal` or `cover` for these changes, and the [`ScreenStack`](motion.md#the-screen-stack) does not animate them.
 
 ## Opening a screen
 
 How a screen is opened decides what the user sees while the next page loads:
 
 - `navigate({ url })` with the default `push` mode shows the destination route's screen at once, as a pending entry with status `loading`, its own screen id and params, and the next history key. The screen renders its skeleton until the page arrives. The pending entry ends when the page binds, on any other navigation, or after `limits.documentReadyMs`.
-- A click on the website's own link (`context.click(..., { navigates: true })`) and `replace` mode start no pending entry. The previous screen stays until the new page binds, which reads as a dead tap and can show the website in between when the previous entry was the website.
+- `navigate({ url, mode: "replace" })` to another page does the same in place: the screen shows at once as a new screen at the same history index, with a new key, so it mounts fresh instead of reusing the previous screen's state.
+- A click on the website's own link (`context.click(..., { navigates: true })`) starts no pending entry. The previous screen stays until the new page binds, which reads as a dead tap and can show the website in between when the previous entry was the website.
 
 Open details, profiles and other destinations with `navigate({ url })` from the URL the reader returned. Click the site's link only when the URL is unknown, or when the click does something the URL alone does not.
 

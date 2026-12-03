@@ -40,7 +40,7 @@ Routes match in order: the first route whose `pattern` and `query` keys match a 
 | `ready` | A read whose truthy value says the page is ready; without it, a bound page is ready |
 | `requiresAccount` | A signed-out account shows the website's sign-in instead of the screen |
 | `website: true` | The route is known but always shows the website |
-| `onError: "applet"` | The screen stays up on error and past the loading deadline, and shows its own error state |
+| `onError: "applet"` | The screen stays up on error and past the loading deadline, and shows its own error state. `RouterOptions.onError: "applet"` makes it the default of every route that sets none |
 
 `account.signedIn` is a read whose value names the account while signed in, such as the user name, `false` while signed out, and `null` while the page does not say. A `one` read without a match and an empty list read count as `null`, so a read that can see a signed-out page should return `false` there. The router compares account values by their JSON value, and any other value counts as another account. Return a value that stays the same while the same person is signed in; a plain `true` works but cannot tell two accounts apart. A page that shows nothing about the account keeps the account already known. `account.signInUrl` turns a URL that needs the account into the site's sign-in URL, or returns `null`.
 
@@ -86,7 +86,7 @@ navigate({ screen: "saved", mode: "root" });                          // an over
 
 | Target | What happens |
 | --- | --- |
-| `{ url, context?, mode?, sameDocument? }` | Loads the URL in a context and makes that context active. With `push`, when the page shows a link to the URL and the website handles that link in the page, as a single-page website does, the page moves without a reload, so state such as playing audio stays. With `sameDocument: true`, a URL the page has no link to is first offered to the website's own router (see below). Otherwise the URL loads as a new page. The routes decide what shows: a route renders its screen, anything else shows the website. Relative URLs resolve against the active context's page. `mode` is `push` (default) or `replace`. It closes the overlay screens. |
+| `{ url, context?, mode?, sameDocument? }` | Loads the URL in a context and makes that context active. A push or a replace to another page with an applet screen shows that screen at once, `loading`, until the page arrives; a replace mounts it as a new screen in place of the current one. With `push`, when the page shows a link to the URL and the website handles that link in the page, as a single-page website does, the page moves without a reload, so state such as playing audio stays. With `sameDocument: true`, a URL the page has no link to is first offered to the website's own router (see below). Otherwise the URL loads as a new page. The routes decide what shows: a route renders its screen, anything else shows the website. Relative URLs resolve against the active context's page. `mode` is `push` (default) or `replace`. It closes the overlay screens. |
 | `{ screen, params?, mode? }` | Opens an overlay screen named in the router's `screens`. `push` (default) adds it, `replace` swaps the top one, `root` makes it the only one. |
 
 `sameDocument: true` is for a single-page website whose router follows the browser's Back and Forward. When the page has no link to the URL to click, or with `replace`, Genesis changes the page's history entry to the URL in place (`history.pushState`, or `replaceState` for `replace`) and sends the page a `popstate` event, as a Back or Forward would. When no element of the page is added or removed and the title stays the same within one second, the website did not route, and the URL loads over that entry, so history holds one entry for it either way and Back stays where it was. A URL on another origin, or with the same path and query as the current page, always loads. Leave it off for a website that renders each page on the server: there the route always falls back, one second late. It also suits only a website whose `popstate` handler reads the URL; one that, say, only closes a dialog on `popstate` shows the old content under the new URL. It applies only to the applet's own navigation; a tap on the revealed website behaves as in a browser.
@@ -119,6 +119,19 @@ const choose = () => tab.context ? select(tab.id) : navigate({ screen: tab.id, m
 - Mark a tab current from `active`, or from `state.overlay[0]` when an overlay is open.
 
 Content tabs, filters and sort controls belong inside the screen. When they correspond to website URLs, navigate to that URL with `mode: "replace"`.
+
+## Reading the router in screens
+
+`useRouter()` re-renders on every router change, route statuses included, so keep it in the shell that picks the screen. A screen reads only what it shows:
+
+| Hook | Re-renders when |
+| --- | --- |
+| `useRouterActions()` | Never: `navigate`, `back`, `select`, `reload`, `viewWebsite`, `done`, `setLeaveGuard`, with `status()` and `presentation()` read at call time |
+| `useScreen()` | The screen or its params change |
+| `useRevealed()` | The website is shown or covered |
+| `useTransition()` | A new screen change starts |
+
+`router.transition` describes the latest change as `{ seq, kind, from, to }`. `kind` is `push` or `pop` for deeper or back, in a context's history (by `screen.index`) or in the overlay; `replace` for a screen swapped in place; `select` for a tab switch; and `reveal` or `cover` when the website shows or the applet returns. The [`ScreenStack`](motion.md#the-screen-stack) animates from it; an applet that draws its own motion reads it instead of comparing screen keys.
 
 ## Pins: View website and Done
 

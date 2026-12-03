@@ -18,7 +18,7 @@ import type { PickedFile } from "./client/actions.js";
 import type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 import { connect, type ConnectOptions, type Genesis } from "./client/session.js";
 import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
-import { createRouter, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus } from "./router/router.js";
+import { createRouter, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
 import type { Storage, StorageBatch, StoredDocument } from "./types.js";
 
 /**
@@ -99,11 +99,43 @@ function useRouterVersion(router: Router | null): number {
   return useSyncExternalStore(router ? router.subscribe : noSubscribe, () => router?.version ?? 0);
 }
 
-/** The context a hook reads: the given one, else the router's active context, else the first. */
+/**
+ * The context a hook reads: the given one, else the router's active context, else the first. It
+ * re-renders only when the active context changes, not on every router change.
+ */
 function useContextHandle(contextId?: string): ContextHandle {
   const { genesis, router } = useRuntime();
-  useRouterVersion(contextId === undefined ? router : null);
-  return genesis.context(contextId ?? router?.state.active);
+  const follows = contextId === undefined && router !== null;
+  const active = useSyncExternalStore(follows ? router.subscribe : noSubscribe, () => router?.state.active);
+  return genesis.context(contextId ?? active);
+}
+
+/**
+ * A value derived from the router, re-rendering only when `same` says it changed. The value
+ * returned stays the same object while it is unchanged.
+ */
+function useRouterValue<T>(router: Router, select: (router: Router) => T, same: (a: T, b: T) => boolean = Object.is): T {
+  const last = useRef<{ value: T } | null>(null);
+  const snapshot = () => {
+    const value = select(router);
+    if (last.current && same(last.current.value, value)) return last.current.value;
+    last.current = { value };
+    return value;
+  };
+  return useSyncExternalStore(router.subscribe, snapshot);
+}
+
+function requireRouter(router: Router | null, hook: string): Router {
+  if (!router) throw new Error(`${hook} needs a router: pass \`router\` to mount or GenesisProvider`);
+  return router;
+}
+
+function sameScreen(a: CurrentScreen | null, b: CurrentScreen | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.key !== b.key || a.id !== b.id || a.context !== b.context || a.overlay !== b.overlay || a.index !== b.index) return false;
+  const keys = Object.keys(a.params);
+  return keys.length === Object.keys(b.params).length && keys.every(key => a.params[key] === b.params[key]);
 }
 
 /** The context handle a call uses: the given one, else the active one at call time. */
@@ -276,6 +308,57 @@ export function useRouter(): RouterView {
     setLeaveGuard: router.setLeaveGuard,
     onConfirmLeave: router.onConfirmLeave,
   }), [router, version]);
+}
+
+/** The router's actions, without its state: a component that only navigates never re-renders for the router. */
+export interface RouterActions {
+  navigate(target: NavigateTarget): void;
+  back(): void;
+  select(contextId: string): void;
+  reload(contextId?: string): void;
+  viewWebsite(contextId?: string): void;
+  done(contextId?: string): void;
+  setLeaveGuard(message: string | null): void;
+  onConfirmLeave: Router["onConfirmLeave"];
+  /** Reads a context's status at call time; it does not subscribe. */
+  status(contextId?: string): RouteStatus;
+  /** Reads a context's presentation at call time; it does not subscribe. */
+  presentation(contextId?: string): ReturnType<Router["presentation"]>;
+}
+
+/** The router's actions, the same object on every render. */
+export function useRouterActions(): RouterActions {
+  const router = requireRouter(useRuntime().router, "useRouterActions");
+  return useMemo(() => ({
+    navigate: router.navigate,
+    back: router.back,
+    select: router.select,
+    reload: router.reload,
+    viewWebsite: router.viewWebsite,
+    done: router.done,
+    setLeaveGuard: router.setLeaveGuard,
+    onConfirmLeave: router.onConfirmLeave,
+    status: router.status,
+    presentation: router.presentation,
+  }), [router]);
+}
+
+/** The screen to render, re-rendering only when it changes: another screen, or new params. */
+export function useScreen(): CurrentScreen | null {
+  const router = requireRouter(useRuntime().router, "useScreen");
+  return useRouterValue(router, r => r.screen(), sameScreen);
+}
+
+/** The router's latest screen change, re-rendering when a new one starts. */
+export function useTransition(): ScreenTransition {
+  const router = requireRouter(useRuntime().router, "useTransition");
+  return useRouterValue(router, r => r.transition);
+}
+
+/** The context whose website is shown, or null while the applet is; re-renders only when that changes. */
+export function useRevealed(): string | null {
+  const router = requireRouter(useRuntime().router, "useRevealed");
+  return useRouterValue(router, r => r.revealed());
 }
 
 // ---- Storage, services, scroll, resume ----------------------------------------------------------
@@ -702,7 +785,7 @@ export function useAppResume(callback: () => void) {
 }
 
 export { createRouter } from "./router/router.js";
-export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouteStatus } from "./router/router.js";
+export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouteStatus, ScreenTransition, TransitionKind } from "./router/router.js";
 export type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 export type { Genesis } from "./client/session.js";
 export { watchStatus } from "./client/watch.js";
