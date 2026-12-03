@@ -5,7 +5,9 @@ import type { Storage, StorageBatch, StorageChange, StoredDocument } from "../ty
 export function createStorage(session: Session): Storage {
   const listeners = new Set<(change: StorageChange) => void>();
   session.on("storage.changed", (change: StorageChange) => {
-    for (const listener of [...listeners]) listener(change);
+    for (const listener of [...listeners]) {
+      try { listener(change); } catch (error) { console.error("Genesis storage.onChanged listener failed", error); }
+    }
   });
   return {
     get: <T>(collection: string, key: string) =>
