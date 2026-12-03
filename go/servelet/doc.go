@@ -19,6 +19,16 @@
 // Build it with let-servelet build. A build for the computer compiles, so go vet works, but every
 // database or log call panics.
 //
+// Every applet that bundles the same build of a servelet (the same module, by its SHA-256) talks
+// to one running instance over one database. Caller(r) names the applet that sent a request; the
+// host sets it and an applet cannot, so a shared servelet records which applet owns each piece of
+// data and refuses or hides other applets' data. OnErase registers what deletes one applet's
+// data when the user clears or removes that applet while another still uses the servelet.
+//
+// The driver binds a time.Time argument as RFC 3339 text in UTC and returns every text column as
+// a string, so read such a column into a string and parse it with time.Parse(time.RFC3339Nano, s);
+// scanning it into a *time.Time fails. Storing Unix milliseconds in an INTEGER column avoids both.
+//
 // The handler runs synchronously. Goroutines it starts pause when it returns, timers do not fire
 // between requests, and the module cannot open files, sockets or network connections.
 package servelet
