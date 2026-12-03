@@ -1,6 +1,6 @@
 # SDK reference
 
-This kit matches `@nirvanacp/sdk` `0.2.0`, `@nirvanacp/applet-tools` `0.2.0`, manifest schema `6`, bundle format `3`, protocol `2` and page control API `1` (`adapterApi` in the compatibility table). The SDK has four public entry points:
+This kit matches `@nirvanacp/sdk` `0.3.0`, `@nirvanacp/applet-tools` `0.3.0`, manifest schema `6`, bundle format `3`, protocol `2` and page control API `1` (`adapterApi` in the compatibility table). The SDK has four public entry points:
 
 | Import | Runs in | Use it for |
 | --- | --- | --- |
@@ -32,9 +32,9 @@ Nothing else is public. The page module must not import `@nirvanacp/sdk/react` o
 
 | Field | Rule |
 | --- | --- |
-| `id` | `[a-z0-9-]+`. Never change it after install, because storage and service credentials are keyed by it. |
+| `id` | `[a-z0-9-]+`, at most 64 characters, as are context and service ids. Never change it after install, because storage and service credentials are keyed by it. |
 | `name` | Shown in the launcher and on the launch splash. |
-| `origins` | Exact `https://host` origins with an optional port and no path. The page agent runs only on these. |
+| `origins` | Exact `https://host` origins with an optional port and no path, in the form a browser writes them: lowercase, without the default port `:443`. The page agent runs only on these. |
 | `foreground` | `kind` is always `web`. `entry` is the UI's HTML file inside the bundle, usually `index.html`. |
 | `contexts` | One to three website sessions, each `{ id, startUrl }` with `startUrl` on a declared origin. The first context is active at launch. Each context keeps its own history. |
 | `capabilities.storage` | Enables document storage for this applet. |
@@ -278,11 +278,13 @@ The router helper keeps the Genesis presentation rules in code. Per context it d
 | Export | Signature | Purpose |
 | --- | --- | --- |
 | `createRouter` | `createRouter(genesis: Genesis, options: RouterOptions): Router` | Starts the router over a connected client. |
-| `RouterOptions` | `{ routes, screens?, account?, decide?, viewTransitions? }` | The route table, the overlay screen ids, how to tell the signed-in state (`{ signedIn: ReadSpec, signInUrl?(url) }`), an optional replacement for the presentation rules, and `viewTransitions: true` to cross-fade screen changes with the View Transitions API. Off by default; it never runs under reduced motion or while the website shows. Leave it off when the applet animates screens itself. |
+| `RouterOptions` | `{ routes, screens?, account?, decide?, onError?, viewTransitions? }` | The route table, the overlay screen ids, how to tell the signed-in state (`{ signedIn: ReadSpec, signInUrl?(url) }`), an optional replacement for the presentation rules, `onError: "applet"` as the default of every route that sets none, and `viewTransitions: true` to cross-fade screen changes with the View Transitions API. Off by default; it never runs under reduced motion or while the website shows. Leave it off with a `ScreenStack`, which animates screens itself. |
 | `RouterRoute` | `{ id, pattern, query?, screen?, context?, ready?, requiresAccount?, website?, onError? }` | One route. The first route whose pattern and query keys match a URL wins. `ready` is a read whose truthy value means the page is ready. `screen` defaults to the route id. |
-| `Router` | interface | `state`, `version`, `subscribe`, `screen()`, `status(contextId?)`, `presentation(contextId?)`, `revealed()`, `navigate`, `select`, `back`, `reload`, `viewWebsite`, `done`, `setLeaveGuard`, `onConfirmLeave`, `onScrollToTop`, `onDone` and `destroy`. |
-| `NavigateTarget` | `{ url, context?, mode? }` or `{ screen, params?, mode? }` | A website URL in a context, or an overlay screen (`push`, `replace` or `root`). |
-| `CurrentScreen` | `{ key, id, params, context, overlay }` | The screen to render. |
+| `Router` | interface | `state`, `version`, `subscribe`, `screen()`, `transition`, `status(contextId?)`, `presentation(contextId?)`, `revealed()`, `navigate`, `select`, `back`, `reload`, `viewWebsite`, `done`, `setLeaveGuard`, `onConfirmLeave`, `onScrollToTop`, `onDone` and `destroy`. |
+| `NavigateTarget` | `{ url, context?, mode?, sameDocument?, skipGuard? }` or `{ screen, params?, mode?, skipGuard? }` | A website URL in a context, or an overlay screen (`push`, `replace` or `root`). `skipGuard: true` navigates without asking the leave guard, which the navigation clears. |
+| `CurrentScreen` | `{ key, id, params, context, overlay, index }` | The screen to render. `key` is `context:index` for a history entry, with a suffix once the router replaced the entry with another page, and unique per overlay screen. `index` is the history index, or the position in the overlay (0 for its root); it is not enumerable, so a spread copy leaves it out. |
+| `ScreenTransition` | `{ seq: number; kind: TransitionKind; from: CurrentScreen \| null; to: CurrentScreen \| null }` | `router.transition`: the latest screen change. Each change takes a greater `seq`; the first record is `{ seq: 0, kind: "none", from: null }`. |
+| `TransitionKind` | `"none" \| "push" \| "pop" \| "replace" \| "select" \| "reveal" \| "cover"` | Deeper or back in a context's history or the overlay, a screen swapped in place, a tab switch (another context or an overlay root), the website shown over the applet, and the applet back over it. |
 | `RouteStatus` | `{ status, routeId, params, stale, error, signedIn, url }` | A context's route status, one of `loading`, `ready`, `error`, `auth` or `unsupported`. |
 | `CoordinatorState` | `{ active, overlay, contexts, leaveGuard }` | `router.state`. |
 | `RouterContextState` | type | One context in `router.state.contexts` (the core `ContextState`). |
@@ -322,7 +324,15 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 | `CommandOptions` | `{ target?, expect?, navigates?, timeoutMs? }` | Options of a command call. |
 | `usePending` | `usePending(target?, contextId?): PendingInput[]` | Inputs that have not settled, for optimistic display. |
 | `useRouter` | `useRouter(): RouterView` | The router helper's state and methods. Throws without a router. |
-| `RouterView` | `{ active, screen, revealed, status, presentation, state, navigate, back, select, reload, viewWebsite, done, setLeaveGuard, onConfirmLeave }` | What `useRouter` returns. |
+| `RouterView` | `{ active, screen, revealed, status, presentation, state, navigate, back, select, reload, viewWebsite, done, setLeaveGuard, onConfirmLeave }` | What `useRouter` returns. It re-renders on every router change, statuses included; prefer the narrower hooks below in screens. |
+| `useRouterActions` | `useRouterActions(): RouterActions` | `{ navigate, back, select, reload, viewWebsite, done, setLeaveGuard, onConfirmLeave, status, presentation }`, the same object on every render. It never re-renders for the router; `status` and `presentation` read at call time. |
+| `useScreen` | `useScreen(): CurrentScreen \| null` | The screen to render, re-rendering only for another screen or new params. Inside a `ScreenStack`, the screen the component belongs to, also while it is covered or leaving. |
+| `useTransition` | `useTransition(): ScreenTransition` | `router.transition`, re-rendering when a new change starts. |
+| `useRevealed` | `useRevealed(): string \| null` | The context whose website is shown, re-rendering only when that changes. |
+| `ScreenStack` | `<ScreenStack screens presentations? fallback? className? screenClassName? />` | Renders the router's screens and animates their changes from `router.transition` ([motion](motion.md#the-screen-stack)). `screens` maps a screen id to its component, `presentations` a screen id to a `ScreenPresentation` (`page` by default), and `fallback` renders for an id without a component. It keeps up to 3 screens per context and 6 in all; covered screens are frozen and hidden. It fills its nearest positioned ancestor. |
+| `ScreenPresentation` | `"page" \| "sheet" \| "drawer" \| "modal" \| "viewer"` | How a screen of a `ScreenStack` shows. A viewer grows from the element marked `data-viewer-source` into the one marked `data-viewer-target`. |
+| `useScreenActive` | `useScreenActive(): boolean` | Whether the component's screen is the front one of its `ScreenStack`; `true` outside a stack. |
+| `SheetHost` | `<SheetHost variant? onClose? label? className?>` | A panel over a backdrop: `variant` `sheet` (the default) on the bottom edge with a drag grip, `drawer` on the start edge, `modal` at the center. The backdrop, Escape and a drag past a quarter close it through `onClose`, `router.back()` by default. Focus moves into it and back to the opener. A `ScreenStack` wraps its sheet, drawer and modal screens in one. |
 | `useRecords` | `useRecords(collection, { storage? })` | `{ records, loading, error, put, remove, commit }` over every document of a collection. |
 | `useService` | `useService(serviceId)` | `request(path, { method?, body? })` for a declared service. |
 | `useNotifications` | `useNotifications(): Notifications` | `genesis.notifications`. |
@@ -334,7 +344,7 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 | `VirtualList` | `<VirtualList keys estimateHeight renderItem overscan? className? />` | Renders only the rows near the visible part of a long list. `keys` are the row keys in order (a list watch's `order`), `estimateHeight` the usual row height in pixels, `renderItem(key)` one row, and `overscan` the rows kept beyond each edge (8). It scrolls with its nearest scrolling ancestor, such as a `ScrollMemory`, or the page, and measures each row once drawn. |
 | `useAppResume` | `useAppResume(callback)` | Runs on resume from the background and, with the router, after Done on the website. |
 
-It also re-exports `createRouter`, `watchStatus` and the types `DataStatus`, `CurrentScreen`, `NavigateTarget`, `Router`, `RouterOptions`, `RouterRoute`, `RouteStatus`, `ContextHandle`, `ContextState`, `Expect`, `PendingInput`, `Watch`, `WatchOptions`, `Genesis` and `WatchValue`. Hooks that take `contextId` use the router's active context by default, or the first context without a router.
+It also re-exports `createRouter`, `watchStatus` and the types `DataStatus`, `CurrentScreen`, `NavigateTarget`, `Router`, `RouterOptions`, `RouterRoute`, `RouteStatus`, `ScreenTransition`, `TransitionKind`, `ContextHandle`, `ContextState`, `Expect`, `PendingInput`, `Watch`, `WatchOptions`, `Genesis` and `WatchValue`. Hooks that take `contextId` use the router's active context by default, or the first context without a router.
 
 ```tsx
 import { mount, useCommand, usePending, useRouter, useWatch } from "@nirvanacp/sdk/react";
@@ -363,7 +373,7 @@ const { records, put, remove } = useRecords<Bookmark>("bookmarks");
 await put(item.id, { title: item.title, savedAt: Date.now() });
 ```
 
-Every write is checked against a revision and fails with `CONFLICT` when the document changed since it was read. `put(key, value)` and `remove(key)` check against the revision the hook last loaded. `put(key, value, expectedRevision)` checks against the one given, where `null` means the document must not exist yet. `commit(batch)` sends a batch as it is, so it must carry a check for each document it changes. Each document is at most 32 KiB of JSON.
+Every write is checked against a revision and fails with `CONFLICT` when the document changed since it was read. `put(key, value)` and `remove(key)` check against the revision the hook last loaded, or the one the hook's own last write to that key left until a reload shows it, so quick successive writes to one key succeed; writes to one key run one after another. `put(key, value, expectedRevision)` checks against the one given, where `null` means the document must not exist yet. `commit(batch)` sends a batch as it is, so it must carry a check for each document it changes. Each document is at most 32 KiB of JSON.
 
 ### `useService`
 
@@ -406,7 +416,7 @@ return <>
 
 - `files.pick({ accept?, multiple? })` opens Android's photo picker for image and video types and the document picker for others. `accept` holds up to 16 MIME types (`image/*`) or `.ext` suffixes. It resolves with up to 16 files of at most 64 MiB each, or none when the user cancels. A file's `id` stays valid until `files.release(ids)`, until the UI is retired or the applet's window closes, or for 30 minutes. `previewUrl` shows the file in the applet UI, for example as an `<img>` or `<video>` source; website pages cannot load it. The bytes stay with Genesis: never put an `id` in storage. An `<input type="file">` in the applet UI opens no picker, and `genesis-applet build` warns about one.
 - `context.attachFiles(target, files, { via? })` gives picked files, by id or as `PickedFile`s, to a hidden page (see the [page control guide](page-control.md#attaching-files)).
-- `downloads.save({ context, url, filename? })` saves an https URL with the cookies of the context's website, or a `data:` URL up to 2 MiB, to Downloads.
+- `downloads.save({ context, url, filename? })` saves an https URL with the cookies of the context's website, or a `data:` URL up to 240 KiB, to Downloads.
 - `share({ title?, text?, url? })` opens Android's share sheet.
 - `links.openExternal(url)` opens a `mailto`, `tel`, `sms`, `smsto`, `geo`, `intent` or `https` URL in another app. An `https` URL opens only in an app that is not a browser, and rejects with `NOT_FOUND` when none takes it.
 - `notifications.enable()` asks Android for permission to notify when needed and turns the applet's notifications on; it resolves with whether they are on.
@@ -472,6 +482,6 @@ Every part checks the others before it runs:
 | Bundle format | 3 |
 | Protocol | 2 |
 | Page control API (`adapterApi`) | 1 |
-| SDK and tools | 0.2.0 |
+| SDK and tools | 0.3.0 |
 
 `check` and `build` compare `applet.json` and the `@nirvanacp/sdk` dependency with the tools and fail with `APPLET_INCOMPATIBLE`, listing each `field applet → current`. Update the applet to the current SDK and run `check` again. A bundle records its values in `bundle.json`. Genesis refuses to open an applet built for another version and marks it in the launcher as "Needs update" or "Needs a newer Genesis". `dev install` and `dev status` report the same mismatch. `connect` rejects with `PROTOCOL_MISMATCH` when the UI was built for another protocol. Protocol 2 changed how watches reach the UI, so an applet built against an SDK that speaks protocol 1 shows "Needs update" until it is rebuilt with the current SDK and installed again.

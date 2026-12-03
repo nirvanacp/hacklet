@@ -32,6 +32,8 @@ function parseArgs(text) {
 
 function bindValue(value) {
   if (value && typeof value === 'object' && typeof value.$b64 === 'string') return Buffer.from(value.$b64, 'base64');
+  // The host binds a JSON boolean as 1 or 0.
+  if (typeof value === 'boolean') return value ? 1n : 0n;
   if (value === null || typeof value === 'bigint' || typeof value === 'number' || typeof value === 'string') return value;
   throw new Error(`unsupported argument ${JSON.stringify(value)}`);
 }

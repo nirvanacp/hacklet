@@ -1,5 +1,4 @@
 import {
-  createContext,
   memo,
   useCallback,
   useContext,
@@ -18,34 +17,19 @@ import type { PickedFile } from "./client/actions.js";
 import type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 import { connect, type ConnectOptions, type Genesis } from "./client/session.js";
 import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
-import { createRouter, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus } from "./router/router.js";
+import { createRouter, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
 import type { Storage, StorageBatch, StoredDocument } from "./types.js";
+import { noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useGated, useRouterValue, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
 
 /**
  * `@nirvanacp/sdk/react`: React bindings over the client. Every hook reads the client of the
  * surrounding `GenesisProvider`; `mount` connects and renders in one call.
  */
 
-interface Runtime {
-  genesis: Genesis;
-  router: Router | null;
-  /** Watches opened by `useWatch`, by context and id, so `useRecord` can read them. */
-  watches: Registry;
-  /** Scroll positions by screen key. */
-  scroll: Map<string, number>;
-}
-
-const RuntimeContext = createContext<Runtime | null>(null);
 
 export function GenesisProvider({ genesis, router, children }: { genesis: Genesis; router?: Router | null; children?: ReactNode }) {
   const runtime = useMemo<Runtime>(() => ({ genesis, router: router ?? null, watches: createRegistry(), scroll: new Map() }), [genesis, router]);
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
-}
-
-function useRuntime(): Runtime {
-  const runtime = useContext(RuntimeContext);
-  if (!runtime) throw new Error("Genesis hooks need mount or GenesisProvider");
-  return runtime;
 }
 
 /** The connected client of the surrounding `GenesisProvider`. */
@@ -92,18 +76,28 @@ export async function mount(element: ReactNode, options: MountOptions = {}): Pro
 
 // ---- Contexts -----------------------------------------------------------------------------------
 
-const noSubscribe = () => () => {};
-
 /** The router's version, so a hook re-renders on its changes; 0 without a router. */
 function useRouterVersion(router: Router | null): number {
-  return useSyncExternalStore(router ? router.subscribe : noSubscribe, () => router?.version ?? 0);
+  return useSyncExternalStore(useGated(router ? router.subscribe : noSubscribe), () => router?.version ?? 0);
 }
 
-/** The context a hook reads: the given one, else the router's active context, else the first. */
+/**
+ * The context a hook reads: the given one, else the router's active context, else the first. It
+ * re-renders only when the active context changes, not on every router change.
+ */
 function useContextHandle(contextId?: string): ContextHandle {
   const { genesis, router } = useRuntime();
-  useRouterVersion(contextId === undefined ? router : null);
-  return genesis.context(contextId ?? router?.state.active);
+  const follows = contextId === undefined && router !== null;
+  const active = useSyncExternalStore(useGated(follows ? router.subscribe : noSubscribe), () => router?.state.active);
+  return genesis.context(contextId ?? active);
+}
+
+function sameScreen(a: CurrentScreen | null, b: CurrentScreen | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.key !== b.key || a.id !== b.id || a.context !== b.context || a.overlay !== b.overlay || a.index !== b.index) return false;
+  const keys = Object.keys(a.params);
+  return keys.length === Object.keys(b.params).length && keys.every(key => a.params[key] === b.params[key]);
 }
 
 /** The context handle a call uses: the given one, else the active one at call time. */
@@ -114,16 +108,10 @@ function handleAt(runtime: Runtime, contextId?: string): ContextHandle {
 /** A context's state, the active context by default. */
 export function useContextState(contextId?: string): ContextState {
   const handle = useContextHandle(contextId);
-  return useSyncExternalStore(handle.subscribe, () => handle.state);
+  return useSyncExternalStore(useGated(handle.subscribe), () => handle.state);
 }
 
 // ---- Watches ------------------------------------------------------------------------------------
-
-interface Registry {
-  get(context: string, id: string): Watch | undefined;
-  add(context: string, watch: Watch): () => void;
-  subscribe(listener: () => void): () => void;
-}
 
 function createRegistry(): Registry {
   const watches = new Map<string, { watch: Watch; refs: number }>();
@@ -176,7 +164,7 @@ export function useWatch<V = unknown, R = unknown>(id: string, spec: ReadSpec, o
       setWatch(current => (current === opened ? null : current));
     };
   }, [handle, id, json, watches]);
-  const value = useSyncExternalStore(watch ? watch.subscribe : noSubscribe, () => watch?.get() ?? EMPTY);
+  const value = useSyncExternalStore(useGated(watch ? watch.subscribe : noSubscribe), () => watch?.get() ?? EMPTY);
   return value as WatchValue<V, R>;
 }
 
@@ -207,7 +195,7 @@ export function useRecord<R = unknown>(watchId: string, key: string, contextId?:
     follow();
     return () => { stopRegistry(); stopWatch(); };
   }, [watches, handle, watchId]);
-  return useSyncExternalStore(subscribe, () => watches.get(handle.id, watchId)?.get().records[key] as R | undefined);
+  return useSyncExternalStore(useGated(subscribe), () => watches.get(handle.id, watchId)?.get().records[key] as R | undefined);
 }
 
 export interface CommandOptions {
@@ -230,7 +218,7 @@ export function useCommand<A = unknown, T = unknown>(name: string, contextId?: s
 /** The inputs that have not settled in a context, only those on `target` when given; for optimistic display. */
 export function usePending(target?: Locator, contextId?: string): readonly PendingInput[] {
   const handle = useContextHandle(contextId);
-  return useSyncExternalStore(handle.subscribePending, () => handle.pending(target));
+  return useSyncExternalStore(useGated(handle.subscribePending), () => handle.pending(target));
 }
 
 // ---- Router -------------------------------------------------------------------------------------
@@ -278,6 +266,62 @@ export function useRouter(): RouterView {
   }), [router, version]);
 }
 
+/** The router's actions, without its state: a component that only navigates never re-renders for the router. */
+export interface RouterActions {
+  navigate(target: NavigateTarget): void;
+  back(): void;
+  select(contextId: string): void;
+  reload(contextId?: string): void;
+  viewWebsite(contextId?: string): void;
+  done(contextId?: string): void;
+  setLeaveGuard(message: string | null): void;
+  onConfirmLeave: Router["onConfirmLeave"];
+  /** Reads a context's status at call time; it does not subscribe. */
+  status(contextId?: string): RouteStatus;
+  /** Reads a context's presentation at call time; it does not subscribe. */
+  presentation(contextId?: string): ReturnType<Router["presentation"]>;
+}
+
+/** The router's actions, the same object on every render. */
+export function useRouterActions(): RouterActions {
+  const router = requireRouter(useRuntime().router, "useRouterActions");
+  return useMemo(() => ({
+    navigate: router.navigate,
+    back: router.back,
+    select: router.select,
+    reload: router.reload,
+    viewWebsite: router.viewWebsite,
+    done: router.done,
+    setLeaveGuard: router.setLeaveGuard,
+    onConfirmLeave: router.onConfirmLeave,
+    status: router.status,
+    presentation: router.presentation,
+  }), [router]);
+}
+
+/**
+ * The screen to render, re-rendering only when it changes: another screen, or new params. Inside
+ * a `ScreenStack` it is the screen the component belongs to, also while another covers it.
+ */
+export function useScreen(): CurrentScreen | null {
+  const own = useContext(StackScreenContext);
+  const router = requireRouter(useRuntime().router, "useScreen");
+  const current = useRouterValue(router, r => r.screen(), sameScreen);
+  return own ?? current;
+}
+
+/** The router's latest screen change, re-rendering when a new one starts. */
+export function useTransition(): ScreenTransition {
+  const router = requireRouter(useRuntime().router, "useTransition");
+  return useRouterValue(router, r => r.transition);
+}
+
+/** The context whose website is shown, or null while the applet is; re-renders only when that changes. */
+export function useRevealed(): string | null {
+  const router = requireRouter(useRuntime().router, "useRevealed");
+  return useRouterValue(router, r => r.revealed());
+}
+
 // ---- Storage, services, scroll, resume ----------------------------------------------------------
 
 /**
@@ -286,30 +330,45 @@ export function useRouter(): RouterView {
  *
  * Every write is checked against a revision, so it fails with `CONFLICT` when the document
  * changed since it was read. `put(key, value)` and `remove(key)` check against the revision the
- * hook last loaded (absent for a key it has not loaded); `put(key, value, expectedRevision)`
- * checks against the one given, `null` meaning the document must not exist yet. `commit` sends
- * the batch as it is, so it must carry a check for each document it changes.
+ * hook last loaded (absent for a key it has not loaded), or, with the host's storage, against the
+ * one the hook's own last write to that key left until a reload shows it; writes to one key run
+ * one after another. `put(key, value, expectedRevision)` checks against the one given, `null`
+ * meaning the document must not exist yet. `commit` sends the batch as it is, so it must carry a
+ * check for each document it changes.
  */
 export function useRecords<T>(collection: string, options: { storage?: Storage } = {}) {
   const genesis = useGenesis();
   const storage = options.storage ?? genesis.storage;
   const [state, setState] = useState<{ records: StoredDocument<T>[]; loading: boolean; error: unknown }>(
     { records: [], loading: true, error: null });
+  // The records last loaded and the lowest namespace revision their pages were read at.
+  const loaded = useRef<{ records: StoredDocument<T>[]; namespaceRevision: number }>({ records: [], namespaceRevision: 0 });
+  // The revision each key's last write left (null once removed) and the namespace revision it was written at.
+  const written = useRef(new Map<string, { revision: number | null; at: number }>());
+  // The last write of each key, which the next one waits for.
+  const queue = useRef(new Map<string, Promise<unknown>>());
 
   useEffect(() => {
     let active = true;
     let serial = 0;
+    loaded.current = { records: [], namespaceRevision: 0 };
+    written.current.clear();
     async function load() {
       const current = ++serial;
       try {
         const records: StoredDocument<T>[] = [];
+        let namespaceRevision = Number.MAX_SAFE_INTEGER;
         let afterKey: string | undefined;
         do {
           const page = await storage.list<T>(collection, afterKey === undefined ? {} : { afterKey });
           records.push(...page.entries);
+          namespaceRevision = Math.min(namespaceRevision, page.namespaceRevision);
           afterKey = page.nextAfterKey ?? undefined;
         } while (afterKey !== undefined);
-        if (active && current === serial) setState({ records, loading: false, error: null });
+        if (active && current === serial) {
+          loaded.current = { records, namespaceRevision };
+          setState({ records, loading: false, error: null });
+        }
       } catch (error) {
         if (active && current === serial) setState(previous => ({ ...previous, loading: false, error }));
       }
@@ -321,20 +380,38 @@ export function useRecords<T>(collection: string, options: { storage?: Storage }
     return () => { active = false; stop(); };
   }, [storage, collection]);
 
-  // The revisions last loaded, read when a write runs rather than when it was created.
-  const loaded = useRef(state.records);
-  loaded.current = state.records;
-  const revisionOf = useCallback((key: string) => loaded.current.find(record => record.key === key)?.revision ?? null, []);
+  // Read when a write runs rather than when it was created.
+  const revisionOf = useCallback((key: string) => {
+    const own = written.current.get(key);
+    if (own && loaded.current.namespaceRevision < own.at) return own.revision;
+    written.current.delete(key);
+    return loaded.current.records.find(record => record.key === key)?.revision ?? null;
+  }, []);
+
+  /** Runs `write` after the previous write of `key`; with the host's storage, keeps the revision it leaves. */
+  const enqueue = useCallback((key: string, removes: boolean, write: () => Promise<{ namespaceRevision: number }>) => {
+    const run = async () => {
+      const result = await write();
+      // The host gives a written document the namespace revision of its commit.
+      if (storage === genesis.storage) written.current.set(key, { revision: removes ? null : result.namespaceRevision, at: result.namespaceRevision });
+      return result;
+    };
+    const next = (queue.current.get(key) ?? Promise.resolve()).then(run, run);
+    queue.current.set(key, next);
+    const settle = () => { if (queue.current.get(key) === next) queue.current.delete(key); };
+    next.then(settle, settle);
+    return next;
+  }, [storage, genesis]);
 
   const commit = useCallback((batch: StorageBatch) => storage.commit(batch), [storage]);
   const put = useCallback((key: string, value: T, expectedRevision?: number | null) =>
-    storage.commit({
+    enqueue(key, false, () => storage.commit({
       checks: [{ collection, key, expectedRevision: expectedRevision === undefined ? revisionOf(key) : expectedRevision }],
       puts: [{ collection, key, value }],
-    }), [storage, collection, revisionOf]);
+    })), [storage, collection, revisionOf, enqueue]);
   const remove = useCallback((key: string) =>
-    storage.commit({ checks: [{ collection, key, expectedRevision: revisionOf(key) }], deletes: [{ collection, key }] }),
-  [storage, collection, revisionOf]);
+    enqueue(key, true, () => storage.commit({ checks: [{ collection, key, expectedRevision: revisionOf(key) }], deletes: [{ collection, key }] })),
+  [storage, collection, revisionOf, enqueue]);
   return { ...state, put, remove, commit };
 }
 
@@ -439,13 +516,27 @@ export function useScrollMemory() {
   const { router, scroll } = useRuntime();
   useRouterVersion(router);
   const state = useContextState();
-  const screen = router?.screen() ?? null;
+  // In a `ScreenStack` a screen keeps its own key while another covers it.
+  const own = useContext(StackScreenContext);
+  const screen = own ?? router?.screen() ?? null;
   const key = router ? screen?.key ?? `${router.state.active}:none` : `${state.id}:${state.index}`;
   const context = router ? (screen && !screen.overlay ? screen.context : null) : state.id;
+  // A history index is reused by the next page pushed or replaced there: a position recorded on
+  // another URL under the same key belongs to that earlier page.
+  const url = router ? entryUrl(router, screen) : state.url;
+  // The element and key the callback last ran with: a new URL on the same key and element is the
+  // same entry whose URL changed (`replaceState`, a redirect), which keeps its position.
+  const shown = useRef<{ element: HTMLElement; key: string } | null>(null);
   return useCallback((element: HTMLElement | null) => {
     if (!element) return;
-    const target = scroll.get(key) ?? 0;
+    const sameEntry = shown.current?.element === element && shown.current.key === key;
+    shown.current = { element, key };
+    const stored = scroll.get(key);
+    if (sameEntry && stored && stored.url !== url) scroll.set(key, { url, top: stored.top });
+    const target = stored && (stored.url === url || sameEntry) ? stored.top : 0;
     let restoring = target > 0;
+    // The element may be reused from the previous screen, which leaves its offset.
+    if (!restoring && !sameEntry) element.scrollTop = 0;
     const started = performance.now();
     let frame = 0;
     const restore = () => {
@@ -458,7 +549,7 @@ export function useScrollMemory() {
     const record = () => {
       if (restoring) return;
       scroll.delete(key);
-      scroll.set(key, element.scrollTop);
+      scroll.set(key, { url, top: element.scrollTop });
       while (scroll.size > SCROLL_ENTRIES_MAX) scroll.delete(scroll.keys().next().value!);
     };
     const stopTop = router?.onScrollToTop(id => {
@@ -477,7 +568,18 @@ export function useScrollMemory() {
       element.removeEventListener("touchstart", stopRestoring);
       element.removeEventListener("wheel", stopRestoring);
     };
-  }, [scroll, router, key, context]);
+  }, [scroll, router, key, context, url]);
+}
+
+/**
+ * The URL of a route screen's history entry: the context's URL, or the target of the push the
+ * router started (the screen keyed by the next index). Empty for an overlay screen, whose key is unique.
+ */
+function entryUrl(router: Router, screen: CurrentScreen | null): string {
+  if (!screen || screen.overlay) return "";
+  const context = router.state.contexts[screen.context];
+  if (context && screen.key === `${context.id}:${context.index}`) return context.url ?? "";
+  return router.status(screen.context).url;
 }
 
 // ---- Virtual list -------------------------------------------------------------------------------
@@ -646,8 +748,11 @@ export function useAppResume(callback: () => void) {
 }
 
 export { createRouter } from "./router/router.js";
-export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouteStatus } from "./router/router.js";
+export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouteStatus, ScreenTransition, TransitionKind } from "./router/router.js";
 export type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 export type { Genesis } from "./client/session.js";
 export { watchStatus } from "./client/watch.js";
+export { useScreenActive } from "./react/runtime.js";
+export { ScreenStack, SheetHost } from "./react/stack.js";
+export type { ScreenPresentation, ScreenStackProps, SheetHostProps } from "./react/stack.js";
 export type { DataStatus, WatchValue } from "./client/watch.js";

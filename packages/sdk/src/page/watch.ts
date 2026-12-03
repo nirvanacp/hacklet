@@ -19,7 +19,7 @@ import { observe, type Observer } from "./engine/observe.js";
 import { debug } from "./debug.js";
 import { errorBody, PageError } from "./errors.js";
 import { reach } from "./locate.js";
-import type { Compiled, CompiledList } from "./read.js";
+import { OBSERVES_ALL, type Compiled, type CompiledList, type Observes } from "./read.js";
 
 /** Past this many unprocessed changes a batch re-reads every watch instead of tracking them. */
 const CHANGES_MAX = 10000;
@@ -70,6 +70,8 @@ interface Watch {
   sent: State | null;
   /** The records a virtualized list had when this view was last read, until the first read that finds items. */
   kept: PageRecord[] | null;
+  /** The watch's region for invalidation; it reads the fields above as they are now. */
+  index: RegionIndex;
 }
 
 export interface Watches {
@@ -107,6 +109,9 @@ export function createWatches(host: WatchHost): Watches {
    */
   const kept = new Map<string, PageRecord[]>();
   let viewKey = entryKey(location.href);
+  /** The regions of the open watches, kept up to date as watches open and close. */
+  let indexes: RegionIndex[] = [];
+  const reindex = () => { indexes = [...watches.values()].map(watch => watch.index); };
 
   const keptKey = (watch: Watch) => `${viewKey}\n${watch.id}\n${watch.spec}`;
 
@@ -126,7 +131,6 @@ export function createWatches(host: WatchHost): Watches {
     observer = observe(changes => {
       if (stopped || overflow) return;
       // Attribute changes outside every watch change no record.
-      const indexes = [...watches.values()].map(indexOf);
       for (const change of changes) {
         if (change.kind === "attributes" && !indexes.some(index => touches(index, change.target))) continue;
         // Past the cap the page resyncs instead, so a huge batch is never copied whole.
@@ -283,11 +287,13 @@ export function createWatches(host: WatchHost): Watches {
    * Emits a snapshot of the current state, shrinking a virtualized list or reporting
    * `PAGE_TOO_LARGE` when it does not fit, and `INVALID_ARGUMENT` when the value is not JSON data.
    */
-  function snapshot(watch: Watch) {
+  function snapshot(watch: Watch, checked?: { state: State; data: WatchSnapshot; size: number | null }) {
     watch.snapshot = false;
     let state = watch.state;
-    let data = snapshotData(watch, state);
-    for (let size = bytes(data); size === null || size > limits.pageMaxBytes; size = bytes(data)) {
+    // The open already serialized this state to check it; it is not serialized again.
+    const reuse = checked && checked.state === state;
+    let data = reuse ? checked.data : snapshotData(watch, state);
+    for (let size = reuse ? checked.size : fits(data, limits.pageMaxBytes); size === null || size > limits.pageMaxBytes; size = fits(data, limits.pageMaxBytes)) {
       const smaller = size === null ? null : shrink(watch, state);
       if (!smaller) {
         state = { ...state, status: "error", error: size === null ? NOT_JSON : TOO_LARGE, records: [], value: null };
@@ -347,7 +353,7 @@ export function createWatches(host: WatchHost): Watches {
     if (!patch) return;
     if (patch.kind !== "collection") return snapshot(watch);
     const patches = split(patch.upsert ?? [], { remove: patch.remove, order: patch.order, complete: patch.complete ?? (sent.complete !== state.complete ? state.complete : undefined) });
-    if (patches.some(item => (bytes(item) ?? Infinity) > limits.patchMaxBytes)) return snapshot(watch);
+    if (patches.some(item => (fits(item, limits.patchMaxBytes) ?? Infinity) > limits.patchMaxBytes)) return snapshot(watch);
     watch.sent = state;
     for (const item of patches) post(watch, "patch", item);
   }
@@ -432,13 +438,13 @@ export function createWatches(host: WatchHost): Watches {
     const whole = overflow;
     pending = [];
     overflow = false;
-    const indexes: { [id: string]: RegionIndex } = {};
+    const regions: { [id: string]: RegionIndex } = {};
     for (const watch of watches.values()) {
       if (!active(watch)) continue;
       if (watch.snapshot || whole || !watch.sent) isolated(watch, () => readAll(watch));
-      else indexes[watch.id] = indexOf(watch);
+      else regions[watch.id] = watch.index;
     }
-    for (const [id, change] of invalidate(indexes, changes, document)) {
+    for (const [id, change] of invalidate(regions, changes, document)) {
       const watch = watches.get(id)!;
       isolated(watch, () => apply(watch, change));
     }
@@ -482,6 +488,20 @@ export function createWatches(host: WatchHost): Watches {
     const scopes = new Set<Document | ShadowRoot>();
     for (const watch of watches.values()) for (const scope of watch.scopes) if (scope.isConnected) scopes.add(scope);
     observer.scopes(scopes);
+    observer.configure(observes());
+  }
+
+  /** What the open watches' reads depend on together; a watch that cannot say makes it every mutation. */
+  function observes(): Observes {
+    const attributes = new Set<string>();
+    let characterData = false;
+    for (const watch of watches.values()) {
+      const own = watch.compiled.observes ?? OBSERVES_ALL;
+      if (own.attributes === null) return OBSERVES_ALL;
+      for (const name of own.attributes) attributes.add(name);
+      if (own.characterData) characterData = true;
+    }
+    return { attributes: [...attributes], characterData };
   }
 
   return {
@@ -492,26 +512,33 @@ export function createWatches(host: WatchHost): Watches {
       const watch: Watch = {
         id, spec: JSON.stringify(spec), compiled, when, seq: 0, idle: false, snapshot: true, root: null, items: new WeakMap(), elements: new Map(),
         dependsOn: [], dependsOnMissing: false, scopes: new Set(), state: { status: "ready", value: null, records: [] }, sent: null,
-        kept: null,
+        kept: null, index: null!,
       };
+      watch.index = regionIndex(watch);
       watch.kept = kept.get(keptKey(watch)) ?? null;
       // Read and serialize before registering: a value that is not JSON data fails the open and leaves no watch behind.
       const reads = !when || matchesGuard(location.href, when);
+      let checked: { state: State; data: WatchSnapshot; size: number | null } | undefined;
       if (reads) {
         readAll(watch);
-        if (bytes(snapshotData(watch, watch.state)) === null) throw new PageError("INVALID_ARGUMENT", `The watch ${id} read a value that is not JSON data`);
+        const data = snapshotData(watch, watch.state);
+        const size = fits(data, limits.pageMaxBytes);
+        if (size === null) throw new PageError("INVALID_ARGUMENT", `The watch ${id} read a value that is not JSON data`);
+        checked = { state: watch.state, data, size };
       }
       watches.set(id, watch);
+      reindex();
       startObserving();
       observeScopes();
       if (!active(watch)) return;
-      snapshot(watch);
+      snapshot(watch, checked);
       measure();
     },
     close(id) {
       const watch = watches.get(id);
       if (watch) keep(watch);
       watches.delete(id);
+      reindex();
       if (watches.size === 0) stopObserving();
       else observeScopes();
     },
@@ -534,6 +561,7 @@ export function createWatches(host: WatchHost): Watches {
     },
     closeAll() {
       watches.clear();
+      reindex();
       kept.clear();
       stopObserving();
     },
@@ -568,17 +596,19 @@ export function createWatches(host: WatchHost): Watches {
     stop() {
       stopped = true;
       watches.clear();
+      reindex();
       stopObserving();
     },
   };
 }
 
-function indexOf(watch: Watch): RegionIndex {
+/** The watch's region, built once per open: each read goes to the watch, so it stays current as the watch reads. */
+function regionIndex(watch: Watch): RegionIndex {
   return {
-    root: watch.root,
-    items: watch.items,
-    dependsOn: watch.dependsOn,
-    dependsOnMissing: watch.dependsOnMissing,
+    get root() { return watch.root; },
+    get items() { return watch.items; },
+    get dependsOn() { return watch.dependsOn; },
+    get dependsOnMissing() { return watch.dependsOnMissing; },
     fields: watch.compiled.fields,
     measure: watch.compiled.measure,
   };
@@ -602,12 +632,64 @@ function bytes(value: unknown): number | null {
   }
 }
 
+/**
+ * The UTF-8 size of the value as JSON, measured only when it matters: JSON text that cannot
+ * reach `max` even at three bytes per UTF-16 unit is reported by its length, which is no more
+ * than its size. Null when it is not JSON data.
+ */
+function fits(value: unknown, max: number): number | null {
+  let text: string;
+  try {
+    text = JSON.stringify(value);
+  } catch {
+    return null;
+  }
+  if (typeof text !== "string") return null;
+  return text.length * 3 <= max ? text.length : encoder.encode(text).length;
+}
+
 function sameError(a: ErrorBody | undefined, b: ErrorBody | undefined): boolean {
   return a?.code === b?.code && a?.message === b?.message;
 }
 
+/**
+ * Whether two values serialize to the same JSON, walking them instead of serializing both. Plain
+ * objects compare in key order, as JSON does; anything else that is not plain JSON data (a class
+ * instance, a `toJSON`) falls back to comparing the serialized text.
+ */
 function sameValue(a: unknown, b: unknown): boolean {
-  return a === b || JSON.stringify(a) === JSON.stringify(b);
+  if (a === b) return true;
+  const same = jsonEqual(a, b);
+  return same ?? JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** True or false for plain JSON data; null when a value needs `JSON.stringify` to say. */
+function jsonEqual(a: unknown, b: unknown): boolean | null {
+  if (a === b) return typeof a === "number" ? Number.isFinite(a) || null : true;
+  if (typeof a !== typeof b) return a === undefined || b === undefined || typeof a === "function" || typeof b === "function" ? null : false;
+  if (typeof a === "number") return Number.isFinite(a) && Number.isFinite(b as number) ? false : null;
+  if (typeof a !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b)) return false;
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      const same = jsonEqual(a[i], b[i]);
+      if (same !== true) return same;
+    }
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const plain = (value: object) => { const proto = Object.getPrototypeOf(value); return proto === Object.prototype || proto === null; };
+  if (!plain(a) || !plain(b as object)) return null;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b as object);
+  if (ka.length !== kb.length) return null;
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i] !== kb[i]) return null;
+    const same = jsonEqual((a as Record<string, unknown>)[ka[i]], (b as Record<string, unknown>)[kb[i]]);
+    if (same !== true) return same;
+  }
+  return true;
 }
 
 function isPlainObject(value: unknown): value is { [key: string]: unknown } {

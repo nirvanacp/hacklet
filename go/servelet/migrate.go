@@ -7,14 +7,19 @@ import (
 )
 
 var (
-	once     sync.Once
+	mu       sync.Mutex
 	database *sql.DB
 )
 
 // DB returns the servelet's SQLite database. It has one connection, so a transaction holds it
-// until Commit or Rollback; do not run queries outside the transaction meanwhile.
+// until Commit or Rollback; do not run queries outside the transaction meanwhile. Call DB each
+// time instead of keeping the result: when a request ends with a transaction or rows still
+// open, the host rolls the transaction back and the library replaces the pool, so the next
+// request does not wait for a connection that never comes back.
 func DB() *sql.DB {
-	once.Do(func() {
+	mu.Lock()
+	defer mu.Unlock()
+	if database == nil {
 		db, err := sql.Open("let", "")
 		if err != nil {
 			panic(err)
@@ -22,8 +27,22 @@ func DB() *sql.DB {
 		db.SetMaxOpenConns(1)
 		db.SetMaxIdleConns(1)
 		database = db
-	})
+	}
 	return database
+}
+
+// releaseLeaked replaces the pool when a request left its connection in use.
+func releaseLeaked() {
+	mu.Lock()
+	db := database
+	if db == nil || db.Stats().InUse == 0 {
+		mu.Unlock()
+		return
+	}
+	database = nil
+	mu.Unlock()
+	_ = db.Close()
+	hostLog(levelWarn, "a request left a transaction or rows open; the database connection was replaced")
 }
 
 // Migrate brings the schema up to date. steps[i] moves the schema from version i to i+1; the

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { ENGINE_CHOICES, RUNTIME_CHOICES, SERVELET_CHOICES, requireImplemented } from '@nirvanacp/core';
 import { TEMPLATES, toolError } from './locate.mjs';
 
-const ID = /^[a-z0-9-]+$/;
+const ID = /^[a-z0-9-]{1,64}$/;
 
 function choose(tree, choicePath) {
   try { requireImplemented(tree, choicePath); }
@@ -27,7 +27,7 @@ export async function createServelet(target, options = {}) {
   choose(ENGINE_CHOICES, [engine]);
   const directory = path.resolve(target);
   const id = options.id ?? path.basename(directory);
-  if (!ID.test(id)) throw toolError('USAGE', `Servelet ids match [a-z0-9-]+; pass --id`);
+  if (!ID.test(id)) throw toolError('USAGE', `Servelet ids match [a-z0-9-]+, at most 64 characters; pass --id`);
   if (id !== path.basename(directory)) throw toolError('USAGE', `The directory name must equal the servelet id ${id}`);
   const name = options.name ?? id;
   if (name.trim() === '' || name.length > 80) throw toolError('USAGE', 'Names are 1 to 80 characters');

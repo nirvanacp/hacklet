@@ -371,7 +371,7 @@ The client waits up to `limits.actionTimeoutMs` for the destination to bind. A d
 | The website needs sign-in | A route with `requiresAccount` reports `auth`; protected fields are never read or written. |
 | A link leads to an undeclared origin | No agent runs there; the page shows as the website. |
 | The applet UI reloads | Every context gets `reset`, and watches open again when the contexts bind. |
-| The applet resumes from the background | Every watch asks for a fresh snapshot. |
+| The applet resumes from the background | Every watch a screen has open asks for a fresh snapshot, except one whose `when` does not match the page now. |
 | The content is in a cross-origin iframe or a closed shadow root | It cannot be read or targeted; `frame` reports `cross-origin-frame`. |
 | A rich text editor ignores typing | `type` fails with `editor-needs-trusted-input`; use `input: "trusted"`. |
 | A menu opens only on CSS `:hover` | Use `hover` with `input: "trusted"`. |
@@ -380,4 +380,4 @@ The client waits up to `limits.actionTimeoutMs` for the destination to bind. A d
 | A picked file expired, was released or cannot be read | `attachFiles` fails with `FILE_UNAVAILABLE` before anything is dispatched. Ask the user to pick the file again. |
 | The website refuses an attached file | The site's own error shows on the page; `until` does not hold, so the result is `unknown` with `DEADLINE`. Read the site's message and show it. |
 | The website's scripts try to call Genesis | The agent removes the bridge before any website script runs, and the host checks every message's size and role. |
-| The page's renderer stops | Genesis closes the whole applet and shows the launcher; Reload opens it again where it was. |
+| The page's renderer stops | When Android ends a GeckoView page process to free memory, Genesis restores the page quietly. After a crash, or three such stops within a minute, Genesis closes the whole applet and shows the launcher; Reload opens it again where it was. |

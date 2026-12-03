@@ -190,7 +190,7 @@ async function writePublished(base, pkg, { servelets }) {
   return {
     appletId: manifest.id, version: pkg.version, sha256: record.bundle.sha256, size: record.bundle.size, builtAt,
     tools: toolchain.tools, sdk: toolchain.sdk, home: record.home ?? null, bundle: bundleFile, record: recordFile, removed, warnings,
-    next: 'Commit published/, then run genesis-applet release',
+    next: 'Commit published/, run genesis-applet release --dry-run, then bring the commit to main',
   };
 }
 

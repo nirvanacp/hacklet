@@ -27,17 +27,18 @@ Write readers for each sort of page the site has, with a `ready` read per route 
 ## The screen switch
 
 ```tsx
+const SCREENS = { feed: FeedScreen, story: StoryScreen, reply: ReplyScreen };
+const PRESENTATIONS = { reply: "sheet" } as const;
+
 export function App() {
-  const { screen } = useRouter();
-  const Screen = screen ? SCREENS[screen.id] : undefined;
   return <div className="app">
-    <main className="content">{Screen && <Screen key={screen!.key} />}</main>
+    <main className="content"><ScreenStack screens={SCREENS} presentations={PRESENTATIONS} /></main>
     <Tabs />
   </div>;
 }
 ```
 
-`screen` is `null` while the active context shows a page without a route; the website shows then, so render nothing for it. Key each screen by `screen.key` so a new history entry gets fresh component state. To give the switch direction, wrap the slot in an unkeyed stage that animates a copy of the outgoing screen, and keep a sheet's base screen mounted under it; [motion](motion.md#the-stage-and-the-ghost-layer) shows the full version.
+`ScreenStack` renders the router's screen and keeps the few under it mounted, frozen and hidden, so Back returns to a screen with its state. While the active context shows a page without a route the website shows, and the stack keeps its screens out of sight under it. Each history entry gets its own screen element, so a new entry gets fresh component state. The stack animates push, pop, tab and sheet changes from the router's transition record; [motion](motion.md#the-screen-stack) covers it. `.content` needs `position: relative` and a height, because the stack fills it.
 
 ## Screens
 

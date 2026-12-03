@@ -6,11 +6,14 @@ import (
 	"net/http"
 )
 
-// JSON writes value as a JSON response with the given status.
+// JSON writes value as a JSON response with the given status. `<`, `>` and `&` stay as they
+// are: the body goes to an applet as JSON, not into HTML, and escaping would make it longer.
 func JSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	encoder := json.NewEncoder(w)
+	encoder.SetEscapeHTML(false)
+	_ = encoder.Encode(value)
 }
 
 // Fail writes {"error":{"code":code,"message":message}} with the given status.

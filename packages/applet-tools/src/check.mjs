@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 export const noReactInPage = {
   name: 'genesis-no-react-in-page',
   setup(builder) {
-    builder.onResolve({ filter: /^@genesis\/sdk\/react$/ }, args => ({
+    builder.onResolve({ filter: /^@nirvanacp\/sdk\/react$/ }, args => ({
       errors: [{ text: `The page script must not import ${args.path} (imported by ${args.importer})` }],
     }));
   },
@@ -199,7 +199,7 @@ const SAME_ON_BOTH = 'page modules run the same in WebView and GeckoView and do 
  * matches inside strings, because its name is read by a string key, such as `el["__reactFiber$x"]`.
  */
 const PAGE_MODULE_RULES = [
-  { strings: true, pattern: /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](react|react-dom|vue|svelte|solid-js|preact|@genesis\/sdk\/react)(?:\/[^"']*)?["']/, reason: name => `imports ${name}; page modules run in the website page and use no UI framework` },
+  { strings: true, pattern: /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](react|react-dom|vue|svelte|solid-js|preact|@nirvanacp\/sdk\/react)(?:\/[^"']*)?["']/, reason: name => `imports ${name}; page modules run in the website page and use no UI framework` },
   { pattern: /\beval\s*\(/, reason: () => 'calls eval' },
   { pattern: /\bnew\s+Function\b/, reason: () => 'uses new Function' },
   { pattern: /\bfetch\s*\(/, reason: () => 'calls fetch; page modules make no network calls' },

@@ -13,7 +13,8 @@ const KEYS = new Set(["router", "app"]);
 /**
  * `saved` is the state of the last `session.save` when it has this client's version and only the
  * keys `router` and `app`; anything else is dropped. `save` merges, waits `SAVE_DELAY_MS`, and
- * skips a save that would not change the stored value. `flush` saves at once.
+ * skips a save that would not change the stored value. `flush` saves at once; a failed save is
+ * sent again by the next one.
  */
 export function createSavedState(session: Session) {
   const stored = session.bound.session;
@@ -29,7 +30,11 @@ export function createSavedState(session: Session) {
     if (json === sentJson || session.retired) return;
     sentJson = json;
     session.request("session.save", { version: COMPAT.sessionState, state: current })
-      .catch(error => console.error("Genesis session.save failed", error));
+      .catch(error => {
+        // Not stored: the next flush sends it again, unless a newer state was sent meanwhile.
+        if (sentJson === json) sentJson = "";
+        console.error("Genesis session.save failed", error);
+      });
   }
 
   return {

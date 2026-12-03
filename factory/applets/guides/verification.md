@@ -31,7 +31,7 @@ npm run build
 
 For the backend, run its own syntax or type check. Review the diff for selectors that depend on visual class names, unbounded lists, reads outside an item's extent, non-unique keys, missing states and secrets.
 
-Before tagging a release, run `npx genesis-applet publish . --verify` and `npx genesis-applet release . --dry-run` ([publishing](publishing.md)). A mismatch lists the differing fields; run `publish` again and commit.
+Before merging a release to `main`, run `npx genesis-applet publish . --verify` and `npx genesis-applet release . --dry-run` ([publishing](publishing.md)). A mismatch lists the differing fields; run `publish` again and commit.
 
 ## Device walkthrough
 

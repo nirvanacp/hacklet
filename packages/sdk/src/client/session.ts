@@ -253,6 +253,8 @@ function createGenesis(session: Session): Genesis {
     for (const context of contexts.values()) context.resumed();
     call(listeners.resume);
   });
+  // A change made in the last half second before the document goes is saved while it can still be sent.
+  if (typeof addEventListener === "function") addEventListener("pagehide", () => saved.flush());
   session.on("suspended", () => {
     saved.flush();
     call(listeners.suspend);

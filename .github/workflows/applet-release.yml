@@ -1,13 +1,18 @@
-# Reusable workflow for applet repositories, run on a version tag: checks the tag against the
-# applet's version, rebuilds the applet with the tools and Node versions its release record names
-# and compares it with the committed build, then publishes the bundle and its release record as a
-# GitHub Release with build provenance attestations.
+# Reusable workflow for applet repositories, run on a version tag or with the `tag` input: checks
+# the tag against the applet's version, rebuilds the applet with the tools and Node versions its
+# release record names and compares it with the committed build, then publishes the bundle and its
+# release record as a GitHub Release with build provenance attestations. With `tag`, the run's
+# commit is released and the tag is created on it once the rebuild matched, unless it exists.
 # Callers: factory/applets/templates/github/genesis-release.yml.
 name: Let applet release
 
 on:
   workflow_call:
     inputs:
+      tag:
+        description: The tag to release, v<version> or <id>/v<version>, when the caller does not run on that tag, such as on a push to main. Created as an annotated tag on the run's commit when it does not exist; an existing tag must point at that commit. Leave empty to release the pushed tag.
+        type: string
+        default: ""
       servelets-repository:
         description: The repository that holds the servelets of the applets' local services, as owner/name. Leave empty when no applet has one.
         type: string
@@ -45,7 +50,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - id: plan
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: npx let-applet ci plan --source . --tag "$TAG"
 
   verify:
@@ -106,7 +111,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           REPOSITORY_ID: ${{ github.repository_id }}
           COMMIT: ${{ github.sha }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           npx let-applet ci assets --source . --path "$APPLET_PATH" --out ../out \
@@ -119,7 +124,7 @@ jobs:
           retention-days: 1
 
   release:
-    name: Publish ${{ github.ref_name }}
+    name: Publish ${{ inputs.tag || github.ref_name }}
     needs: [plan, verify]
     runs-on: ubuntu-24.04
     permissions:
@@ -129,7 +134,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+      CREATE_TAG: ${{ inputs.tag != '' }}
       APPLET_ID: ${{ fromJSON(needs.plan.outputs.matrix)[0].appletId }}
       APPLET_PATH: ${{ fromJSON(needs.plan.outputs.matrix)[0].path }}
       VERSION: ${{ fromJSON(needs.plan.outputs.matrix)[0].version }}
@@ -139,6 +145,26 @@ jobs:
         with:
           name: release-assets
           path: out
+      # Only with the tag input: a tag created here starts no other workflow, so this run releases it.
+      - name: Create the tag
+        if: ${{ env.CREATE_TAG == 'true' }}
+        run: |
+          set -euo pipefail
+          ref="$(gh api "repos/$REPOSITORY/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object | .type + \" \" + .sha")"
+          if [ -n "$ref" ]; then
+            commit="${ref#* }"
+            if [ "${ref%% *}" = tag ]; then commit="$(gh api "repos/$REPOSITORY/git/tags/$commit" --jq .object.sha)"; fi
+            if [ "$commit" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag $TAG already exists on $commit, not on $GITHUB_SHA. Raise the applet's version."
+              exit 1
+            fi
+            echo "Tag $TAG already exists on $GITHUB_SHA."
+            exit 0
+          fi
+          object="$(gh api "repos/$REPOSITORY/git/tags" -f tag="$TAG" -f message="$APPLET_ID $VERSION" \
+            -f object="$GITHUB_SHA" -f type=commit --jq .sha)"
+          gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$object" >/dev/null
+          echo "Created tag $TAG on $GITHUB_SHA."
       - name: Create a draft release
         run: |
           prerelease=()
