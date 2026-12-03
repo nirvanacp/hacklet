@@ -2,10 +2,10 @@
 
 An applet reads and drives the website through the page agent, a script Genesis runs in every page of the applet's contexts. The UI asks the agent to read the page, to keep a read up to date (a watch), and to send input. This guide covers what each of those does in the page and what the UI gets back.
 
-The examples use `@let/sdk`. Every call is a `page.call` message underneath; [the protocol](protocol.md) specifies the messages, and [the SDK reference](sdk-reference.md) lists every function. Readers and commands that run inside the page are covered in [page modules](page-modules.md).
+The examples use `@nirvanacp/sdk`. Every call is a `page.call` message underneath; [the protocol](protocol.md) specifies the messages, and [the SDK reference](sdk-reference.md) lists every function. Readers and commands that run inside the page are covered in [page modules](page-modules.md).
 
 ```ts
-import { connect, css, field, record, role, text } from "@let/sdk";
+import { connect, css, field, record, role, text } from "@nirvanacp/sdk";
 
 const genesis = await connect();
 const hn = genesis.context("primary");
@@ -152,9 +152,27 @@ The client keeps the last ready copy of each watch per history entry, for up to 
 
 After the applet comes back from the background, every watch asks for a fresh snapshot. When a patch arrives out of order, the client asks for one too.
 
+### How a covered page runs
+
+A website the applet covers does not need to draw, so Genesis runs it at one of three levels, where `limits.activity` is true:
+
+| Level | The page | When |
+| --- | --- | --- |
+| Awake | Runs at full speed | While it loads, during a call, an input or a navigation and for a few seconds after, during a one-time grant, and while the website is shown |
+| Running | Scripts, timers and media run; nothing is drawn | While the applet holds it with `context.hold()` |
+| Resting | Timers and drawing are paused; the network and the page's state stay | The rest of the time |
+
+- Every call, input and navigation wakes the page first, so an action works on the first tap. Nothing in the applet has to wake a page.
+- A watch on a resting page still delivers the changes the website makes, up to about a second late.
+- Contexts start one after another, the one on screen first (see [navigation](navigation.md#contexts-start-one-after-another)). A call to a context that has not started starts it at once.
+- Page module code must not depend on `requestAnimationFrame`, `IntersectionObserver`, `document.hidden` or short timers outside a call: a resting page does not run them on time.
+- A covered website does not load its images, on the WebView engine. Image URLs are still in the DOM, so readers return them and the applet's screens load them. Showing the website loads its images. A page module must never read an image's size, pixels or load state (`naturalWidth`, `complete`, `onload`, a canvas): on a covered page those never arrive.
+- The host reopens every subscribed watch in each new page of the context. A page module never opens or reopens watches itself.
+- For work the page does alone, such as playing music, hold it: `const release = context.hold()` keeps it running until `release()`, and `useHold(active)` does the same from a component. `hold("awake")` is full speed for at most 30 seconds. An applet left in the background for more than 30 seconds starts again when the user returns; while it holds a page it does not, so the music keeps playing. See the [SDK reference](sdk-reference.md#holds).
+
 ### Virtualized lists
 
-Some websites keep only the visible rows in the DOM. Mark such a list `virtualized: true`: records whose elements leave the DOM stay in the list with `present: false` in their data, so the list grows as the user scrolls the website instead of losing rows. A record with `present: false` cannot be the target of input until it is back on the page; scroll it into view first.
+Some websites keep only the visible rows in the DOM. Mark such a list `virtualized: true`: records whose elements leave the DOM stay in the list with `present: false` in their data, so the list grows as the user scrolls the website instead of losing rows. A record with `present: false` cannot be the target of input until it is back on the page; scroll it into view first. When the website returns to a view in the same document, as a single-page app does on Back, it renders only the rows around its scroll position. The list then continues from the records it had in that view, as long as one of those rows is among them, so a screen keeps its length and scroll position. When Back or Forward loads a new document instead, the applet sends that page the records it kept of the history entry, and the list continues from them under the same rule. This copy lasts as long as the applet's document: a reload, a first visit and a cold start begin the list with the rows on the page.
 
 ### Large lists
 
@@ -166,8 +184,8 @@ Input operations act on the page as a user would. Each answers an `ActionResult`
 
 | Method | What it sends |
 | --- | --- |
-| `click(target, { gesture, count })` | `gesture: "click"` (default) calls the element's `click()`, twice plus `dblclick` for `count: 2`. `"tap"` sends pointer and touch events, then the mouse events and `click` unless the page cancelled `touchend`. `"mouse"` sends pointer and mouse events with `click`, and `dblclick` for `count: 2`. |
-| `longPress(target, { ms })` | `pointerdown`, a wait of `ms` (default 600, at most 5000), then `contextmenu` and `pointerup`. |
+| `click(target, { gesture, count, at })` | `gesture: "click"` (default) calls the element's `click()`, twice plus `dblclick` for `count: 2`. `"tap"` sends pointer and touch events, then the mouse events and `click` unless the page cancelled `touchend`. `"mouse"` sends pointer and mouse events with `click`, and `dblclick` for `count: 2`. |
+| `longPress(target, { ms, at })` | `pointerdown`, a wait of `ms` (default 600, at most 5000), then `contextmenu` and `pointerup`. |
 | `hover(target)` | Pointer and mouse over, enter and move. Unhovers the previous element first. |
 | `unhover()` | Pointer and mouse out and leave on the last hovered element. |
 | `focus(target)`, `blur(target)` | Focuses or blurs the element. |
@@ -240,9 +258,18 @@ Other `NOT_ACTIONABLE` reasons come from the operation itself: `not-a-text-field
 
 ## Fidelity
 
+Taps, mouse clicks and long presses land on the centre of the target. `at` moves the point inside the target's box, as fractions of its width and height from its left and top edges: `{ x: 0.3 }` is 30 percent across and halfway down, and each fraction defaults to 0.5. A slider or progress bar that acts on the touch point needs it:
+
+```ts
+// Seek to 30 percent of the track.
+await player.click(css("[data-testid=progress-bar]"), { gesture: "tap", at: { x: 0.3 } });
+```
+
+`click` takes `at` with `gesture: "tap"`, `gesture: "mouse"` or `input: "trusted"`; the default `gesture: "click"` calls the element's `click()`, which has no point, and fails with `INVALID_ARGUMENT` when given one. `longPress` always takes it. `x` and `y` must be numbers from 0 to 1, and any other field fails with `INVALID_ARGUMENT`. The actionability check still looks at the target's centre, so a point under another element is not refused; a trusted tap there reaches that element, as a finger would. A fraction of 1 lands on the far edge, just outside the box, so use a value a little below it.
+
 Input is synthetic by default: the agent dispatches DOM events from the page. Synthetic events have `isTrusted` false, CSS `:hover` does not apply, and they give the page no user activation, so a website that checks any of these ignores them.
 
-`input: "trusted"` asks the shell to send real Android input to the hidden context. It works for `click` (one touch tap, with no other `gesture` or `count`), `hover`, `unhover`, `type` and `press`.
+`input: "trusted"` asks the shell to send real Android input to the hidden context. It works for `click` (one touch tap, with no other `gesture` or `count`, at the centre or at `at`), `hover`, `unhover`, `type` and `press`.
 
 ```ts
 if (genesis.limits.trustedInput) {
@@ -344,7 +371,7 @@ The client waits up to `limits.actionTimeoutMs` for the destination to bind. A d
 | The website needs sign-in | A route with `requiresAccount` reports `auth`; protected fields are never read or written. |
 | A link leads to an undeclared origin | No agent runs there; the page shows as the website. |
 | The applet UI reloads | Every context gets `reset`, and watches open again when the contexts bind. |
-| The applet resumes from the background | Every watch asks for a fresh snapshot. |
+| The applet resumes from the background | Every watch a screen has open asks for a fresh snapshot, except one whose `when` does not match the page now. |
 | The content is in a cross-origin iframe or a closed shadow root | It cannot be read or targeted; `frame` reports `cross-origin-frame`. |
 | A rich text editor ignores typing | `type` fails with `editor-needs-trusted-input`; use `input: "trusted"`. |
 | A menu opens only on CSS `:hover` | Use `hover` with `input: "trusted"`. |
@@ -353,4 +380,4 @@ The client waits up to `limits.actionTimeoutMs` for the destination to bind. A d
 | A picked file expired, was released or cannot be read | `attachFiles` fails with `FILE_UNAVAILABLE` before anything is dispatched. Ask the user to pick the file again. |
 | The website refuses an attached file | The site's own error shows on the page; `until` does not hold, so the result is `unknown` with `DEADLINE`. Read the site's message and show it. |
 | The website's scripts try to call Genesis | The agent removes the bridge before any website script runs, and the host checks every message's size and role. |
-| The page's renderer stops | Genesis closes the whole applet and shows the launcher; Reload opens it again where it was. |
+| The page's renderer stops | When Android ends a GeckoView page process to free memory, Genesis restores the page quietly. After a crash, or three such stops within a minute, Genesis closes the whole applet and shows the launcher; Reload opens it again where it was. |

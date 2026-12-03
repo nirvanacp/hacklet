@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 // The router imports values from other SDK modules, so this test runs the built entries.
-import { COMPAT } from "@let/core";
+import { COMPAT } from "@nirvanacp/core";
 import { connect } from "../dist/index.js";
 import { createRouter } from "../dist/router.js";
 
@@ -79,8 +79,8 @@ describe("router", () => {
     const { host, router } = await start();
     load(host, START);
     await tick();
-    const open = host.requests.find(r => r.params?.op === "watch.open");
-    assert.equal(open.params.args.id, "router:ready:feed");
+    const subscribe = host.requests.find(r => r.method === "watch.subscribe" && r.params.id === "router:ready:feed");
+    assert.equal(subscribe.params.context, "primary");
     assert.equal(router.status().status, "loading");
     snapshot(host, "router:ready:feed", START, true);
     await tick(READY_MS + 20);

@@ -1,5 +1,5 @@
 /**
- * `@let/sdk`: the client a UI document uses to drive an applet's contexts. It depends on no
+ * `@nirvanacp/sdk`: the client a UI document uses to drive an applet's contexts. It depends on no
  * UI framework; only the default transport needs the WebView bridge.
  */
 export { connect, openSession } from "./client/session.js";
@@ -16,8 +16,8 @@ export type {
   Watch,
   WatchOptions,
 } from "./client/context.js";
-export { createWatchStore, emptyWatchValue } from "./client/watch.js";
-export type { EmitResult, WatchStore, WatchValue } from "./client/watch.js";
+export { createWatchStore, emptyWatchValue, watchStatus } from "./client/watch.js";
+export type { DataStatus, EmitResult, WatchStore, WatchValue } from "./client/watch.js";
 export { css, field, record, role, text } from "./client/locator.js";
 export type { Website, WebsiteState } from "./client/presentation.js";
 export type { Services } from "./client/services.js";
@@ -30,6 +30,7 @@ export type { ServiceResponse, Storage, StorageBatch, StorageChange, StorageKey,
 export type {
   ActionOutcome,
   ActionResult,
+  ActivityLevel,
   AttachVia,
   CallDetails,
   DownloadSave,
@@ -59,6 +60,7 @@ export type {
   ScrollPosition,
   ScrollTo,
   ShareInput,
+  TargetPoint,
   UrlGuard,
   ViewId,
-} from "@let/core";
+} from "@nirvanacp/core";

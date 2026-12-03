@@ -34,7 +34,7 @@ Picking files, saving, sharing, opening another app, turning notifications on an
 Every recipe below handles that error with the same helper:
 
 ```ts
-import { GenesisError } from "@let/sdk";
+import { GenesisError } from "@nirvanacp/sdk";
 
 /** The message for a failed user action: a tap that came too late asks for another tap. */
 export function actionMessage(error: unknown, fallback: string): string {
@@ -58,8 +58,8 @@ Give the site's composer URL a route whose screen is the applet's composer. Open
 When the site's composer has no URL of its own, such as a dialog on the feed, open the applet's composer as an overlay screen instead, and on Post click the site's Compose button first. An overlay screen keeps the website covered while the page changes under it.
 
 ```tsx
-import { css, type ActionResult } from "@let/sdk";
-import { useFilePicker, useGenesis } from "@let/sdk/react";
+import { css, type ActionResult } from "@nirvanacp/sdk";
+import { useFilePicker, useGenesis } from "@nirvanacp/sdk/react";
 import { useState } from "react";
 import { actionMessage } from "../actions";
 
@@ -161,7 +161,7 @@ Use `via: "drop"` for a drop zone and `via: "paste"` for an editor that takes pa
 When the reader has the file's `https` URL, save it straight from the applet. The download carries the context's cookies, so signed-in media works:
 
 ```tsx
-import { useGenesis } from "@let/sdk/react";
+import { useGenesis } from "@nirvanacp/sdk/react";
 import { useState } from "react";
 import { actionMessage } from "../actions";
 
@@ -183,7 +183,7 @@ export function SaveButton({ url, filename }: { url: string; filename?: string }
 }
 ```
 
-Read the URL with `field.url` in the reader. Pick the largest version the page offers, not a thumbnail. A `data:` URL up to 2 MiB also works. The promise resolves once the download started; Android shows its progress.
+Read the URL with `field.url` in the reader. Pick the largest version the page offers, not a thumbnail. A `data:` URL up to 240 KiB also works. The promise resolves once the download started; Android shows its progress.
 
 ### Save a file the site makes
 
@@ -219,6 +219,28 @@ Let the site's own player go fullscreen. The video shows over the applet while t
 ```
 
 When the reader has a plain `https` file URL that loads without sign-in, the applet can also play the video inline with `<video src={url} controls playsInline>`. Streams that the site assembles in the page (`blob:` sources) play only in the site's player.
+
+## Play music or video under the applet
+
+A covered website rests while the applet is not using it, which pauses the timers a player needs to move to the next track ([how a covered page runs](page-control.md#how-a-covered-page-runs)). Hold the context at `running` while the page reports that it is playing, and let go when it stops:
+
+```tsx
+const playing = useWatch("playing", playingReader, { context: "primary" });
+useHold(playing.value === true, { context: "primary" });
+```
+
+A `running` page draws nothing, so this suits sound. Video the user should see belongs in the revealed website or in the site's fullscreen player above.
+
+Where media plays depends on what the website gives:
+
+| Media | Where it plays |
+| --- | --- |
+| Images | In the applet's screens, as `<img>` with the URL a reader returns. A covered website skips loading its own images; showing it loads them. |
+| Video or audio with a direct file URL | In the applet's screens, as `<video src>` or `<audio src>`. |
+| Stream-only or DRM video | In the website: reveal it with a "Play on the website" control. |
+| Audio the website keeps playing | In the covered website, under a `running` hold as above. |
+
+The applet's screens run in their own WebView profile and carry none of the website's cookies. A media URL that needs the signed-in session does not load in the applet; play it in the website.
 
 ## Share
 

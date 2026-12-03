@@ -1,4 +1,5 @@
 import {
+  entryKey,
   matchesGuard,
   type ErrorBody,
   type Limits,
@@ -9,18 +10,21 @@ import {
   type WatchPatch,
   type WatchSnapshot,
   type WatchStatus,
-} from "@let/core";
+} from "@nirvanacp/core";
 import { GenesisError } from "../bridge.js";
 import { debounce } from "./engine/debounce.js";
 import { diffRegion, json, keepNear, mergeVirtualized, type PageRecord, type Region } from "./engine/diff.js";
 import { invalidate, touches, type Change, type Invalidation, type RegionIndex } from "./engine/invalidate.js";
 import { observe, type Observer } from "./engine/observe.js";
+import { debug } from "./debug.js";
 import { errorBody, PageError } from "./errors.js";
 import { reach } from "./locate.js";
-import type { Compiled, CompiledList } from "./read.js";
+import { OBSERVES_ALL, type Compiled, type CompiledList, type Observes } from "./read.js";
 
 /** Past this many unprocessed changes a batch re-reads every watch instead of tracking them. */
 const CHANGES_MAX = 10000;
+/** Virtualized lists whose records are kept after their view changed or their watch closed; the oldest goes first. */
+const KEPT_MAX = 8;
 
 export interface WatchHost {
   limits: Limits;
@@ -43,6 +47,8 @@ interface State {
 
 interface Watch {
   id: string;
+  /** The specification as JSON, so kept records are never used under another one. */
+  spec: string;
   compiled: Compiled;
   when?: UrlGuard[];
   seq: number;
@@ -62,13 +68,20 @@ interface Watch {
   state: State;
   /** What the client has: the state as last emitted. */
   sent: State | null;
+  /** The records a virtualized list had when this view was last read, until the first read that finds items. */
+  kept: PageRecord[] | null;
+  /** The watch's region for invalidation; it reads the fields above as they are now. */
+  index: RegionIndex;
 }
 
 export interface Watches {
   open(id: string, spec: ReadSpec, when?: UrlGuard[]): void;
   close(id: string): void;
-  /** Emits a fresh snapshot of one watch, or of every watch. */
-  resync(id?: string): void;
+  /**
+   * Emits a fresh snapshot of one watch, or of every watch. With `kept`, the records the client
+   * has of this view from an earlier document, a virtualized list reads again and continues from them.
+   */
+  resync(id?: string, kept?: PageRecord[]): void;
   closeAll(): void;
   /** The element of one record of a list watch: `null` without such a watch, `undefined` when the record is not on the page. */
   record(id: string, key: string): Element | null | undefined;
@@ -83,10 +96,33 @@ export function createWatches(host: WatchHost): Watches {
   const { limits } = host;
   const watches = new Map<string, Watch>();
   let pending: Change[] = [];
+  /** The next batch reads every watch again instead of following `pending`. */
   let overflow = false;
   let observer: Observer | null = null;
   let stopped = false;
   const absent = new WeakSet<PageRecord>();
+  /**
+   * The records of virtualized lists by watch and view. A website that comes back to a view, as
+   * on Back, renders only the rows around its scroll position, so the list continues from the
+   * records it had there instead of starting over with those few rows. They end with the
+   * document; when Back loads a new one, the client sends its copy with `resync`.
+   */
+  const kept = new Map<string, PageRecord[]>();
+  let viewKey = entryKey(location.href);
+  /** The regions of the open watches, kept up to date as watches open and close. */
+  let indexes: RegionIndex[] = [];
+  const reindex = () => { indexes = [...watches.values()].map(watch => watch.index); };
+
+  const keptKey = (watch: Watch) => `${viewKey}\n${watch.id}\n${watch.spec}`;
+
+  /** Keeps a virtualized list's records for the view they were read in. */
+  function keep(watch: Watch) {
+    if (watch.compiled.kind !== "list" || !watch.compiled.virtualized || watch.state.records.length === 0) return;
+    const key = keptKey(watch);
+    kept.delete(key);
+    kept.set(key, watch.state.records);
+    if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!);
+  }
 
   const batch = debounce(flush, limits.publishQuietMs, limits.publishMaxDelayMs);
 
@@ -95,7 +131,6 @@ export function createWatches(host: WatchHost): Watches {
     observer = observe(changes => {
       if (stopped || overflow) return;
       // Attribute changes outside every watch change no record.
-      const indexes = [...watches.values()].map(indexOf);
       for (const change of changes) {
         if (change.kind === "attributes" && !indexes.some(index => touches(index, change.target))) continue;
         // Past the cap the page resyncs instead, so a huge batch is never copied whole.
@@ -104,7 +139,16 @@ export function createWatches(host: WatchHost): Watches {
       }
       batch.schedule();
     });
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => batch.schedule(), { once: true });
+    // A reader can depend on `document.readyState`, and parsing can end without another DOM change
+    // (a script that blocks the end of the page), so every watch reads again once the page is parsed.
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => {
+        if (!observer) return;
+        pending = [];
+        overflow = true;
+        batch.schedule();
+      }, { once: true });
+    }
   }
 
   function stopObserving() {
@@ -155,6 +199,7 @@ export function createWatches(host: WatchHost): Watches {
    */
   function readList(watch: Watch, compiled: CompiledList, dirty: Set<string> | "all"): State {
     const previous = watch.state;
+    let continued = previous.records;
     const elements = watch.root ? compiled.items(watch.root) : [];
     const before = new Map(previous.records.map(record => [record.key, record]));
     const known = watch.elements;
@@ -171,7 +216,15 @@ export function createWatches(host: WatchHost): Watches {
     }
     watch.elements = next;
     const state: State = { status: "ready", value: null, records, complete: compiled.complete() };
-    if (compiled.virtualized) state.records = markAbsent(mergeVirtualized(previous.records, records, compiled.limit), next);
+    if (compiled.virtualized) {
+      // The first rows the page shows decide: the kept records continue when one of them is among
+      // these rows, and are dropped when the page shows another list.
+      if (watch.kept && records.length > 0) {
+        if (continued.length === 0 && watch.kept.some(record => next.has(record.key))) continued = watch.kept;
+        watch.kept = null;
+      }
+      state.records = markAbsent(mergeVirtualized(continued, records, compiled.limit), next);
+    }
     if (truncated) state.truncated = true;
     return state;
   }
@@ -226,6 +279,7 @@ export function createWatches(host: WatchHost): Watches {
   function send(watch: Watch, kind: PageEmitParams["kind"], data: WatchSnapshot | WatchPatch | WatchStatus) {
     const view = host.view();
     const params: PageEmitParams = { stream: watch.id, kind, seq: ++watch.seq, view, url: view.url, data };
+    emitted++;
     return host.emit(params);
   }
 
@@ -233,11 +287,13 @@ export function createWatches(host: WatchHost): Watches {
    * Emits a snapshot of the current state, shrinking a virtualized list or reporting
    * `PAGE_TOO_LARGE` when it does not fit, and `INVALID_ARGUMENT` when the value is not JSON data.
    */
-  function snapshot(watch: Watch) {
+  function snapshot(watch: Watch, checked?: { state: State; data: WatchSnapshot; size: number | null }) {
     watch.snapshot = false;
     let state = watch.state;
-    let data = snapshotData(watch, state);
-    for (let size = bytes(data); size === null || size > limits.pageMaxBytes; size = bytes(data)) {
+    // The open already serialized this state to check it; it is not serialized again.
+    const reuse = checked && checked.state === state;
+    let data = reuse ? checked.data : snapshotData(watch, state);
+    for (let size = reuse ? checked.size : fits(data, limits.pageMaxBytes); size === null || size > limits.pageMaxBytes; size = fits(data, limits.pageMaxBytes)) {
       const smaller = size === null ? null : shrink(watch, state);
       if (!smaller) {
         state = { ...state, status: "error", error: size === null ? NOT_JSON : TOO_LARGE, records: [], value: null };
@@ -297,7 +353,7 @@ export function createWatches(host: WatchHost): Watches {
     if (!patch) return;
     if (patch.kind !== "collection") return snapshot(watch);
     const patches = split(patch.upsert ?? [], { remove: patch.remove, order: patch.order, complete: patch.complete ?? (sent.complete !== state.complete ? state.complete : undefined) });
-    if (patches.some(item => (bytes(item) ?? Infinity) > limits.patchMaxBytes)) return snapshot(watch);
+    if (patches.some(item => (fits(item, limits.patchMaxBytes) ?? Infinity) > limits.patchMaxBytes)) return snapshot(watch);
     watch.sent = state;
     for (const item of patches) post(watch, "patch", item);
   }
@@ -371,19 +427,24 @@ export function createWatches(host: WatchHost): Watches {
     return false;
   }
 
+  /** Emits sent since the last batch began, for the debug log. */
+  let emitted = 0;
+
   function flush() {
     if (stopped) return;
+    const started = debug.on ? performance.now() : 0;
+    emitted = 0;
     const changes = pending;
     const whole = overflow;
     pending = [];
     overflow = false;
-    const indexes: { [id: string]: RegionIndex } = {};
+    const regions: { [id: string]: RegionIndex } = {};
     for (const watch of watches.values()) {
       if (!active(watch)) continue;
       if (watch.snapshot || whole || !watch.sent) isolated(watch, () => readAll(watch));
-      else indexes[watch.id] = indexOf(watch);
+      else regions[watch.id] = watch.index;
     }
-    for (const [id, change] of invalidate(indexes, changes, document)) {
+    for (const [id, change] of invalidate(regions, changes, document)) {
       const watch = watches.get(id)!;
       isolated(watch, () => apply(watch, change));
     }
@@ -397,6 +458,7 @@ export function createWatches(host: WatchHost): Watches {
     }
     measure();
     observeScopes();
+    if (debug.on && emitted > 0) debug.add("publish", { changes: changes.length, emits: emitted, ms: Math.round(performance.now() - started) });
   }
 
   /** Runs one watch's step of a batch; a throw becomes that watch's error, and the other watches go on. */
@@ -426,6 +488,20 @@ export function createWatches(host: WatchHost): Watches {
     const scopes = new Set<Document | ShadowRoot>();
     for (const watch of watches.values()) for (const scope of watch.scopes) if (scope.isConnected) scopes.add(scope);
     observer.scopes(scopes);
+    observer.configure(observes());
+  }
+
+  /** What the open watches' reads depend on together; a watch that cannot say makes it every mutation. */
+  function observes(): Observes {
+    const attributes = new Set<string>();
+    let characterData = false;
+    for (const watch of watches.values()) {
+      const own = watch.compiled.observes ?? OBSERVES_ALL;
+      if (own.attributes === null) return OBSERVES_ALL;
+      for (const name of own.attributes) attributes.add(name);
+      if (own.characterData) characterData = true;
+    }
+    return { attributes: [...attributes], characterData };
   }
 
   return {
@@ -434,32 +510,49 @@ export function createWatches(host: WatchHost): Watches {
       if (watches.size >= limits.watchesMax) throw new PageError("QUOTA_EXCEEDED", `At most ${limits.watchesMax} watches can be open`);
       const compiled = host.compile(spec);
       const watch: Watch = {
-        id, compiled, when, seq: 0, idle: false, snapshot: true, root: null, items: new WeakMap(), elements: new Map(),
+        id, spec: JSON.stringify(spec), compiled, when, seq: 0, idle: false, snapshot: true, root: null, items: new WeakMap(), elements: new Map(),
         dependsOn: [], dependsOnMissing: false, scopes: new Set(), state: { status: "ready", value: null, records: [] }, sent: null,
+        kept: null, index: null!,
       };
+      watch.index = regionIndex(watch);
+      watch.kept = kept.get(keptKey(watch)) ?? null;
       // Read and serialize before registering: a value that is not JSON data fails the open and leaves no watch behind.
       const reads = !when || matchesGuard(location.href, when);
+      let checked: { state: State; data: WatchSnapshot; size: number | null } | undefined;
       if (reads) {
         readAll(watch);
-        if (bytes(snapshotData(watch, watch.state)) === null) throw new PageError("INVALID_ARGUMENT", `The watch ${id} read a value that is not JSON data`);
+        const data = snapshotData(watch, watch.state);
+        const size = fits(data, limits.pageMaxBytes);
+        if (size === null) throw new PageError("INVALID_ARGUMENT", `The watch ${id} read a value that is not JSON data`);
+        checked = { state: watch.state, data, size };
       }
       watches.set(id, watch);
+      reindex();
       startObserving();
       observeScopes();
       if (!active(watch)) return;
-      snapshot(watch);
+      snapshot(watch, checked);
       measure();
     },
     close(id) {
+      const watch = watches.get(id);
+      if (watch) keep(watch);
       watches.delete(id);
+      reindex();
       if (watches.size === 0) stopObserving();
       else observeScopes();
     },
-    resync(id) {
+    resync(id, kept) {
       if (id !== undefined && !watches.has(id)) throw new PageError("NOT_FOUND", `No watch ${id} is open`);
       for (const watch of watches.values()) {
         if (id !== undefined && watch.id !== id) continue;
         watch.snapshot = true;
+        if (kept && id !== undefined && watch.compiled.kind === "list" && watch.compiled.virtualized) {
+          // Read from nothing, as in a new view, so the rows on the page decide whether the list continues.
+          watch.elements = new Map();
+          watch.state = { status: "ready", value: null, records: [] };
+          watch.kept = kept;
+        }
         // An idle watch says so again; the client may have lost the status.
         if (watch.idle) post(watch, "status", { idle: true });
       }
@@ -468,6 +561,8 @@ export function createWatches(host: WatchHost): Watches {
     },
     closeAll() {
       watches.clear();
+      reindex();
+      kept.clear();
       stopObserving();
     },
     record(id, key) {
@@ -485,11 +580,14 @@ export function createWatches(host: WatchHost): Watches {
       flush();
     },
     viewChanged() {
+      for (const watch of watches.values()) keep(watch);
+      viewKey = entryKey(location.href);
       for (const watch of watches.values()) {
         watch.snapshot = true;
         watch.sent = null;
         watch.elements = new Map();
         watch.state = { status: "ready", value: null, records: [] };
+        watch.kept = kept.get(keptKey(watch)) ?? null;
       }
       // The website renders the new route after it changes the URL; read once the DOM settles.
       batch.cancel();
@@ -498,17 +596,19 @@ export function createWatches(host: WatchHost): Watches {
     stop() {
       stopped = true;
       watches.clear();
+      reindex();
       stopObserving();
     },
   };
 }
 
-function indexOf(watch: Watch): RegionIndex {
+/** The watch's region, built once per open: each read goes to the watch, so it stays current as the watch reads. */
+function regionIndex(watch: Watch): RegionIndex {
   return {
-    root: watch.root,
-    items: watch.items,
-    dependsOn: watch.dependsOn,
-    dependsOnMissing: watch.dependsOnMissing,
+    get root() { return watch.root; },
+    get items() { return watch.items; },
+    get dependsOn() { return watch.dependsOn; },
+    get dependsOnMissing() { return watch.dependsOnMissing; },
     fields: watch.compiled.fields,
     measure: watch.compiled.measure,
   };
@@ -532,12 +632,64 @@ function bytes(value: unknown): number | null {
   }
 }
 
+/**
+ * The UTF-8 size of the value as JSON, measured only when it matters: JSON text that cannot
+ * reach `max` even at three bytes per UTF-16 unit is reported by its length, which is no more
+ * than its size. Null when it is not JSON data.
+ */
+function fits(value: unknown, max: number): number | null {
+  let text: string;
+  try {
+    text = JSON.stringify(value);
+  } catch {
+    return null;
+  }
+  if (typeof text !== "string") return null;
+  return text.length * 3 <= max ? text.length : encoder.encode(text).length;
+}
+
 function sameError(a: ErrorBody | undefined, b: ErrorBody | undefined): boolean {
   return a?.code === b?.code && a?.message === b?.message;
 }
 
+/**
+ * Whether two values serialize to the same JSON, walking them instead of serializing both. Plain
+ * objects compare in key order, as JSON does; anything else that is not plain JSON data (a class
+ * instance, a `toJSON`) falls back to comparing the serialized text.
+ */
 function sameValue(a: unknown, b: unknown): boolean {
-  return a === b || JSON.stringify(a) === JSON.stringify(b);
+  if (a === b) return true;
+  const same = jsonEqual(a, b);
+  return same ?? JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** True or false for plain JSON data; null when a value needs `JSON.stringify` to say. */
+function jsonEqual(a: unknown, b: unknown): boolean | null {
+  if (a === b) return typeof a === "number" ? Number.isFinite(a) || null : true;
+  if (typeof a !== typeof b) return a === undefined || b === undefined || typeof a === "function" || typeof b === "function" ? null : false;
+  if (typeof a === "number") return Number.isFinite(a) && Number.isFinite(b as number) ? false : null;
+  if (typeof a !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b)) return false;
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      const same = jsonEqual(a[i], b[i]);
+      if (same !== true) return same;
+    }
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const plain = (value: object) => { const proto = Object.getPrototypeOf(value); return proto === Object.prototype || proto === null; };
+  if (!plain(a) || !plain(b as object)) return null;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b as object);
+  if (ka.length !== kb.length) return null;
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i] !== kb[i]) return null;
+    const same = jsonEqual((a as Record<string, unknown>)[ka[i]], (b as Record<string, unknown>)[kb[i]]);
+    if (same !== true) return same;
+  }
+  return true;
 }
 
 function isPlainObject(value: unknown): value is { [key: string]: unknown } {

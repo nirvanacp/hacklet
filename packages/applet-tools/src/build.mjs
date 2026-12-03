@@ -2,8 +2,8 @@ import { build } from 'esbuild';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { BUNDLE_FORMAT, COMPAT, isBundlePath, REQUIRED_BUNDLE_FILES, SERVELET_ABI } from '@let/core';
-import { checkApplet, noReactInPage, PAGE_ENTRY, pageEntry, runCommand, uiWarnings } from './check.mjs';
+import { BUNDLE_FORMAT, COMPAT, isBundlePath, REQUIRED_BUNDLE_FILES, SERVELET_ABI } from '@nirvanacp/core';
+import { checkApplet, noReactInPage, PAGE_ENTRY, pageEntry, runCommand, sizeWarnings, uiWarnings } from './check.mjs';
 import { bundleCompat, installedSdk } from './compat.mjs';
 import { containedFile, requireValue, sha256 } from './manifest.mjs';
 
@@ -21,6 +21,8 @@ const TEXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.map']);
 const ROOT_ATTRIBUTE = /(?<![\w-])(?:src|href)\s*=\s*["']?\//gi;
 const SRCSET = /(?<![\w-])srcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 const CSS_URL = /\burl\(\s*["']?\//gi;
+/** The largest import file Genesis accepts, as `IMPORT_MAX_BYTES` in the runtime's contracts. */
+const IMPORT_MAX_BYTES = 64 * 1024 * 1024;
 const JS_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'`]\//g;
 const ROOT_URL_RULES = {
   '.html': [ROOT_ATTRIBUTE, CSS_URL, JS_IMPORT],
@@ -166,7 +168,7 @@ export async function buildApplet(directory, output, { debug = false, builtAt, s
   const time = builtAt === undefined ? new Date() : new Date(builtAt);
   requireValue(builtAt === undefined || (typeof builtAt === 'string' && !Number.isNaN(time.getTime())
     && [time.toISOString(), time.toISOString().replace(/\.\d{3}Z$/, 'Z')].includes(builtAt)), `builtAt must be an ISO time such as 2026-11-09T16:00:00Z, not ${builtAt}`);
-  const checked = await checkApplet(directory, { servelets });
+  const checked = await checkApplet(directory, { servelets, lastBuild: false });
   const { base, manifest, build: config } = checked;
   const destination = await prepareOutput(base, output ?? path.join(base, 'dist'));
   const outdir = path.join(destination, REVISION);
@@ -186,6 +188,7 @@ export async function buildApplet(directory, output, { debug = false, builtAt, s
     requireValue(!name.endsWith('.css'), `The page script must not import CSS`);
     if (!files.has(name) || !name.startsWith('assets/')) add(name, bytes);
   }
+  warnings.push(...sizeWarnings({ foreground }));
   // Each local service's module, checked by checkApplet, and its declaration for the host.
   for (const servelet of checked.local) {
     const wasm = await readFile(servelet.wasm);
@@ -199,7 +202,7 @@ export async function buildApplet(directory, output, { debug = false, builtAt, s
 
   const names = [...files.keys()].sort();
   const sdk = await installedSdk(base);
-  requireValue(sdk, `${base} does not resolve @let/sdk; run npm install`);
+  requireValue(sdk, `${base} does not resolve @nirvanacp/sdk; run npm install`);
   const bundleJson = {
     format: BUNDLE_FORMAT, compat: bundleCompat(sdk, time), manifest,
     files: names.map(name => ({ path: name, sha256: sha256(files.get(name)) })),
@@ -208,6 +211,10 @@ export async function buildApplet(directory, output, { debug = false, builtAt, s
     ? { path: name, encoding: 'utf8', content: files.get(name).toString('utf8') }
     : { path: name, encoding: 'base64', content: files.get(name).toString('base64') });
   const importName = `applet-${manifest.id}.bundle.json`;
+  const importJson = JSON.stringify({ envelope: COMPAT.importEnvelope, bundle: bundleJson, entries });
+  const importBytes = Buffer.byteLength(importJson, 'utf8');
+  requireValue(importBytes <= IMPORT_MAX_BYTES,
+    `${importName} is ${importBytes} bytes; Genesis imports at most ${IMPORT_MAX_BYTES} (binary assets grow by a third in it)`);
 
   const staging = `${destination}.staging-${randomUUID()}`;
   try {
@@ -217,7 +224,7 @@ export async function buildApplet(directory, output, { debug = false, builtAt, s
       await writeFile(file, bytes);
     }
     await writeFile(path.join(staging, REVISION, 'bundle.json'), JSON.stringify(bundleJson, null, 2) + '\n');
-    await writeFile(path.join(staging, importName), JSON.stringify({ envelope: COMPAT.importEnvelope, bundle: bundleJson, entries }));
+    await writeFile(path.join(staging, importName), importJson);
     await writeFile(path.join(staging, MARKER), MARKER_TEXT);
     await rm(destination, { recursive: true, force: true });
     await rename(staging, destination);

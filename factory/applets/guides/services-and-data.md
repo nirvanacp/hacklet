@@ -15,7 +15,13 @@ By default every applet shares one website sign-in with the others: signing in t
 | Data shared across devices or with other tools, or computed on a server | A declared service |
 | Data the website already keeps (its bookmarks, votes, follows) | The website, through watches, page inputs and page module commands |
 
-Do not copy website data into a store as a second source of truth. When a feature joins applet records with website data (categories over the website's bookmarks), store only what the applet owns, keyed by the website's stable ids, and read the rest from the page. Do not invent synchronization or migrations the user did not ask for.
+Do not copy website data into a store as a second source of truth, and never as a cache for faster starts: Genesis already keeps each watch's last value (see [website state is kept by Genesis](#website-state-is-kept-by-genesis)). When a feature joins applet records with website data (categories over the website's bookmarks), store only what the applet owns, keyed by the website's stable ids, and read the rest from the page. Do not invent synchronization or migrations the user did not ask for.
+
+## Website state is kept by Genesis
+
+Genesis keeps the last value of every watch while the applet runs, and shows it at once, as `stale`, when a page of that context opens again. A watch with `persist: true` is also kept on the phone for up to 7 days, so the next start shows it before the website loads. Use `persist` for the watches of the first screen and other screens the user opens often. Leave it off for private content the user would not expect to see before the site loads, such as messages.
+
+When the applet signs the user out, or switches account, call `genesis.forgetCached()` (or `context.forget()` for one context) so the next account never sees the last one's data. Genesis erases kept values itself when the user clears the website's data.
 
 ## Document storage
 
@@ -39,6 +45,7 @@ await commit({
 - Use revision checks for every update of an existing document. On `CONFLICT`, reread and show the current state; do not overwrite.
 - Keep stored shapes versioned once they ship (`{ v: 1, ... }`), and read old shapes rather than rewriting the collection.
 - Storage belongs to the applet id. Changing the id loses it.
+- Each applet's screens run at their own origin, `https://genesis-<applet-id>.invalid`, so browser storage (`localStorage`, IndexedDB) and the applet's files are its own. Other applets cannot read them, and the applet cannot read theirs.
 
 ## Declaring a service
 
@@ -127,11 +134,11 @@ This section applies to remote services; a local servelet has nothing to start. 
 
 ```sh
 npx genesis-applet service start . --local                      # local process and health check
-npx genesis-applet service start . --device emulator-5554       # also forwards the port and connects the debug app
+npx genesis-applet service start . --device emulator-5554       # also forwards the port and connects Genesis on the device
 npx genesis-applet service status . --local
 npx genesis-applet service stop . --local                       # data is preserved
 ```
 
-The tools keep the token, a self-signed certificate, the database and the log in a private directory under `~/.local/share/genesis/services/<applet-id>/<service-id>/`. Never print, copy or commit its contents. `service provision . --device <serial>` with `GENESIS_SERVICE_ORIGIN` and `GENESIS_SERVICE_TOKEN_FILE` connects the device to a remote server instead. The user can also enter a server address and token under Service connections in the Genesis menu.
+With the Genesis developer build, add `--application app.nirvana.genesis.dev` to each `--device` command, as for `dev install`. The tools keep the token, a self-signed certificate, the database and the log in a private directory under `~/.local/share/genesis/services/<applet-id>/<service-id>/`. Never print, copy or commit its contents. `service provision . --device <serial>` with `GENESIS_SERVICE_ORIGIN` and `GENESIS_SERVICE_TOKEN_FILE` connects the device to a remote server instead. The user can also enter a server address and token under Service connections in the Genesis menu.
 
-Give each service a fixed port that no other applet in the same workspace uses, and record it. A collection of applets may keep a port registry and a `start.sh` per applet that runs these commands; keep them current when you add or change a service.
+Give each service a fixed port that no other applet in the same workspace uses, and record it in the applet's service declaration. In a workspace, `node let/scripts/applet-servers.mjs <applet directory>` starts every backend the applet declares, and `--stop` stops them.

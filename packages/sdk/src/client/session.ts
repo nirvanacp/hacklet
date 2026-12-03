@@ -11,7 +11,7 @@ import {
   type Method,
   type PageEmitEvent,
   type ShareInput,
-} from "@let/core";
+} from "@nirvanacp/core";
 import { GenesisError } from "../bridge.js";
 import type { Storage } from "../types.js";
 import { createContext, type ContextHandle, type ContextControl } from "./context.js";
@@ -21,6 +21,7 @@ import { createNotifications, type Notifications } from "./notifications.js";
 import { createUserActions, type Downloads, type Files, type Links } from "./actions.js";
 import { createSavedState, type SavedState } from "./state.js";
 import { createStorage } from "./storage.js";
+import { debug as debugLog, startClientDebug } from "./debug.js";
 import { webViewTransport, type Transport } from "./transport.js";
 
 /** Time the client waits past a request's own deadline before it gives up on the answer itself. */
@@ -158,6 +159,11 @@ export interface Genesis {
   readonly contextIds: readonly string[];
   /** A context by id; the first context by default. */
   context(id?: string): ContextHandle;
+  /**
+   * Forgets the page values Genesis kept to show before a page reads, in memory and on the
+   * phone: those of one context, or of every context. Watches keep the data they show now.
+   */
+  forgetCached(contextId?: string): Promise<void>;
   readonly website: Website;
   /**
    * Handles Android Back. The latest handler runs first; the first that returns true consumes
@@ -192,6 +198,12 @@ export interface Genesis {
   onSuspend(listener: () => void): () => void;
   onRetired(listener: () => void): () => void;
   readonly retired: boolean;
+  /**
+   * Records an applet event, as `app.<ev>`, in the debug log when the user turned the applet's
+   * log on; otherwise does nothing. `d` holds names, counts, durations and codes: never page
+   * text, stored data, typed text or anything else the user would not share.
+   */
+  debug(ev: string, d?: Record<string, unknown>): void;
 }
 
 export interface ConnectOptions {
@@ -215,6 +227,9 @@ export async function connect(options: ConnectOptions = {}): Promise<Genesis> {
 
 function createGenesis(session: Session): Genesis {
   const { manifest, appletId, revision, limits, compat } = session.bound;
+  const { website, onBack, leave } = createPresentation(session);
+  startClientDebug(session, () => website.state.shown !== null);
+  if (debugLog.on) debugLog.add("bound", { revision, protocol: compat.protocol, contexts: manifest.contexts.length });
   const contexts = new Map<string, ContextControl>();
   for (const context of manifest.contexts) contexts.set(context.id, createContext(context.id, context.startUrl, session));
   const of = (id: string) => contexts.get(id);
@@ -234,11 +249,12 @@ function createGenesis(session: Session): Genesis {
   };
 
   const saved = createSavedState(session);
-  const { website, onBack, leave } = createPresentation(session);
   session.on("resumed", () => {
     for (const context of contexts.values()) context.resumed();
     call(listeners.resume);
   });
+  // A change made in the last half second before the document goes is saved while it can still be sent.
+  if (typeof addEventListener === "function") addEventListener("pagehide", () => saved.flush());
   session.on("suspended", () => {
     saved.flush();
     call(listeners.suspend);
@@ -262,6 +278,10 @@ function createGenesis(session: Session): Genesis {
       if (!context) throw new GenesisError("NOT_FOUND", `No context ${id}`);
       return context.handle;
     },
+    async forgetCached(contextId) {
+      if (contextId !== undefined && !contexts.has(contextId)) throw new GenesisError("NOT_FOUND", `No context ${contextId}`);
+      await session.request("store.forget", contextId === undefined ? {} : { context: contextId });
+    },
     website,
     onBack,
     leave,
@@ -280,5 +300,8 @@ function createGenesis(session: Session): Genesis {
     onSuspend: subscribe(listeners.suspend),
     onRetired: subscribe(listeners.retired),
     get retired() { return session.retired; },
+    debug(ev, d) {
+      if (debugLog.on) debugLog.add(`app.${ev}`, d);
+    },
   };
 }

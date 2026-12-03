@@ -4,7 +4,7 @@ A servelet is an app's own backend: a small CRUD service in Go with its own SQLi
 
 ## Scope
 
-- One servelet per task, in its own directory named after its id, inside the servelets directory of the workspace (by default `servelets/` next to the applets directory). Follow that directory's own `AGENTS.md`.
+- One servelet per task, in its own directory named after its id, in a servelets directory: the one `--servelets` or `LET_SERVELETS_DIR` names, otherwise the nearest ancestor `servelets/`; it can be its own repository. Follow that directory's own `AGENTS.md`.
 - A servelet owns records and rules. It does not read websites, hold website data or sign in anywhere; the applet does that.
 - Do not change the Let packages, the Go library or Genesis for a servelet. If something the servelet needs is missing, say so and stop.
 
@@ -16,7 +16,7 @@ A servelet is an app's own backend: a small CRUD service in Go with its own SQLi
 | Records that need queries, joins, search, sorting over many rows, validation rules, uniqueness or computed results, on this device | A local servelet |
 | Data shared across devices or with other people | A remote service (see the applet guide [services and data](../applets/guides/services-and-data.md)). A local servelet keeps one phone's data. |
 
-Data the website already keeps stays on the website.
+Data the website already keeps stays on the website. A servelet is never a cache for website state: Genesis already keeps each watch's last value and shows it when the applet starts.
 
 ## Defaults
 

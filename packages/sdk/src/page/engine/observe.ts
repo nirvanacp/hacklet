@@ -1,3 +1,4 @@
+import type { Observes } from "../read.js";
 import type { Change } from "./invalidate.js";
 
 /**
@@ -9,6 +10,11 @@ export interface Observer {
   measure(elements: Iterable<Element>): void;
   /** Replaces the same-origin frame documents and open shadow roots observed besides the document. */
   scopes(scopes: Set<Document | ShadowRoot>): void;
+  /**
+   * Narrows the mutations observed to what the open reads depend on: only the attributes they
+   * read, and text changes only when one reads text. Every mutation is observed until then.
+   */
+  configure(observes: Observes): void;
   disconnect(): void;
 }
 
@@ -23,8 +29,18 @@ export function observe(onChanges: (changes: Change[]) => void): Observer {
     onChanges(changes);
   };
   const mutations = new MutationObserver(onMutations);
-  const options: MutationObserverInit = { childList: true, subtree: true, attributes: true, characterData: true };
+  let options: MutationObserverInit = { childList: true, subtree: true, attributes: true, characterData: true };
+  let configured = "*true";
   mutations.observe(document, options);
+  /** Observes the document and the scopes again with the current options, delivering what is queued first. */
+  const reobserve = (scopes: Set<Document | ShadowRoot>) => {
+    // MutationObserver cannot stop observing one node: deliver what is queued, then observe the new set.
+    const queued = mutations.takeRecords();
+    mutations.disconnect();
+    mutations.observe(document, options);
+    for (const scope of scopes) if (scope !== document) mutations.observe(scope, options);
+    if (queued.length) onMutations(queued);
+  };
 
   // The first node of the composed path is the field itself, also inside an open shadow root.
   // Nodes of a frame come from its realm, so they are recognized by `nodeType`, not `instanceof`.
@@ -74,15 +90,19 @@ export function observe(onChanges: (changes: Change[]) => void): Observer {
     },
     scopes(scopes) {
       if (scopes.size === observed.size && [...scopes].every(scope => observed.has(scope))) return;
-      // MutationObserver cannot stop observing one node: deliver what is queued, then observe the new set.
-      const queued = mutations.takeRecords();
-      mutations.disconnect();
-      mutations.observe(document, options);
-      for (const scope of scopes) mutations.observe(scope, options);
       for (const scope of observed) if (scope !== document && !scopes.has(scope)) unlisten(scope);
       for (const scope of scopes) if (scope !== document && !observed.has(scope)) listen(scope);
       observed = new Set(scopes);
-      if (queued.length) onMutations(queued);
+      reobserve(observed);
+    },
+    configure({ attributes, characterData }) {
+      const key = attributes === null ? `*${characterData}` : `${[...attributes].sort().join(" ")}\n${characterData}`;
+      if (key === configured) return;
+      configured = key;
+      options = { childList: true, subtree: true, characterData };
+      if (attributes === null) options.attributes = true;
+      else if (attributes.length > 0) options.attributeFilter = [...attributes];
+      reobserve(observed);
     },
     disconnect() {
       mutations.disconnect();

@@ -33,9 +33,11 @@ curl -s 'http://127.0.0.1:8790/v1/notes?limit=10'
 
 ## On a device
 
-1. Build and check the applet that uses the servelet: `npm run check` and `npm run build` in the applet directory. `dist/servelets/<serviceId>/servelet.wasm` exists afterwards.
-2. Install it with `genesis-applet dev install . --device <serial>` and walk each journey that reads or writes the servelet's records: create, edit, delete, a conflict where the applet offers one, Back, and leaving and reopening the applet. Records must persist across a force stop.
+1. Build and check the applet that uses the servelet: `npm run check` and `npm run build` in the applet directory. `dist/revision/servelets/<serviceId>/servelet.wasm` exists afterwards.
+2. Install it with `genesis-applet dev install . --device <serial> --application app.nirvana.genesis.dev` on the Genesis developer build and walk each journey that reads or writes the servelet's records: create, edit, delete, a conflict where the applet offers one, Back, and leaving and reopening the applet. Records must persist across a force stop.
 3. Check the failure paths the applet shows: an empty list, a record that is gone, and a stale edit.
 4. Record the evidence in the applet's current spec: device, build, what was walked and what was not.
+
+Cost: `adb -s <serial> logcat -s servelet` prints one line per request with its time in milliseconds. With the applet's debug log on (Applet info, Troubleshooting), each servelet request also appears in the applet's log as a `service.result` line with its duration and status, next to the screen's other events ([applet verification](../../applets/guides/verification.md#diagnosing)). Walk each screen and treat a request over 100 ms on the phone as a finding: look for a missing index, a list read without a limit, or several requests where one would do.
 
 Clear data and Remove in Applet info delete the servelet's database; use them only when a journey needs a fresh start and the user allows losing the records.

@@ -18,7 +18,7 @@ src/theme.css             tokens and base styles
 backend/                  optional service
 ```
 
-The page module imports only `@let/sdk/page` and pure helpers; `check` and `build` reject a page module that imports `@let/sdk/react`. Screens import `@let/sdk/react`. Share types, not code with side effects, between them; the page module is bundled separately and runs inside the website's page. Extract a helper only after a second real use.
+The page module imports only `@nirvanacp/sdk/page` and pure helpers; `check` and `build` reject a page module that imports `@nirvanacp/sdk/react`. Screens import `@nirvanacp/sdk/react`. Share types, not code with side effects, between them; the page module is bundled separately and runs inside the website's page. Extract a helper only after a second real use.
 
 ## Page modules
 
@@ -27,17 +27,18 @@ Write readers for each sort of page the site has, with a `ready` read per route 
 ## The screen switch
 
 ```tsx
+const SCREENS = { feed: FeedScreen, story: StoryScreen, reply: ReplyScreen };
+const PRESENTATIONS = { reply: "sheet" } as const;
+
 export function App() {
-  const { screen } = useRouter();
-  const Screen = screen ? SCREENS[screen.id] : undefined;
   return <div className="app">
-    <main className="content">{Screen && <Screen key={screen!.key} />}</main>
+    <main className="content"><ScreenStack screens={SCREENS} presentations={PRESENTATIONS} /></main>
     <Tabs />
   </div>;
 }
 ```
 
-`screen` is `null` while the active context shows a page without a route; the website shows then, so render nothing for it. Key each screen by `screen.key` so a new history entry gets fresh component state. To give the switch direction, wrap the slot in an unkeyed stage that animates a copy of the outgoing screen, and keep a sheet's base screen mounted under it; [motion](motion.md#the-stage-and-the-ghost-layer) shows the full version.
+`ScreenStack` renders the router's screen and keeps the few under it mounted, frozen and hidden, so Back returns to a screen with its state. While the active context shows a page without a route the website shows, and the stack keeps its screens out of sight under it. Each history entry gets its own screen element, so a new entry gets fresh component state. The stack animates push, pop, tab and sheet changes from the router's transition record; [motion](motion.md#the-screen-stack) covers it. `.content` needs `position: relative` and a height, because the stack fills it.
 
 ## Screens
 
@@ -83,4 +84,16 @@ Wrap storage and service calls in one module, `src/library.ts`, that screens cal
 
 ## Performance
 
-Bound list sizes in the readers' selectors; a page is at most 192 KiB of JSON. Memoize rows by key. Keep images lazy and sized. Do not poll; records arrive when the page changes.
+A covered website rests unless the applet is using it: Genesis pauses its drawing and timers, and every call, input and navigation wakes it first (see [how a covered page runs](page-control.md#how-a-covered-page-runs)). The applet's part is to leave it resting:
+
+- Never keep a page busy to "keep it warm". Do not poll with `read`, and do not run a timer that calls the page; records arrive through watches when the page changes.
+- Bound every list in the reader's selector and with `limit`; a page is at most 192 KiB of JSON. Render a list over 50 rows with `VirtualList` from `@nirvanacp/sdk/react`, or in pages, not all at once.
+- Memoize rows by key, and select a single record with `useRecord` so that one change re-renders one row.
+- Keep images lazy and sized: `width`, `height`, `loading="lazy"` and `decoding="async"` on every `<img>`.
+- Hold a page (`useHold`) only for work it does alone, such as playing music, and release the hold when that work ends.
+
+The applet's screens run in their own renderer, apart from the websites, so a busy website does not stall a tap on the applet. The applet's part:
+
+- Render stale first. Genesis keeps each watch's last value and shows it at once, as `stale`, while the page reads again. Draw the screen from that value; show a skeleton only when `watchStatus` is `loading` (see [presentation](presentation.md#loaders-and-skeletons)).
+- Keep event handlers short. Work that takes more than about 50 ms, such as sorting or filtering hundreds of records, runs in slices with `await scheduler.yield()` (or `setTimeout(0)` where it is missing) between them, so taps still land.
+- Keep the bundle small. `genesis-applet check` and `build` warn when the UI's JavaScript is over 350 KiB gzip or the page script over 100 KiB gzip. A warning does not fail the build, but a clean applet has none.

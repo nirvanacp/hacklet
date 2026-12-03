@@ -68,7 +68,7 @@ A command is a function in the page module. It receives the page as it is now an
 
 ```ts
 // page module
-import { definePageModule, type CommandSteps } from "@let/sdk/page";
+import { definePageModule, type CommandSteps } from "@nirvanacp/sdk/page";
 
 function setVoted(doc: Document, args: unknown): CommandSteps | { satisfied: true } {
   const { id, voted } = (args ?? {}) as { id?: unknown; voted?: unknown };
@@ -179,7 +179,7 @@ const pending = usePending().find(input => input.op === "invoke" && input.args.c
 const voted = pending ? (pending.args.args as { voted: boolean }).voted : story.voted;
 ```
 
-Do not keep a separate optimistic copy in React state that can disagree with the page. Keep the rest of the screen usable while an input runs.
+The pending input is display state only. The data always comes from the watch, which Genesis keeps in its store; never write the requested value into a watch's records, applet storage or a servelet. Do not keep a separate optimistic copy in React state that can disagree with the page. Keep the rest of the screen usable while an input runs.
 
 ## No retries
 
@@ -190,7 +190,7 @@ Inputs follow the user's pace: one tap, one write (see [User-paced writes](rules
 ## Loading more
 
 ```ts
-import type { CommandSteps } from "@let/sdk/page";
+import type { CommandSteps } from "@nirvanacp/sdk/page";
 
 const lastKey = (doc: Document) => doc.querySelector("article:last-of-type")?.id ?? null;
 

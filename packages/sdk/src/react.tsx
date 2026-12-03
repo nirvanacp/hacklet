@@ -1,5 +1,5 @@
 import {
-  createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -12,39 +12,24 @@ import {
   type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
-import type { ActionResult, FilesPick, GrantKind, GrantResult, Locator, ReadSpec } from "@let/core";
+import type { ActionResult, ActivityLevel, FilesPick, GrantKind, GrantResult, Locator, ReadSpec } from "@nirvanacp/core";
 import type { PickedFile } from "./client/actions.js";
 import type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 import { connect, type ConnectOptions, type Genesis } from "./client/session.js";
-import { emptyWatchValue, type WatchValue } from "./client/watch.js";
-import { createRouter, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus } from "./router/router.js";
+import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
+import { createRouter, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
 import type { Storage, StorageBatch, StoredDocument } from "./types.js";
+import { noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useGated, useRouterValue, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
 
 /**
- * `@let/sdk/react`: React bindings over the client. Every hook reads the client of the
+ * `@nirvanacp/sdk/react`: React bindings over the client. Every hook reads the client of the
  * surrounding `GenesisProvider`; `mount` connects and renders in one call.
  */
 
-interface Runtime {
-  genesis: Genesis;
-  router: Router | null;
-  /** Watches opened by `useWatch`, by context and id, so `useRecord` can read them. */
-  watches: Registry;
-  /** Scroll positions by screen key. */
-  scroll: Map<string, number>;
-}
-
-const RuntimeContext = createContext<Runtime | null>(null);
 
 export function GenesisProvider({ genesis, router, children }: { genesis: Genesis; router?: Router | null; children?: ReactNode }) {
   const runtime = useMemo<Runtime>(() => ({ genesis, router: router ?? null, watches: createRegistry(), scroll: new Map() }), [genesis, router]);
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
-}
-
-function useRuntime(): Runtime {
-  const runtime = useContext(RuntimeContext);
-  if (!runtime) throw new Error("Genesis hooks need mount or GenesisProvider");
-  return runtime;
 }
 
 /** The connected client of the surrounding `GenesisProvider`. */
@@ -91,18 +76,28 @@ export async function mount(element: ReactNode, options: MountOptions = {}): Pro
 
 // ---- Contexts -----------------------------------------------------------------------------------
 
-const noSubscribe = () => () => {};
-
 /** The router's version, so a hook re-renders on its changes; 0 without a router. */
 function useRouterVersion(router: Router | null): number {
-  return useSyncExternalStore(router ? router.subscribe : noSubscribe, () => router?.version ?? 0);
+  return useSyncExternalStore(useGated(router ? router.subscribe : noSubscribe), () => router?.version ?? 0);
 }
 
-/** The context a hook reads: the given one, else the router's active context, else the first. */
+/**
+ * The context a hook reads: the given one, else the router's active context, else the first. It
+ * re-renders only when the active context changes, not on every router change.
+ */
 function useContextHandle(contextId?: string): ContextHandle {
   const { genesis, router } = useRuntime();
-  useRouterVersion(contextId === undefined ? router : null);
-  return genesis.context(contextId ?? router?.state.active);
+  const follows = contextId === undefined && router !== null;
+  const active = useSyncExternalStore(useGated(follows ? router.subscribe : noSubscribe), () => router?.state.active);
+  return genesis.context(contextId ?? active);
+}
+
+function sameScreen(a: CurrentScreen | null, b: CurrentScreen | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.key !== b.key || a.id !== b.id || a.context !== b.context || a.overlay !== b.overlay || a.index !== b.index) return false;
+  const keys = Object.keys(a.params);
+  return keys.length === Object.keys(b.params).length && keys.every(key => a.params[key] === b.params[key]);
 }
 
 /** The context handle a call uses: the given one, else the active one at call time. */
@@ -113,16 +108,10 @@ function handleAt(runtime: Runtime, contextId?: string): ContextHandle {
 /** A context's state, the active context by default. */
 export function useContextState(contextId?: string): ContextState {
   const handle = useContextHandle(contextId);
-  return useSyncExternalStore(handle.subscribe, () => handle.state);
+  return useSyncExternalStore(useGated(handle.subscribe), () => handle.state);
 }
 
 // ---- Watches ------------------------------------------------------------------------------------
-
-interface Registry {
-  get(context: string, id: string): Watch | undefined;
-  add(context: string, watch: Watch): () => void;
-  subscribe(listener: () => void): () => void;
-}
 
 function createRegistry(): Registry {
   const watches = new Map<string, { watch: Watch; refs: number }>();
@@ -162,11 +151,11 @@ const EMPTY = emptyWatchValue();
 export function useWatch<V = unknown, R = unknown>(id: string, spec: ReadSpec, options: WatchOptions & { context?: string } = {}): WatchValue<V, R> {
   const { watches } = useRuntime();
   const handle = useContextHandle(options.context);
-  const json = JSON.stringify([spec, options.when ?? null]);
+  const json = JSON.stringify([spec, options.when ?? null, options.persist === true]);
   const [watch, setWatch] = useState<Watch | null>(null);
   useEffect(() => {
-    const [parsedSpec, when] = JSON.parse(json) as [ReadSpec, WatchOptions["when"] | null];
-    const opened = handle.watch(id, parsedSpec, when ? { when } : {});
+    const [parsedSpec, when, persist] = JSON.parse(json) as [ReadSpec, WatchOptions["when"] | null, boolean];
+    const opened = handle.watch(id, parsedSpec, { ...(when ? { when } : {}), ...(persist ? { persist } : {}) });
     const remove = watches.add(handle.id, opened);
     setWatch(opened);
     return () => {
@@ -175,8 +164,18 @@ export function useWatch<V = unknown, R = unknown>(id: string, spec: ReadSpec, o
       setWatch(current => (current === opened ? null : current));
     };
   }, [handle, id, json, watches]);
-  const value = useSyncExternalStore(watch ? watch.subscribe : noSubscribe, () => watch?.get() ?? EMPTY);
+  const value = useSyncExternalStore(useGated(watch ? watch.subscribe : noSubscribe), () => watch?.get() ?? EMPTY);
   return value as WatchValue<V, R>;
+}
+
+/**
+ * The status of a watch, to pick what a screen shows: a skeleton for `loading`, the empty state
+ * for `empty`, the data for `fresh` and `stale` (with a quiet refreshing mark for `stale`), and the
+ * error view for `failed`. It opens the watch as `useWatch` does and shares it with a `useWatch`
+ * of the same id and specification; `watchStatus(value)` gives the same for a value in hand.
+ */
+export function useWatchStatus(id: string, spec: ReadSpec, options: WatchOptions & { context?: string } = {}): DataStatus {
+  return watchStatus(useWatch(id, spec, options));
 }
 
 /**
@@ -196,7 +195,7 @@ export function useRecord<R = unknown>(watchId: string, key: string, contextId?:
     follow();
     return () => { stopRegistry(); stopWatch(); };
   }, [watches, handle, watchId]);
-  return useSyncExternalStore(subscribe, () => watches.get(handle.id, watchId)?.get().records[key] as R | undefined);
+  return useSyncExternalStore(useGated(subscribe), () => watches.get(handle.id, watchId)?.get().records[key] as R | undefined);
 }
 
 export interface CommandOptions {
@@ -219,7 +218,7 @@ export function useCommand<A = unknown, T = unknown>(name: string, contextId?: s
 /** The inputs that have not settled in a context, only those on `target` when given; for optimistic display. */
 export function usePending(target?: Locator, contextId?: string): readonly PendingInput[] {
   const handle = useContextHandle(contextId);
-  return useSyncExternalStore(handle.subscribePending, () => handle.pending(target));
+  return useSyncExternalStore(useGated(handle.subscribePending), () => handle.pending(target));
 }
 
 // ---- Router -------------------------------------------------------------------------------------
@@ -267,6 +266,62 @@ export function useRouter(): RouterView {
   }), [router, version]);
 }
 
+/** The router's actions, without its state: a component that only navigates never re-renders for the router. */
+export interface RouterActions {
+  navigate(target: NavigateTarget): void;
+  back(): void;
+  select(contextId: string): void;
+  reload(contextId?: string): void;
+  viewWebsite(contextId?: string): void;
+  done(contextId?: string): void;
+  setLeaveGuard(message: string | null): void;
+  onConfirmLeave: Router["onConfirmLeave"];
+  /** Reads a context's status at call time; it does not subscribe. */
+  status(contextId?: string): RouteStatus;
+  /** Reads a context's presentation at call time; it does not subscribe. */
+  presentation(contextId?: string): ReturnType<Router["presentation"]>;
+}
+
+/** The router's actions, the same object on every render. */
+export function useRouterActions(): RouterActions {
+  const router = requireRouter(useRuntime().router, "useRouterActions");
+  return useMemo(() => ({
+    navigate: router.navigate,
+    back: router.back,
+    select: router.select,
+    reload: router.reload,
+    viewWebsite: router.viewWebsite,
+    done: router.done,
+    setLeaveGuard: router.setLeaveGuard,
+    onConfirmLeave: router.onConfirmLeave,
+    status: router.status,
+    presentation: router.presentation,
+  }), [router]);
+}
+
+/**
+ * The screen to render, re-rendering only when it changes: another screen, or new params. Inside
+ * a `ScreenStack` it is the screen the component belongs to, also while another covers it.
+ */
+export function useScreen(): CurrentScreen | null {
+  const own = useContext(StackScreenContext);
+  const router = requireRouter(useRuntime().router, "useScreen");
+  const current = useRouterValue(router, r => r.screen(), sameScreen);
+  return own ?? current;
+}
+
+/** The router's latest screen change, re-rendering when a new one starts. */
+export function useTransition(): ScreenTransition {
+  const router = requireRouter(useRuntime().router, "useTransition");
+  return useRouterValue(router, r => r.transition);
+}
+
+/** The context whose website is shown, or null while the applet is; re-renders only when that changes. */
+export function useRevealed(): string | null {
+  const router = requireRouter(useRuntime().router, "useRevealed");
+  return useRouterValue(router, r => r.revealed());
+}
+
 // ---- Storage, services, scroll, resume ----------------------------------------------------------
 
 /**
@@ -275,30 +330,45 @@ export function useRouter(): RouterView {
  *
  * Every write is checked against a revision, so it fails with `CONFLICT` when the document
  * changed since it was read. `put(key, value)` and `remove(key)` check against the revision the
- * hook last loaded (absent for a key it has not loaded); `put(key, value, expectedRevision)`
- * checks against the one given, `null` meaning the document must not exist yet. `commit` sends
- * the batch as it is, so it must carry a check for each document it changes.
+ * hook last loaded (absent for a key it has not loaded), or, with the host's storage, against the
+ * one the hook's own last write to that key left until a reload shows it; writes to one key run
+ * one after another. `put(key, value, expectedRevision)` checks against the one given, `null`
+ * meaning the document must not exist yet. `commit` sends the batch as it is, so it must carry a
+ * check for each document it changes.
  */
 export function useRecords<T>(collection: string, options: { storage?: Storage } = {}) {
   const genesis = useGenesis();
   const storage = options.storage ?? genesis.storage;
   const [state, setState] = useState<{ records: StoredDocument<T>[]; loading: boolean; error: unknown }>(
     { records: [], loading: true, error: null });
+  // The records last loaded and the lowest namespace revision their pages were read at.
+  const loaded = useRef<{ records: StoredDocument<T>[]; namespaceRevision: number }>({ records: [], namespaceRevision: 0 });
+  // The revision each key's last write left (null once removed) and the namespace revision it was written at.
+  const written = useRef(new Map<string, { revision: number | null; at: number }>());
+  // The last write of each key, which the next one waits for.
+  const queue = useRef(new Map<string, Promise<unknown>>());
 
   useEffect(() => {
     let active = true;
     let serial = 0;
+    loaded.current = { records: [], namespaceRevision: 0 };
+    written.current.clear();
     async function load() {
       const current = ++serial;
       try {
         const records: StoredDocument<T>[] = [];
+        let namespaceRevision = Number.MAX_SAFE_INTEGER;
         let afterKey: string | undefined;
         do {
           const page = await storage.list<T>(collection, afterKey === undefined ? {} : { afterKey });
           records.push(...page.entries);
+          namespaceRevision = Math.min(namespaceRevision, page.namespaceRevision);
           afterKey = page.nextAfterKey ?? undefined;
         } while (afterKey !== undefined);
-        if (active && current === serial) setState({ records, loading: false, error: null });
+        if (active && current === serial) {
+          loaded.current = { records, namespaceRevision };
+          setState({ records, loading: false, error: null });
+        }
       } catch (error) {
         if (active && current === serial) setState(previous => ({ ...previous, loading: false, error }));
       }
@@ -310,20 +380,38 @@ export function useRecords<T>(collection: string, options: { storage?: Storage }
     return () => { active = false; stop(); };
   }, [storage, collection]);
 
-  // The revisions last loaded, read when a write runs rather than when it was created.
-  const loaded = useRef(state.records);
-  loaded.current = state.records;
-  const revisionOf = useCallback((key: string) => loaded.current.find(record => record.key === key)?.revision ?? null, []);
+  // Read when a write runs rather than when it was created.
+  const revisionOf = useCallback((key: string) => {
+    const own = written.current.get(key);
+    if (own && loaded.current.namespaceRevision < own.at) return own.revision;
+    written.current.delete(key);
+    return loaded.current.records.find(record => record.key === key)?.revision ?? null;
+  }, []);
+
+  /** Runs `write` after the previous write of `key`; with the host's storage, keeps the revision it leaves. */
+  const enqueue = useCallback((key: string, removes: boolean, write: () => Promise<{ namespaceRevision: number }>) => {
+    const run = async () => {
+      const result = await write();
+      // The host gives a written document the namespace revision of its commit.
+      if (storage === genesis.storage) written.current.set(key, { revision: removes ? null : result.namespaceRevision, at: result.namespaceRevision });
+      return result;
+    };
+    const next = (queue.current.get(key) ?? Promise.resolve()).then(run, run);
+    queue.current.set(key, next);
+    const settle = () => { if (queue.current.get(key) === next) queue.current.delete(key); };
+    next.then(settle, settle);
+    return next;
+  }, [storage, genesis]);
 
   const commit = useCallback((batch: StorageBatch) => storage.commit(batch), [storage]);
   const put = useCallback((key: string, value: T, expectedRevision?: number | null) =>
-    storage.commit({
+    enqueue(key, false, () => storage.commit({
       checks: [{ collection, key, expectedRevision: expectedRevision === undefined ? revisionOf(key) : expectedRevision }],
       puts: [{ collection, key, value }],
-    }), [storage, collection, revisionOf]);
+    })), [storage, collection, revisionOf, enqueue]);
   const remove = useCallback((key: string) =>
-    storage.commit({ checks: [{ collection, key, expectedRevision: revisionOf(key) }], deletes: [{ collection, key }] }),
-  [storage, collection, revisionOf]);
+    enqueue(key, true, () => storage.commit({ checks: [{ collection, key, expectedRevision: revisionOf(key) }], deletes: [{ collection, key }] })),
+  [storage, collection, revisionOf, enqueue]);
   return { ...state, put, remove, commit };
 }
 
@@ -351,6 +439,16 @@ export function useGrant(contextId?: string): { grant: GrantKind | null; allow(k
     return result;
   }, [handle]);
   return { grant, allow };
+}
+
+/**
+ * Keeps a covered website running while `active` is true (see `ContextHandle.hold`), for work the
+ * page does on its own, such as playing music. The level is "running" unless `options.level` says "awake".
+ */
+export function useHold(active: boolean, options: { context?: string; level?: ActivityLevel } = {}): void {
+  const handle = useContextHandle(options.context);
+  const level = options.level ?? "running";
+  useEffect(() => (active ? handle.hold(level) : undefined), [handle, active, level]);
 }
 
 /** `post(input)` notifies the user; see `Genesis["notifications"]`. */
@@ -418,13 +516,27 @@ export function useScrollMemory() {
   const { router, scroll } = useRuntime();
   useRouterVersion(router);
   const state = useContextState();
-  const screen = router?.screen() ?? null;
+  // In a `ScreenStack` a screen keeps its own key while another covers it.
+  const own = useContext(StackScreenContext);
+  const screen = own ?? router?.screen() ?? null;
   const key = router ? screen?.key ?? `${router.state.active}:none` : `${state.id}:${state.index}`;
   const context = router ? (screen && !screen.overlay ? screen.context : null) : state.id;
+  // A history index is reused by the next page pushed or replaced there: a position recorded on
+  // another URL under the same key belongs to that earlier page.
+  const url = router ? entryUrl(router, screen) : state.url;
+  // The element and key the callback last ran with: a new URL on the same key and element is the
+  // same entry whose URL changed (`replaceState`, a redirect), which keeps its position.
+  const shown = useRef<{ element: HTMLElement; key: string } | null>(null);
   return useCallback((element: HTMLElement | null) => {
     if (!element) return;
-    const target = scroll.get(key) ?? 0;
+    const sameEntry = shown.current?.element === element && shown.current.key === key;
+    shown.current = { element, key };
+    const stored = scroll.get(key);
+    if (sameEntry && stored && stored.url !== url) scroll.set(key, { url, top: stored.top });
+    const target = stored && (stored.url === url || sameEntry) ? stored.top : 0;
     let restoring = target > 0;
+    // The element may be reused from the previous screen, which leaves its offset.
+    if (!restoring && !sameEntry) element.scrollTop = 0;
     const started = performance.now();
     let frame = 0;
     const restore = () => {
@@ -437,7 +549,7 @@ export function useScrollMemory() {
     const record = () => {
       if (restoring) return;
       scroll.delete(key);
-      scroll.set(key, element.scrollTop);
+      scroll.set(key, { url, top: element.scrollTop });
       while (scroll.size > SCROLL_ENTRIES_MAX) scroll.delete(scroll.keys().next().value!);
     };
     const stopTop = router?.onScrollToTop(id => {
@@ -456,7 +568,166 @@ export function useScrollMemory() {
       element.removeEventListener("touchstart", stopRestoring);
       element.removeEventListener("wheel", stopRestoring);
     };
-  }, [scroll, router, key, context]);
+  }, [scroll, router, key, context, url]);
+}
+
+/**
+ * The URL of a route screen's history entry: the context's URL, or the target of the push the
+ * router started (the screen keyed by the next index). Empty for an overlay screen, whose key is unique.
+ */
+function entryUrl(router: Router, screen: CurrentScreen | null): string {
+  if (!screen || screen.overlay) return "";
+  const context = router.state.contexts[screen.context];
+  if (context && screen.key === `${context.id}:${context.index}`) return context.url ?? "";
+  return router.status(screen.context).url;
+}
+
+// ---- Virtual list -------------------------------------------------------------------------------
+
+export interface VirtualListProps {
+  /** The rows' keys in order, such as a list watch's `order`. */
+  keys: readonly string[];
+  /** A row's expected height in pixels, used until the row has been measured. */
+  estimateHeight: number;
+  /**
+   * Renders one row. Keep it stable (`useCallback`) and let the row read its own record with
+   * `useRecord`, so scrolling and other rows' changes do not render it again.
+   */
+  renderItem(key: string): ReactNode;
+  /** Rows rendered beyond each edge of the visible area; 8 by default. */
+  overscan?: number;
+  className?: string;
+  /**
+   * Names the list, such as `"saved"` or `"feed:" + tab`. A named list keeps its measured row
+   * heights when it unmounts, so going Back to it restores the same scroll position even when
+   * rows differ in height. Without an id, heights are measured again on every mount.
+   */
+  id?: string;
+}
+
+/** Measured row heights of named lists, kept across mounts. The oldest list is dropped first. */
+const listHeights = new Map<string, Map<string, number>>();
+const LIST_HEIGHTS_MAX = 16;
+const LIST_ROWS_MAX = 2000;
+
+function keptHeights(id: string | undefined): Map<string, number> {
+  if (id === undefined) return new Map();
+  let heights = listHeights.get(id);
+  if (heights) listHeights.delete(id);
+  else heights = new Map();
+  listHeights.set(id, heights);
+  if (listHeights.size > LIST_HEIGHTS_MAX) listHeights.delete(listHeights.keys().next().value!);
+  return heights;
+}
+
+/**
+ * A long list that renders only the rows near the visible area, with spacers for the rest. It
+ * scrolls with its nearest scrolling ancestor, such as a `ScrollMemory` container, or the page.
+ * Rows are measured once rendered and skip their painting while off screen
+ * (`content-visibility: auto`).
+ */
+export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, className, id }: VirtualListProps) {
+  const list = useRef<HTMLDivElement>(null);
+  // The heights of the list `id` names now: a mounted list given another id reads that list's.
+  const heights = useMemo(() => keptHeights(id), [id]);
+  const [range, setRange] = useState(() => ({ start: 0, end: Math.min(keys.length, overscan * 2 + 16) }));
+  const [measured, setMeasured] = useState(0);
+  const heightOf = useCallback((key: string) => heights.get(key) ?? estimateHeight, [heights, estimateHeight]);
+
+  const update = useCallback(() => {
+    const element = list.current;
+    if (!element) return;
+    const scroller = scrollParent(element);
+    const viewTop = scroller ? scroller.getBoundingClientRect().top : 0;
+    const viewHeight = scroller ? scroller.clientHeight : innerHeight;
+    const top = viewTop - element.getBoundingClientRect().top;
+    let start = 0;
+    let offset = 0;
+    while (start < keys.length && offset + heightOf(keys[start]!) < top) offset += heightOf(keys[start++]!);
+    let end = start;
+    while (end < keys.length && offset < top + viewHeight) offset += heightOf(keys[end++]!);
+    const next = { start: Math.max(0, start - overscan), end: Math.min(keys.length, end + overscan) };
+    setRange(current => (current.start === next.start && current.end === next.end ? current : next));
+  }, [keys, heightOf, overscan]);
+
+  useLayoutEffect(update, [update, measured]);
+
+  useEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const scroller = scrollParent(element);
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; update(); });
+    };
+    const target: EventTarget = scroller ?? window;
+    target.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      target.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [update]);
+
+  // Rows report their real heights, so the spacers and the range follow them. Another list's
+  // heights get their own observer, which measures the rendered rows again.
+  const observer = useMemo(() => typeof ResizeObserver === "undefined" ? null : new ResizeObserver(entries => {
+    let changed = false;
+    for (const entry of entries) {
+      const key = (entry.target as HTMLElement).dataset.key;
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? (entry.target as HTMLElement).offsetHeight;
+      if (key === undefined || height === 0 || heights.get(key) === height) continue;
+      if (heights.size >= LIST_ROWS_MAX && !heights.has(key)) heights.delete(heights.keys().next().value!);
+      heights.set(key, height);
+      changed = true;
+    }
+    if (changed) setMeasured(count => count + 1);
+  }), [heights]);
+  useEffect(() => () => observer?.disconnect(), [observer]);
+
+  let before = 0;
+  for (let i = 0; i < range.start && i < keys.length; i++) before += heightOf(keys[i]!);
+  let after = 0;
+  for (let i = Math.min(range.end, keys.length); i < keys.length; i++) after += heightOf(keys[i]!);
+  return (
+    <div ref={list} className={className}>
+      <div style={{ height: before }} aria-hidden="true" />
+      {keys.slice(range.start, range.end).map(key =>
+        <VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+      <div style={{ height: after }} aria-hidden="true" />
+    </div>
+  );
+}
+
+const VirtualRow = memo(function VirtualRow({ rowKey, render, estimate, observer }: {
+  rowKey: string;
+  render(key: string): ReactNode;
+  estimate: number;
+  observer: ResizeObserver | null;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || !observer) return;
+    observer.observe(element);
+    return () => observer.unobserve(element);
+  }, [observer]);
+  return (
+    <div ref={ref} data-key={rowKey} style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${estimate}px` }}>
+      {render(rowKey)}
+    </div>
+  );
+});
+
+/** The nearest ancestor that scrolls vertically, or null for the page. */
+function scrollParent(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (overflow === "auto" || overflow === "scroll" || overflow === "overlay") return node;
+  }
+  return null;
 }
 
 /** A scroll container that keeps its position per screen. */
@@ -477,7 +748,11 @@ export function useAppResume(callback: () => void) {
 }
 
 export { createRouter } from "./router/router.js";
-export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouteStatus } from "./router/router.js";
+export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouteStatus, ScreenTransition, TransitionKind } from "./router/router.js";
 export type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 export type { Genesis } from "./client/session.js";
-export type { WatchValue } from "./client/watch.js";
+export { watchStatus } from "./client/watch.js";
+export { useScreenActive } from "./react/runtime.js";
+export { ScreenStack, SheetHost } from "./react/stack.js";
+export type { ScreenPresentation, ScreenStackProps, SheetHostProps } from "./react/stack.js";
+export type { DataStatus, WatchValue } from "./client/watch.js";

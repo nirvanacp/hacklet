@@ -1,4 +1,4 @@
-import { TEXT_MAX, type Field, type Fields, type ListValue, type ReadSpec, type Take } from "@let/core";
+import { TEXT_MAX, type Field, type Fields, type ListValue, type Locator, type ReadSpec, type Take } from "@nirvanacp/core";
 import { PageError } from "./errors.js";
 import { locate, locateAll, type RecordLookup } from "./locate.js";
 import type { PageModule, Reader } from "./module.js";
@@ -13,7 +13,21 @@ interface Common {
   dependsOn: string[];
   fields: boolean;
   measure: boolean;
+  /** The DOM changes the read can depend on, for a watch's observer; all of them when absent. */
+  observes?: Observes;
 }
+
+/**
+ * The mutations a read depends on: the attribute names (`null` for every attribute) and whether
+ * text node changes count. Child list changes always count.
+ */
+export interface Observes {
+  attributes: string[] | null;
+  characterData: boolean;
+}
+
+/** Every mutation: the answer for anything whose dependencies cannot be listed, such as a reader. */
+export const OBSERVES_ALL: Observes = { attributes: null, characterData: true };
 
 export interface CompiledList extends Common {
   kind: "list";
@@ -63,6 +77,7 @@ export function compile(spec: ReadSpec, context: CompileContext): Compiled {
       dependsOn: [],
       fields: readsForm(spec.fields),
       measure: spec.measure === true,
+      observes: spec.measure === true ? OBSERVES_ALL : observesOf([spec.one], spec.fields),
     };
   }
   const within = spec.within;
@@ -80,6 +95,7 @@ export function compile(spec: ReadSpec, context: CompileContext): Compiled {
     dependsOn: [],
     fields: readsForm(spec.fields) || readsForm({ key: spec.key }),
     measure: false,
+    observes: observesOf(within ? [spec.list, within] : [spec.list], { ...spec.fields, "": spec.key }),
   };
 }
 
@@ -92,7 +108,7 @@ function readsForm(fields: Fields): boolean {
 }
 
 function compileReader(reader: Reader, args: unknown, listMax: number): Compiled {
-  const common = { dependsOn: reader.dependsOn ?? [], fields: reader.fields === true, measure: reader.measure === true };
+  const common = { dependsOn: reader.dependsOn ?? [], fields: reader.fields === true, measure: reader.measure === true, observes: OBSERVES_ALL };
   if (reader.kind === "value") {
     const selector = reader.root;
     return {
@@ -280,4 +296,81 @@ export function isProtected(element: Element): boolean {
   if (isInput(element) && (element.type === "password" || element.type === "hidden")) return true;
   const autocomplete = (element.getAttribute("autocomplete") ?? "").trim().toLowerCase().split(/\s+/);
   return autocomplete.some(token => PROTECTED_AUTOCOMPLETE.has(token) || token.startsWith("cc-"));
+}
+
+// ---- Dependencies ------------------------------------------------------------------------------
+
+/** Structural pseudo-classes: they match by the tree alone, never by an attribute or state. */
+const STRUCTURAL = new Set([
+  "not", "is", "where", "has", "scope", "root", "first-child", "last-child", "only-child",
+  "first-of-type", "last-of-type", "only-of-type", "nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type",
+]);
+
+/** The attributes each take reads, beside the selectors that find its element. */
+const TAKE_ATTRIBUTES: { [take: string]: string[] } = {
+  exists: [],
+  count: [],
+  ownText: [],
+  url: ["href", "src"],
+  value: ["value", "type", "autocomplete"],
+  checked: ["checked", "type", "aria-checked", "aria-pressed", "aria-selected"],
+};
+
+/**
+ * The mutations a JSON read depends on, or every mutation when it cannot say: a take that reads
+ * rendered text, layout or style (`text`, `number`, `visible`, `rect`), a locator that matches by
+ * text, role, name or another watch's record, or a selector it does not fully understand.
+ */
+function observesOf(locators: Locator[], fields: Fields): Observes {
+  const attributes = new Set<string>();
+  let characterData = false;
+  const addSelector = (selector: string) => {
+    const names = selectorAttributes(selector);
+    if (!names) return false;
+    for (const name of names) attributes.add(name);
+    return true;
+  };
+  const addLocator = (locator: Locator | undefined): boolean => {
+    if (!locator) return true;
+    if (locator.text !== undefined || locator.role !== undefined || locator.name !== undefined || locator.record !== undefined) return false;
+    if (locator.css !== undefined && !addSelector(locator.css)) return false;
+    return addLocator(locator.within) && addLocator(locator.has) && addLocator(locator.frame);
+  };
+  const addFields = (fields: Fields): boolean => Object.values(fields).every(field => {
+    if (field.at !== undefined && !addSelector(field.at)) return false;
+    if (field.fields) return addFields(field.fields);
+    const take = field.take;
+    if (take === undefined) return true;
+    if (typeof take === "object") {
+      attributes.add(take.attr.toLowerCase());
+      if (take.attr.toLowerCase() === "value") for (const name of TAKE_ATTRIBUTES.value) attributes.add(name);
+      return true;
+    }
+    const names = TAKE_ATTRIBUTES[take];
+    if (!names) return false;
+    for (const name of names) attributes.add(name);
+    if (take === "ownText") characterData = true;
+    return true;
+  });
+  if (!locators.every(addLocator) || !addFields(fields)) return OBSERVES_ALL;
+  return { attributes: [...attributes], characterData };
+}
+
+/** The attribute names a CSS selector matches by; null when it may depend on anything else. */
+function selectorAttributes(selector: string): string[] | null {
+  // Escapes and quoted values can hide any character; such selectors are not taken apart.
+  if (/[\\"']/.test(selector)) return null;
+  const names = new Set<string>();
+  // Attribute selectors first, so the dots and colons inside them are not read as classes or pseudo-classes.
+  const rest = selector.replace(/\[\s*(?:[\w-]*\|)?([\w-]+)[^\]]*\]/g, (_, name: string) => {
+    names.add(name.toLowerCase());
+    return " ";
+  });
+  if (rest.includes("[") || rest.includes("]")) return null;
+  if (rest.includes(".")) names.add("class");
+  if (rest.includes("#")) names.add("id");
+  for (const match of rest.matchAll(/:+([\w-]+)/g)) {
+    if (!STRUCTURAL.has(match[1].toLowerCase())) return null;
+  }
+  return [...names];
 }

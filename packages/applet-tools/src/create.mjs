@@ -1,7 +1,7 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { transform } from 'esbuild';
-import { APPLET_CHOICES, COMPAT, FRAMEWORK_VERSION, requireImplemented } from '@let/core';
+import { APPLET_CHOICES, COMPAT, FRAMEWORK_VERSION, requireImplemented } from '@nirvanacp/core';
 import { emptyDirectory, exportKit } from './kit.mjs';
 import { toolError } from './manifest.mjs';
 
@@ -18,7 +18,7 @@ function localStamp(date) {
   return { local, file: local.slice(0, 10) + '-' + local.slice(11, 19).replaceAll(':', '') };
 }
 
-const PAGE = `import { definePageModule, list } from "@let/sdk/page";
+const PAGE = `import { definePageModule, list } from "@nirvanacp/sdk/page";
 
 /** One link on the start page. Replace it with the records your applet needs. */
 export interface Link {
@@ -75,7 +75,7 @@ export default definePageModule({
 `;
 
 /** The router's table, shared by both templates: one route; any other URL shows the website. */
-const ROUTES = `import type { RouterRoute } from "@let/sdk/router";
+const ROUTES = `import type { RouterRoute } from "@nirvanacp/sdk/router";
 
 /**
  * Routes in match order. A URL without a route shows the website itself in the same session, and
@@ -90,8 +90,8 @@ export const HOME_PAGES = [{ pattern: "/" }];
 `;
 
 const REACT_MAIN = `import { memo } from "react";
-import { record } from "@let/sdk";
-import { mount, useGenesis, usePending, useRecord, useRouter, useWatch, ScrollMemory } from "@let/sdk/react";
+import { record } from "@nirvanacp/sdk";
+import { mount, useGenesis, usePending, useRecord, useWatch, ScreenStack, ScrollMemory } from "@nirvanacp/sdk/react";
 import type { Link } from "./page";
 import { HOME_PAGES, ROUTES } from "./routes";
 import "./theme.css";
@@ -129,17 +129,19 @@ function Home() {
   );
 }
 
-/** A URL without a route shows the website itself, so only routed screens render here. */
+/** Each screen id's component. A URL without a route shows the website itself, so only routed screens render. */
+const SCREENS = { home: Home };
+
+/** The stack keeps the screens under the front one mounted and animates push, pop and tab changes. */
 function App() {
-  const { screen } = useRouter();
-  return screen?.id === "home" ? <Home /> : null;
+  return <ScreenStack screens={SCREENS} />;
 }
 
 void mount(<App />, { router: { routes: ROUTES } });
 `;
 
-const VANILLA_MAIN = `import { connect, record, type WatchValue } from "@let/sdk";
-import { createRouter } from "@let/sdk/router";
+const VANILLA_MAIN = `import { connect, record, type WatchValue } from "@nirvanacp/sdk";
+import { createRouter } from "@nirvanacp/sdk/router";
 import type { Link } from "./page";
 import { HOME_PAGES, ROUTES } from "./routes";
 import "./theme.css";
@@ -185,7 +187,7 @@ function home(value: WatchValue<never, Link>, click: (key: string) => Promise<un
 
 async function start() {
   const genesis = await connect();
-  const router = createRouter(genesis, { routes: ROUTES });
+  const router = createRouter(genesis, { routes: ROUTES, viewTransitions: true });
   const primary = genesis.context("primary");
   const links = primary.watch<never, Link>(LINKS, { reader: "links" }, { when: HOME_PAGES });
   // A click on the website's own link; the destination's route decides what shows.
@@ -213,15 +215,24 @@ void start();
 const THEME = `:root { color-scheme: light dark; --paper: #ffffff; --ink: #182026; --line: #e6e9ec; }
 @media (prefers-color-scheme: dark) { :root { --paper: #171a1c; --ink: #e7e9ea; --line: #303438; } }
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
-#root, .screen { height: 100%; }
-.screen { overflow-y: auto; padding: 16px; box-sizing: border-box; }
+#root { position: relative; height: 100%; }
+.screen { height: 100%; flex: 1; min-height: 0; overflow-y: auto; padding: 16px; box-sizing: border-box; }
 /* The shell's floating menu button covers the top-right corner. */
 .screen::before { content: ""; float: right; width: 44px; height: 44px; }
 .notice { padding: 16px; }
 .links { list-style: none; margin: 0; padding: 0; }
 .links li { border-bottom: 1px solid var(--line); }
 .links button { all: unset; display: block; width: 100%; padding: 12px 0; cursor: pointer; }
+/* No double-tap zoom delay on controls. Pressed states change only transform and opacity, which skip layout and paint. */
+button, a, [role="button"] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.links button { transition: opacity .15s; }
+.links button:active:not(:disabled) { opacity: .55; transition-duration: 0s; }
 button:focus-visible { outline: 2px solid var(--genesis-accent, #2f6fde); }
+/* Images reserve their box from width and height, so a late load never shifts the list. */
+img { max-width: 100%; height: auto; }
+/* Without React, screen changes cross-fade briefly (the router's viewTransitions option); with React, the ScreenStack animates them. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; } }
 `;
 
 const TEMPLATES = {
@@ -231,7 +242,7 @@ const TEMPLATES = {
     dependencies: { react: '19.3.1', 'react-dom': '19.3.1' },
     devDependencies: { '@types/react': '19.3.0', '@types/react-dom': '19.3.0' },
     compilerOptions: { jsx: 'react-jsx' },
-    ui: 'React, through `mount` and the hooks of `@let/sdk/react`',
+    ui: 'React, through `mount` and the hooks of `@nirvanacp/sdk/react`',
   },
   vanilla: {
     entry: 'src/main.ts',
@@ -239,7 +250,7 @@ const TEMPLATES = {
     dependencies: {},
     devDependencies: {},
     compilerOptions: {},
-    ui: 'TypeScript without a framework, through `connect` from `@let/sdk` and `createRouter` from `@let/sdk/router`',
+    ui: 'TypeScript without a framework, through `connect` from `@nirvanacp/sdk` and `createRouter` from `@nirvanacp/sdk/router`',
   },
 };
 
@@ -291,10 +302,10 @@ export async function createApplet(directory, options) {
   const { local, file: stamp } = localStamp(new Date());
   const label = markdownValue(name), site = markdownValue(origin.origin);
   const packageJson = {
-    name: id, version: '0.1.0', private: true, type: 'module', engines: { node: '24.15.0' },
+    name: id, version: '0.1.0', private: true, type: 'module', engines: { node: '>=24.15.0' },
     scripts: { check: 'genesis-applet check .', build: 'genesis-applet build .' },
-    dependencies: { '@let/sdk': FRAMEWORK_VERSION, ...template.dependencies },
-    devDependencies: { '@let/applet-tools': FRAMEWORK_VERSION, ...template.devDependencies },
+    dependencies: { '@nirvanacp/sdk': FRAMEWORK_VERSION, ...template.dependencies },
+    devDependencies: { '@nirvanacp/applet-tools': FRAMEWORK_VERSION, ...template.devDependencies },
   };
   const tsconfig = { compilerOptions: { strict: true, noEmit: true, target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', lib: ['ES2022', 'DOM', 'DOM.Iterable'], ...template.compilerOptions, skipLibCheck: true }, include: ['src'] };
   const files = {
@@ -319,5 +330,33 @@ export async function createApplet(directory, options) {
     await writeFile(path.join(output, name), content, { flag: 'wx' });
   }
   await exportKit(path.join(output, 'let'));
-  return { output, appletId: id };
+  const ci = options.ci ? await writeWorkflows(output) : undefined;
+  return { output, appletId: id, ...(ci && { ci }) };
+}
+
+/** The repository files that `publishing.md` asks for, from its GitHub templates. */
+const CI_FILES = {
+  'genesis-check.yml': '.github/workflows/genesis-check.yml',
+  'genesis-release.yml': '.github/workflows/genesis-release.yml',
+  'dependabot.yml': '.github/dependabot.yml',
+  'gitattributes': '.gitattributes',
+};
+
+/**
+ * Copies the GitHub templates from the exported kit, with the Let reusable workflows pinned to
+ * the tag of these tools (`v<version>`). A tag, never a branch: a release must rebuild the same way.
+ */
+async function writeWorkflows(output) {
+  const templates = path.join(output, 'let', 'factory', 'applets', 'templates', 'github');
+  const written = [];
+  for (const [template, target] of Object.entries(CI_FILES)) {
+    const content = (await readFile(path.join(templates, template), 'utf8'))
+      .replace(/^# Copy to .*\n/m, '')
+      .replace(/^# Replace <let-sha> .*\n/m, '')
+      .replaceAll('<let-sha>', `v${FRAMEWORK_VERSION}`);
+    await mkdir(path.dirname(path.join(output, target)), { recursive: true });
+    await writeFile(path.join(output, target), content, { flag: 'wx' });
+    written.push(target);
+  }
+  return written;
 }

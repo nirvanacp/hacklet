@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { SERVELET_ABI } from '@let/core';
+import { SERVELET_ABI } from '@nirvanacp/core';
 import { GO_LIBRARY, readServelet, toolError } from './locate.mjs';
 
 const LIBRARY_MODULE = 'github.com/nirvanacp/let/go/servelet';
@@ -76,7 +76,7 @@ export async function buildServelet(target) {
   if (modules.length) go(['mod', 'download', ...modules], directory, environment);
   go(['vet', '.'], directory, environment);
   const wasm = path.join(out, 'servelet.wasm');
-  go(['build', '-buildmode=c-shared', '-trimpath', '-ldflags=-s -w', '-o', wasm, '.'], directory, environment);
+  go(['build', '-buildmode=c-shared', '-trimpath', '-buildvcs=false', '-ldflags=-s -w', '-o', wasm, '.'], directory, environment);
   const bytes = await readFile(wasm);
   inspectModule(bytes);
   return {

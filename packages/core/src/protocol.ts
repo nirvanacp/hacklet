@@ -38,10 +38,25 @@ export interface Limits {
   userActions?: boolean;
   /** The foreground can let a hidden page use one website feature once (`context.grant`). Absent in an older Genesis. */
   grants?: boolean;
+  /** The host rests covered contexts and takes `context.hold`. Absent in an older Genesis. */
+  activity?: boolean;
   /** Input page calls one context takes at once before `RATE_LIMITED`. Absent in an older Genesis, which has no limit. */
   inputBurst?: number;
   /** Milliseconds for one input call of the burst to come back. */
   inputRefillMs?: number;
+  /** The user turned this applet's debug log on: the document sends its events with `debug.log`. Absent in an older Genesis. */
+  debugLog?: boolean;
+}
+
+/**
+ * One debug log event. `t` is milliseconds since the epoch, `ev` names the event and `d` holds
+ * its fields: names, counts, durations and error codes, never page text, stored data, typed
+ * text, cookies or query strings.
+ */
+export interface LogEntry {
+  t: number;
+  ev: string;
+  d?: Record<string, unknown>;
 }
 
 /** The first message a document sends. */
@@ -134,9 +149,11 @@ export type ForegroundMethod =
   | "session.save"
   | "back.handled" | "back.leave"
   | "page.call" | "page.cancel"
-  | "context.grant"
-  | "files.pick" | "files.release" | "downloads.save" | "share.open" | "links.openExternal" | "notifications.enable";
-export type ContextMethod = "page.result" | "page.progress" | "page.emit" | "page.input" | "page.files" | "page.share";
+  | "watch.subscribe" | "watch.unsubscribe" | "store.forget"
+  | "context.grant" | "context.hold"
+  | "files.pick" | "files.release" | "downloads.save" | "share.open" | "links.openExternal" | "notifications.enable"
+  | "debug.log";
+export type ContextMethod = "page.result" | "page.progress" | "page.emit" | "page.input" | "page.files" | "page.share" | "debug.log";
 export type Method = ForegroundMethod | ContextMethod;
 
 export type ForegroundEventName =
@@ -176,8 +193,8 @@ export const FILES_MAX = 16;
 export const FILE_BYTES_MAX = 64 * 1024 * 1024;
 /** The most bytes one `attachFiles` sends. */
 export const FILES_BYTES_MAX = 128 * 1024 * 1024;
-/** The longest `data:` URL `downloads.save` takes. */
-export const SAVE_DATA_URL_MAX = 2 * 1024 * 1024;
+/** The longest `data:` URL `downloads.save` takes: one 256 KiB message, less 16 KiB for the rest of it. */
+export const SAVE_DATA_URL_MAX = 256 * 1024 - 16 * 1024;
 
 /**
  * Params of `files.pick`. `accept` holds up to 16 MIME types (`image/*`) or `.ext` suffixes;
@@ -202,7 +219,7 @@ export interface FilesPicked {
 }
 
 /**
- * Params of `downloads.save`: `url` is https, or a `data:` URL up to 2 MiB, without credentials;
+ * Params of `downloads.save`: `url` is https, or a `data:` URL up to 240 KiB, without credentials;
  * the https download carries the cookies of `context`. `filename` is 1 to 128 characters without `/`.
  */
 export interface DownloadSave {
@@ -245,6 +262,15 @@ export type GrantKind = "fullscreen" | "download" | "window" | "handoff" | "loca
 export interface ContextGrant {
   id: string;
   grant: GrantKind;
+}
+
+/** How much of a covered website an applet's hold keeps going: scripts and media, or everything. */
+export type ActivityLevel = "running" | "awake";
+
+/** Params of `context.hold`. `level` null releases the hold. */
+export interface ContextHoldParams {
+  id: string;
+  level: ActivityLevel | null;
 }
 
 /** Result of `context.grant`. `expiresInMs` is 0 for a revealed context, which needs no grant. */
@@ -329,6 +355,37 @@ export interface PageCancelParams {
   callId?: string;
 }
 
+/**
+ * Params of the foreground method `watch.subscribe`. The host opens the watch (`watch.open`) in
+ * every document of the context that binds while the subscription lasts, and reports an open that
+ * failed as a `status` emit with `status: "error"`. Answers `{}` at once; the same `id` with
+ * another `spec` or `when` answers `CONFLICT`. A subscription ends with `watch.unsubscribe`, a new
+ * foreground document or the applet's retirement. `watch.open` and `watch.close` are not
+ * `page.call` operations of the foreground.
+ */
+export interface WatchSubscribeParams {
+  context: string;
+  id: string;
+  spec: ReadSpec;
+  when?: UrlGuard[];
+  /** The host also keeps the watch's last value on the phone, for the next start of the applet. */
+  persist?: boolean;
+}
+
+/**
+ * Params of the foreground method `store.forget`: the host forgets the watch values it kept, in
+ * memory and on the phone, of `context` or of every context. Answers `{}`.
+ */
+export interface StoreForgetParams {
+  context?: string;
+}
+
+/** Params of the foreground method `watch.unsubscribe`: the host closes the page's watch. */
+export interface WatchUnsubscribeParams {
+  context: string;
+  id: string;
+}
+
 /** Data of the context event `call`. `deadlineMs` is the time the call has, in milliseconds. */
 export interface PageCallEvent {
   callId: string;
@@ -400,6 +457,13 @@ export interface PageEmitParams {
 export interface PageEmitEvent extends PageEmitParams {
   context: string;
   generation: number;
+  /**
+   * A snapshot the host kept from an earlier visit, sent before the page's own: it carries no
+   * stream position, and `view` and `url` name the context's current URL.
+   */
+  cached?: boolean;
+  /** Epoch milliseconds when the cached value last changed. */
+  at?: number;
 }
 
 /** Data of the foreground event `context.bound`: a page agent in the context accepts calls. */
@@ -445,8 +509,8 @@ export interface InputOptions {
  * `navigate` and `submit` may only be the last step.
  */
 export type Step =
-  | ({ op: "click"; target: Locator; gesture?: "click" | "tap" | "mouse"; count?: 1 | 2 } & InputOptions)
-  | ({ op: "longPress"; target: Locator; ms?: number } & InputOptions)
+  | ({ op: "click"; target: Locator; gesture?: "click" | "tap" | "mouse"; count?: 1 | 2; at?: TargetPoint } & InputOptions)
+  | ({ op: "longPress"; target: Locator; ms?: number; at?: TargetPoint } & InputOptions)
   | ({ op: "hover"; target: Locator } & InputOptions)
   | { op: "unhover" }
   | ({ op: "focus" | "blur"; target: Locator } & InputOptions)
@@ -460,6 +524,17 @@ export type Step =
   | { op: "submit"; target: Locator }
   | { op: "wait"; for: WaitFor; timeoutMs: number }
   | { op: "navigate"; url: string };
+
+/**
+ * A point inside the target, as fractions of its box from its left and top edges: `{ x: 0.3 }` is
+ * 30 percent across and halfway down. Each is 0 to 1 and defaults to 0.5, the centre. `click` takes
+ * it with `gesture: "tap"`, `gesture: "mouse"` or `input: "trusted"`, and `longPress` always; the
+ * events carry the point's coordinates.
+ */
+export interface TargetPoint {
+  x?: number;
+  y?: number;
+}
 
 /**
  * How `attachFiles` hands picked files to the page: `input` sets a file input's files (default);

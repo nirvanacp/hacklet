@@ -1,17 +1,18 @@
 # UI kit
 
-The `create` templates start with plain text notices and a few color tokens. A native-feeling applet needs more before its first screen: motion tokens, skeletons that shimmer, a stage that animates screen changes, toasts with Undo, a delayed progress bar, buttons that stay busy long enough to be seen, a website cue and pull to refresh. This guide gives that foundation as code to copy into `src/`. The code is React with the router helper and is the shape the bundled applets were verified with on a device; with another framework, port the same behavior ([frameworks](frameworks.md)).
+The `create` templates start with plain text notices and a few color tokens. A native-feeling applet needs more before its first screen: motion tokens, skeletons that shimmer, a screen stack that animates screen changes, toasts with Undo, a delayed progress bar, buttons that stay busy long enough to be seen, a website cue and pull to refresh. This guide gives that foundation as code to copy into `src/`. The code is React with the router helper and is the shape the bundled applets were verified with on a device; with another framework, port the same behavior ([frameworks](frameworks.md)).
 
 Copy the foundation before writing the first screen, then change the tokens to the product's look. Keep the behavior: each piece implements a rule from [native feel](native-feel.md), [motion](motion.md), [presentation](presentation.md) or [defaults](defaults.md), and a replacement must keep the same behavior. An existing applet that already has equivalents keeps its own; add only the missing pieces.
 
 | File | Contents |
 | --- | --- |
 | [`src/theme.css`](#theme) | Color, layout and motion tokens in light and dark, base element styles, and the classes the components use |
-| [`src/ui/motion.tsx`](#motion-stage) | `Stage`, `GhostLayer`, `Place`, `motionBetween`, `usePlaceMotion` and `reducedMotion` |
 | [`src/ui/feedback.tsx`](#feedback) | `ToastProvider`, `useToast`, `ToastRegion`, `ProgressBar`, `useBusy` and `RetryButton` |
 | [`src/ui/states.tsx`](#states) | `Skeleton` shapes, `useSawLoading`, `Notice`, `LoadError` and `WebsiteCue` |
 | [`src/ui/pull.tsx`](#pull-to-refresh) | `usePullToRefresh` and `PullIndicator` |
-| [`src/app.tsx`](#wiring) | The shell that wires the stage, the tabs and the toast region |
+| [`src/app.tsx`](#wiring) | The shell that wires the screen stack, the tabs and the toast region |
+
+Screen motion is not copied: `ScreenStack` and `SheetHost` from `@nirvanacp/sdk/react` keep the screens under the front one mounted and animate push, pop, tabs, sheets, drawers, modals and viewers ([motion](motion.md#the-screen-stack)).
 
 ## Theme
 
@@ -70,31 +71,31 @@ body { font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; 
 button, input, textarea, select { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 button, .row, .tab { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+a, [role="button"], .row, .tab { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button:disabled { cursor: default; opacity: .5; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-img { display: block; max-width: 100%; }
+img { display: block; max-width: 100%; height: auto; } /* width and height attributes reserve the box */
 
-/* App frame: one content area that holds the stages, and the tab bar under it. */
+/* App frame: one content area that holds the screen stack, and the tab bar under it. */
 .app { position: fixed; inset: 0; display: flex; flex-direction: column; }
 .content { position: relative; flex: 1; min-height: 0; overflow: hidden; isolation: isolate; }
-.stage, .ghosts, .ghost { position: absolute; inset: 0; }
-.stage { display: flex; flex-direction: column; background: var(--canvas); }
-.ghosts, .ghost { pointer-events: none; }
-.ghost, .ghost * { animation: none !important; transition: none !important; } /* a frozen picture */
 .screen { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 .menu-corner { float: right; width: 44px; height: 44px; }      /* first row of a screen without a header */
 .top-bar { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 4px var(--menu-corner) 4px 4px; }
 .top-bar h1 { flex: 1; margin: 0; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Pressed states answer every tap at once. */
-.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 12px var(--edge); text-align: start; transition: background-color var(--dur-short); }
-.row:active { background: var(--press); }
-.button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 999px; font-weight: 600; transition: transform var(--dur-short) var(--ease-out), background-color var(--dur-short); }
+/* Pressed states answer every tap at once. They change only transform and opacity: the press layer is a
+   pseudo-element that fades in, so a tap never repaints the row or runs layout. */
+.row, .icon-button { position: relative; }
+.row::after, .icon-button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--press); opacity: 0; transition: opacity var(--dur-short); pointer-events: none; }
+.row:active::after, .icon-button:active:not(:disabled)::after { opacity: 1; transition-duration: 0s; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 12px var(--edge); text-align: start; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 999px; font-weight: 600; transition: transform var(--dur-short) var(--ease-out); }
 .button.primary { background: var(--accent); color: var(--on-accent); }
 .button.secondary { background: var(--surface); }
 .button:active:not(:disabled) { transform: scale(.97); }
-.icon-button { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; transition: background-color var(--dur-short), transform var(--dur-short) var(--ease-out); }
-.icon-button:active:not(:disabled) { background: var(--press); transform: scale(.92); }
+.icon-button { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; transition: transform var(--dur-short) var(--ease-out); }
+.icon-button:active:not(:disabled) { transform: scale(.92); }
 .icon-button svg, .website-cue { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-button svg { width: 24px; height: 24px; }
 
@@ -104,9 +105,11 @@ img { display: block; max-width: 100%; }
 .tab[aria-current="page"] { color: var(--ink); font-weight: 600; }
 
 /* Skeletons fade in after a moment, so fast loads never flash, then shimmer.
-   Only .sk paints and animates; shape classes set size only, so no selector can outrank the shimmer. */
+   Only .sk paints and animates; shape classes set size only, so no selector can outrank the shimmer.
+   The shine is a pseudo-element moved by transform, which the compositor runs without repainting. */
 .skeleton { animation: fade .2s .12s both; }
-.sk { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--skeleton) 0 40%, var(--shimmer) 50%, var(--skeleton) 60% 100%) var(--skeleton); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }
+.sk { position: relative; display: block; overflow: hidden; border-radius: 6px; background: var(--skeleton); }
+.sk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--shimmer), transparent); transform: translateX(-100%); animation: shimmer 1.4s linear infinite; }
 .sk-line { height: 12px; }
 .sk-title { height: 20px; border-radius: 8px; }
 .sk-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; }
@@ -145,7 +148,7 @@ img { display: block; max-width: 100%; }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(100%); } }
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes shimmer { to { transform: translateX(100%); } }
 @keyframes progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(24px) scale(.96); } }
@@ -158,136 +161,11 @@ img { display: block; max-width: 100%; }
 }
 ```
 
-Reduced motion sets durations to zero instead of `animation: none`, so an animation with `forwards` or `both` still lands on its end state and `animationend` still fires. The stage reads the setting itself, because the Web Animations API ignores CSS.
+Reduced motion sets durations to zero instead of `animation: none`, so an animation with `forwards` or `both` still lands on its end state and `animationend` still fires. `ScreenStack` reads the setting itself, because the Web Animations API ignores CSS.
 
-## Motion stage
+Every image in a screen carries its `width` and `height` (the website's values, or the slot's size), `loading="lazy"` and `decoding="async"`, so the box is reserved before the file arrives and decoding stays off the main thread: `<img src={item.image} width={64} height={64} loading="lazy" decoding="async" alt="" />`. An image in the first screenful may drop `loading="lazy"`.
 
-The router swaps screens at once and the outgoing component unmounts, so the stage animates a copy. It is explained in [motion](motion.md#the-stage-and-the-ghost-layer); this is the code. `SCROLLERS` names the classes whose scroll position the copy keeps.
-
-```tsx
-// src/ui/motion.tsx
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-
-export type Motion = "push" | "pop" | "fade" | "drawer-in" | "drawer-out" | "sheet-close" | "sheet-swap" | "none";
-
-/** Read per change, so a settings change applies without a restart. */
-export function reducedMotion(): boolean {
-  try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; }
-}
-
-const EASE_OUT = "cubic-bezier(.2, 0, 0, 1)";
-const EASE_IN = "cubic-bezier(.3, 0, .8, .15)";
-const SHIFT = "32px";
-type Play = { frames: Keyframe[]; ms: number; easing: string; target?: string };
-
-const ENTER: Partial<Record<Motion, Play>> = {
-  push: { frames: [{ opacity: 0, transform: `translateX(${SHIFT})` }, { opacity: 1, transform: "none" }], ms: 300, easing: EASE_OUT },
-  pop: { frames: [{ opacity: 0, transform: `translateX(-${SHIFT})` }, { opacity: 1, transform: "none" }], ms: 300, easing: EASE_OUT },
-  fade: { frames: [{ opacity: 0, transform: "scale(.98)" }, { opacity: 1, transform: "none" }], ms: 220, easing: EASE_OUT },
-  "drawer-in": { frames: [{ transform: "translateX(-100%)" }, { transform: "none" }], ms: 280, easing: EASE_OUT },
-};
-
-/** The outgoing copy's exit, and whether the copy plays above the live screen. */
-const EXIT: Partial<Record<Motion, Play[] & { above?: boolean }>> = {
-  push: [{ frames: [{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(-${SHIFT})` }], ms: 200, easing: EASE_IN }],
-  pop: Object.assign([{ frames: [{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${SHIFT})` }], ms: 200, easing: EASE_IN }], { above: true }),
-  fade: [{ frames: [{ opacity: 1 }, { opacity: 0 }], ms: 120, easing: EASE_IN }],
-  "drawer-in": [{ frames: [{ opacity: 1 }, { opacity: .6 }], ms: 280, easing: EASE_OUT }],
-  "drawer-out": Object.assign([{ frames: [{ transform: "none" }, { transform: "translateX(-100%)" }], ms: 240, easing: EASE_IN }], { above: true }),
-  "sheet-close": Object.assign([
-    { frames: [{ transform: "translateY(100%)" }], ms: 220, easing: EASE_IN, target: ".sheet" },
-    { frames: [{ opacity: 1 }, { opacity: 0 }], ms: 220, easing: "linear", target: ".sheet-backdrop" },
-  ], { above: true }),
-  "sheet-swap": [
-    { frames: [{ opacity: 1 }, { opacity: 0, transform: "translateY(24px)" }], ms: 160, easing: EASE_IN, target: ".sheet" },
-    { frames: [{ opacity: 1 }, { opacity: 1 }], ms: 260, easing: "linear", target: ".sheet-backdrop" },
-  ],
-};
-
-const SCROLLERS = ".screen, .sheet-body, .sheet";
-/** The screen key and the page can change in quick turns; changes closer than this are one change. */
-const SETTLE_MS = 90;
-
-interface Copy { node: HTMLElement; tops: number[] }
-
-function copyOf(element: HTMLElement): Copy {
-  const tops = [...element.querySelectorAll<HTMLElement>(SCROLLERS)].map(node => node.scrollTop);
-  const node = element.cloneNode(true) as HTMLElement;
-  node.setAttribute("aria-hidden", "true");
-  node.inert = true;
-  node.classList.add("ghost");
-  return { node, tops };
-}
-
-function playExit(layer: HTMLElement | null, copy: Copy, motion: Motion, zIndex: number) {
-  const plays = EXIT[motion];
-  if (!layer || !plays) return;
-  copy.node.style.zIndex = String(zIndex + (plays.above ? 1 : -1));
-  layer.appendChild(copy.node);
-  copy.node.querySelectorAll<HTMLElement>(SCROLLERS).forEach((node, index) => { node.scrollTop = copy.tops[index] ?? 0; });
-  const animations = plays.map(play => {
-    const target = play.target ? copy.node.querySelector<HTMLElement>(play.target) : copy.node;
-    return target?.animate(play.frames, { duration: play.ms, easing: play.easing, fill: "forwards" });
-  });
-  const remove = () => copy.node.remove();
-  Promise.all(animations.map(animation => animation?.finished)).then(remove, remove);
-  window.setTimeout(remove, Math.max(...plays.map(play => play.ms)) + 200); // never leave a copy behind
-}
-
-/** One animated screen slot. A null `id` renders nothing, so a sheet slot can close with motion. */
-export function Stage({ id, motion, layer, zIndex, inert, children }: {
-  id: string | null; motion: Motion; layer: RefObject<HTMLDivElement | null>; zIndex: number; inert?: boolean; children?: ReactNode;
-}) {
-  const host = useRef<HTMLDivElement>(null);
-  const shown = useRef<{ id: string | null; at: number }>({ id, at: 0 });
-  const change = useRef<{ copy: Copy | null; motion: Motion } | null>(null);
-
-  // During render the outgoing screen is still in the DOM: the last chance to copy it.
-  if (shown.current.id !== id) {
-    const now = performance.now();
-    const settling = now - shown.current.at < SETTLE_MS;
-    const still = reducedMotion() || motion === "none" || settling;
-    change.current = still ? null : { copy: host.current ? copyOf(host.current) : null, motion };
-    shown.current = { id, at: settling ? shown.current.at : now };
-  }
-
-  useLayoutEffect(() => {
-    const next = change.current;
-    change.current = null;
-    if (!next) return;
-    if (next.copy) playExit(layer.current, next.copy, next.motion, zIndex);
-    const enter = ENTER[next.motion];
-    if (enter && host.current) host.current.animate(enter.frames, { duration: enter.ms, easing: enter.easing });
-  }, [id, layer, zIndex]);
-
-  if (id === null) return null;
-  return <div ref={host} className="stage" style={{ zIndex }} inert={inert}>{children}</div>;
-}
-
-export function GhostLayer({ layer }: { layer: RefObject<HTMLDivElement | null> }) {
-  return <div className="ghosts" ref={layer} aria-hidden="true" />;
-}
-
-/** Where a screen sits: its identity, history index, overlay depth, and whether it is a tab root or the drawer. */
-export interface Place { id: string; index: number; depth: number; tab: boolean; drawer: boolean }
-
-/** Forward pushes, Back pops, tab switches fade through, the drawer slides from the start edge. */
-export function motionBetween(from: Place | null, to: Place): Motion {
-  if (!from || from.id === to.id) return "none";
-  if (to.drawer && !from.drawer) return "drawer-in";
-  if (from.drawer && !to.drawer) return "drawer-out";
-  if (from.tab && to.tab) return "fade";
-  if (to.index !== from.index) return to.index > from.index ? "push" : "pop";
-  if (to.depth !== from.depth) return to.depth > from.depth ? "push" : "pop";
-  return "fade";
-}
-
-export function usePlaceMotion(place: Place): Motion {
-  const last = useRef<{ place: Place | null; motion: Motion }>({ place: null, motion: "none" });
-  if (last.current.place?.id !== place.id) last.current = { place, motion: motionBetween(last.current.place, place) };
-  return last.current.motion;
-}
-```
+`ScreenStack` owns screen motion, so an applet built on it leaves the router's `viewTransitions` option off. An applet without React can pass `viewTransitions: true` for a short cross-fade instead.
 
 ## Feedback
 
@@ -416,8 +294,8 @@ A skeleton is drawn per screen, shaped like that screen's content, from the `.sk
 ```tsx
 // src/ui/states.tsx
 import { useRef, type ReactNode } from "react";
-import { useRouter } from "@let/sdk/react";
-import type { ErrorBody } from "@let/sdk";
+import { useRouter } from "@nirvanacp/sdk/react";
+import type { ErrorBody } from "@nirvanacp/sdk";
 import { RetryButton } from "./feedback";
 
 /** A list placeholder: avatar and text rows. Build other shapes from the same .sk classes. */
@@ -468,7 +346,7 @@ export function LoadError({ error, site }: { error: ErrorBody | null | undefined
 ```tsx
 // src/ui/pull.tsx
 import { useEffect, useRef, useState, type TouchEvent } from "react";
-import { useRouter } from "@let/sdk/react";
+import { useRouter } from "@nirvanacp/sdk/react";
 
 const PULL_TRIGGER = 72; // px of indicator travel that arms a refresh
 const PULL_MAX = 112;
@@ -529,19 +407,20 @@ Keep a labeled Refresh control as well, for people who do not pull ([defaults](d
 
 ## Wiring
 
-The shell renders one stage for the screen, the ghost layer, the tab bar on tab roots and the toast region. The stage is not keyed, so it survives screen changes; the screen inside it is keyed by `screen.key`, so each history entry gets fresh state. Applets with sheets add a second stage, as [motion](motion.md#sheets-keep-the-screen-under-them) describes.
+The shell renders the screen stack, the tab bar on tab roots and the toast region. The stack gives each history entry its own screen element and keeps the few under the front one mounted, so Back returns to a screen with its state. Screens presented as sheets, drawers or modals render inside a `SheetHost`, over the screen under them ([motion](motion.md#sheets-drawers-and-modals)).
 
 ```tsx
 // src/app.tsx
-import { useRef, type ComponentType } from "react";
-import { useRouter } from "@let/sdk/react";
-import { GhostLayer, Stage, usePlaceMotion, type Place } from "./ui/motion";
+import type { ComponentType } from "react";
+import { ScreenStack, useRouterActions, useScreen, type ScreenPresentation } from "@nirvanacp/sdk/react";
 import { ToastProvider, ToastRegion } from "./ui/feedback";
 import { FeedScreen } from "./screens/feed";
 import { ItemScreen } from "./screens/item";
 import { SavedScreen } from "./screens/saved";
+import { ShareScreen } from "./screens/share";
 
-const SCREENS: Record<string, ComponentType> = { feed: FeedScreen, item: ItemScreen, saved: SavedScreen };
+const SCREENS: Record<string, ComponentType> = { feed: FeedScreen, item: ItemScreen, saved: SavedScreen, share: ShareScreen };
+const PRESENTATIONS: Record<string, ScreenPresentation> = { share: "sheet" };
 const TAB_ROOTS = new Set(["feed", "saved"]); // the screens the tab bar opens
 
 export function App() {
@@ -549,21 +428,14 @@ export function App() {
 }
 
 function Shell() {
-  const { screen, state, select, navigate } = useRouter();
-  const layer = useRef<HTMLDivElement>(null);
-  // Context screen keys end in the history index; overlay screens keep the last index seen.
-  const index = useRef(0);
-  const match = screen && !screen.overlay ? /:(\d+)$/.exec(screen.key) : null;
-  if (match) index.current = Number(match[1]);
+  // The shell re-renders only when the screen changes, not on every page status.
+  const screen = useScreen();
+  const { select, navigate } = useRouterActions();
   const tab = !!screen && TAB_ROOTS.has(screen.id);
-  const place: Place = { id: screen?.key ?? "website", index: index.current, depth: state.overlay.length, tab, drawer: false };
-  const motion = usePlaceMotion(place);
-  const Screen = screen ? SCREENS[screen.id] : undefined;
 
   return <div className={`app${tab ? " has-tabs" : ""}`}>
     <main className="content">
-      <Stage id={place.id} motion={motion} layer={layer} zIndex={10}>{Screen && <Screen key={screen!.key} />}</Stage>
-      <GhostLayer layer={layer} />
+      <ScreenStack screens={SCREENS} presentations={PRESENTATIONS} />
     </main>
     {tab && <nav className="tabs" aria-label="Sections">
       <button type="button" className="tab" aria-current={screen!.id === "feed" ? "page" : undefined} onClick={() => select("primary")}>Feed</button>
@@ -578,7 +450,7 @@ A screen renders its states in a fixed order: error with nothing to show, a conf
 
 ```tsx
 // src/screens/feed.tsx
-import { ScrollMemory, useRouter, useWatch } from "@let/sdk/react";
+import { ScrollMemory, useRouter, useWatch } from "@nirvanacp/sdk/react";
 import { ProgressBar } from "../ui/feedback";
 import { LoadError, Notice, Skeleton, useSawLoading } from "../ui/states";
 import { PullIndicator, usePullToRefresh } from "../ui/pull";

@@ -8,10 +8,11 @@ import { createApplet } from './create.mjs';
 import { exportKit } from './kit.mjs';
 import { publishApplet } from './publish.mjs';
 import { listRepository, releaseApplet } from './release.mjs';
+import { ciAssets, ciPlan, ciVerify } from './ci.mjs';
 
 class UsageError extends Error { constructor(message) { super(message); this.code = 'USAGE'; } }
 
-const FLAGS = ['json', 'local', 'debug', 'verify', 'dry-run'];
+const FLAGS = ['json', 'local', 'debug', 'verify', 'dry-run', 'ci'];
 function parse(args, permitted) {
   const positional = [], options = {};
   for (let i = 0; i < args.length; i++) {
@@ -30,6 +31,8 @@ const help = `let-applet (also installed as genesis-applet)
          [--template react|vanilla]              default react
          [--kind web] [--language typescript|javascript]
                                                  default web, typescript
+         [--ci]                                  also write the GitHub check and release
+                                                 workflows, pinned to this tools version
   check <directory> [--servelets <directory>]
   build <directory> [--out <directory>] [--debug] [--servelets <directory>]
                                                  default <directory>/dist
@@ -42,10 +45,21 @@ const help = `let-applet (also installed as genesis-applet)
   service start|status|stop|provision <directory> --device <serial> [--service-file <path>]
   kit export --out <directory>
   applets [<repository>]                         applets, versions, published builds and tags
-  publish <directory> [--verify]                 write published/applet-<id>.bundle.json and
+  publish <directory> [--verify] [--servelets <directory>]
+                                                 write published/applet-<id>.bundle.json and
                                                  its .release.json; --verify rebuilds and compares
-  release <directory> [--dry-run]                tag the published version: v<version>, or
+  release <directory> [--dry-run] [--servelets <directory>]
+                                                 tag the published version: v<version>, or
                                                  <id>/v<version> in a multi-applet repository
+  ci plan [--source <repository>] [--tag <tag>]  CI matrix: each applet's path, version and the
+                                                 tools and Node its release record names
+  ci verify --path <applet> [--source <repository>] [--servelets <directory>]
+                                                 require the recorded tools and Node, then
+                                                 publish --verify in place
+  ci assets --path <applet> --out <directory> --repository-id <n> --repository <owner/name>
+            --commit <sha> --tag <tag> --run <url> [--source <repository>]
+                                                 write the release assets: the bundle and the
+                                                 record with its source block
 check and build first compare the applet with these tools' versions and fail with
 APPLET_INCOMPATIBLE on a difference. They then run the applet's code: the type check
 (build.check, or tsc when tsconfig.json exists), the page module named by build.page,
@@ -53,14 +67,20 @@ which is bundled with esbuild and imported in Node, and for build the UI build
 (build.foreground.command, or esbuild from build.foreground.entry). This is not a
 sandbox; check only applets you trust.
 build --debug defines __GENESIS_DEBUG__ in the esbuild outputs.
+check and build warn, without failing, when the page script is over 100 KiB gzip or the
+UI's JavaScript is over 350 KiB gzip; check measures the UI of the last build in dist/.
 A local service ({ "runtime": "local", "servelet": "<id>" }) names a servelet: check runs
 let-servelet check on it and build adds servelets/<serviceId>/servelet.wasm and servelet.json
 to the bundle. Servelets are looked up in --servelets, then $LET_SERVELETS_DIR, then the
 servelets/ directory of the nearest ancestor. service start|status|stop has nothing to do for
 local services.
-publish needs a committed Genesis checkout, a semver package.json version and exact
+publish, release and their rebuilds run only from tools and an SDK installed with npm: run
+npm ci in the applet repository and use npx let-applet. publish and release also need a
+committed package-lock.json at the repository root, a semver package.json version and exact
 dependency versions. Raise versions with npm version <patch|minor|major> --no-git-tag-version.
 release needs a clean repository and never pushes; push the tag yourself.
+ci commands default --source to the current directory. ci plan also writes matrix=<json> to
+$GITHUB_OUTPUT when it is set.
 Every command accepts --json. Device commands accept --adb <path> (default: adb in
 $ANDROID_HOME, $ANDROID_SDK_ROOT, ~/Library/Android/sdk or ~/Android/Sdk, then adb on
 PATH) and --application <id>.`;
@@ -75,7 +95,7 @@ async function main(args) {
   };
   switch (command) {
     case 'create': {
-      const { positional, options } = parse(args.slice(1), ['json', 'origin', 'id', 'name', 'template', 'kind', 'language']);
+      const { positional, options } = parse(args.slice(1), ['json', 'origin', 'id', 'name', 'template', 'kind', 'language', 'ci']);
       return ['create', await createApplet(one(positional, 'target directory'), options)];
     }
     case 'check': {
@@ -115,12 +135,27 @@ async function main(args) {
       return ['applets', await listRepository(positional[0] ?? '.')];
     }
     case 'publish': {
-      const { positional, options } = parse(args.slice(1), ['json', 'verify']);
-      return [options.verify ? 'publish --verify' : 'publish', await publishApplet(one(positional, 'applet directory'), { verify: !!options.verify })];
+      const { positional, options } = parse(args.slice(1), ['json', 'verify', 'servelets']);
+      return [options.verify ? 'publish --verify' : 'publish', await publishApplet(one(positional, 'applet directory'), { verify: !!options.verify, servelets: options.servelets })];
     }
     case 'release': {
-      const { positional, options } = parse(args.slice(1), ['json', 'dry-run']);
-      return [options['dry-run'] ? 'release --dry-run' : 'release', await releaseApplet(one(positional, 'applet directory'), { dryRun: !!options['dry-run'] })];
+      const { positional, options } = parse(args.slice(1), ['json', 'dry-run', 'servelets']);
+      return [options['dry-run'] ? 'release --dry-run' : 'release', await releaseApplet(one(positional, 'applet directory'), { dryRun: !!options['dry-run'], servelets: options.servelets })];
+    }
+    case 'ci': {
+      const required = {
+        plan: [],
+        verify: ['path'],
+        assets: ['path', 'out', 'repository-id', 'repository', 'commit', 'tag', 'run'],
+      };
+      const optional = { plan: ['source', 'tag'], verify: ['source', 'servelets'], assets: ['source'] };
+      if (!Object.hasOwn(required, action)) throw new UsageError('Use ci plan|verify|assets');
+      const { positional, options } = parse(args.slice(2), ['json', ...required[action], ...optional[action]]);
+      if (positional.length) throw new UsageError(`ci ${action} takes no positional arguments`);
+      const missing = required[action].filter(name => !options[name]);
+      if (missing.length) throw new UsageError(`ci ${action} needs ${missing.map(name => `--${name}`).join(', ')}`);
+      const run = { plan: ciPlan, verify: ciVerify, assets: ciAssets }[action];
+      return [`ci ${action}`, await run(options)];
     }
     default:
       throw new UsageError(command ? `Unknown command ${command}` : help);

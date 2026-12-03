@@ -1,11 +1,12 @@
 /**
  * The version of every serialized boundary. Only the developer changes these values;
- * `crates/contracts` holds the same constants and `tools/check-packages.mjs` compares the two.
+ * the Genesis runtime's `crates/contracts` holds the same constants and its `tools/check-packages.mjs`
+ * compares the two.
  */
 export const COMPAT = {
   manifestSchema: 6,     // applet.json shape
   bundleFormat: 3,       // bundle.json
-  protocol: 1,           // document ↔ host messages (hello, bound, requests, events)
+  protocol: 2,           // document ↔ host messages (hello, bound, requests, events)
   adapterApi: 1,         // defineAdapter, regions, actions, patch stream
   sessionState: 1,       // session.save payload
   importEnvelope: 1,     // the import file around a bundle
@@ -16,5 +17,5 @@ export const COMPAT = {
 
 export type Compat = typeof COMPAT;
 
-/** The version of @let/core, @let/sdk, @let/applet-tools and the kit. */
-export const FRAMEWORK_VERSION = "0.0.0";
+/** The version of @nirvanacp/core, @nirvanacp/sdk, @nirvanacp/applet-tools and the kit. */
+export const FRAMEWORK_VERSION = "0.3.0";

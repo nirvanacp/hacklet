@@ -8,7 +8,7 @@ Check the change you made, on the journeys it affects, and report exactly what t
 | --- | --- | --- |
 | `npm run check` | The applet matches the installed SDK and tools, the manifest is valid schema 6, the code type-checks, and the page module loads | That any page becomes ready, any watch reads correctly or any screen renders |
 | `npm run build` | The bundle builds | That the device accepts or runs it |
-| `genesis-applet publish --verify` | The committed `published/` build equals a rebuild with the recorded Genesis commit | That the build works on a device |
+| `genesis-applet publish --verify` | The committed `published/` build equals a rebuild with the installed tools and SDK | That the build works on a device |
 | `dev install` receipt | The device accepted this revision as current | That screens work |
 | Device walkthrough with the real website | The journeys you walked, with the account you used | Journeys you did not walk, other accounts |
 | Screenshot | What one frame looked like | Interactions, other states, accessibility |
@@ -27,21 +27,23 @@ npm run check
 npm run build
 ```
 
-`check` first compares the applet with the tools: `applet.json`'s schema version, the `@let/sdk` dependency and the installed SDK. A difference fails with `APPLET_INCOMPATIBLE` and lists each `field applet → current`; update the applet to the current SDK and run `check` again. It then validates the manifest and `build`, type-checks the code (the `build.check` command, or `tsc --noEmit`), imports the page module in Node and bundles it. Importing runs your code, so check only applets you trust. Read its warnings: an async reader fails on the device.
+`check` first compares the applet with the tools: `applet.json`'s schema version, the `@nirvanacp/sdk` dependency and the installed SDK. A difference fails with `APPLET_INCOMPATIBLE` and lists each `field applet → current`; update the applet to the current SDK and run `check` again. It then validates the manifest and `build`, type-checks the code (the `build.check` command, or `tsc --noEmit`), imports the page module in Node and bundles it. Importing runs your code, so check only applets you trust. Read its warnings: an async reader fails on the device. `check` and `build` also warn when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip; a warning does not fail, but fix it before a release.
 
 For the backend, run its own syntax or type check. Review the diff for selectors that depend on visual class names, unbounded lists, reads outside an item's extent, non-unique keys, missing states and secrets.
 
-Before tagging a release, run `npx genesis-applet publish . --verify` and `npx genesis-applet release . --dry-run` ([publishing](publishing.md)). A mismatch lists the differing fields; run `publish` again and commit.
+Before merging a release to `main`, run `npx genesis-applet publish . --verify` and `npx genesis-applet release . --dry-run` ([publishing](publishing.md)). A mismatch lists the differing fields; run `publish` again and commit.
 
 ## Device walkthrough
 
-Use a device that only your task drives. When several agents work at the same time, each one uses its own emulator, and every device command names that device's serial. Never use a physical phone unless the user asked for it in the current task: when a check seems to need one, ask first, and until the user agrees, use an emulator or report the check as blocked. A Genesis checkout's root `AGENTS.md` gives the full device rules.
+Use a device that only your task drives. When several agents work at the same time, each one uses its own emulator, and every device command names that device's serial. Never use a physical phone unless the user asked for it in the current task: when a check seems to need one, ask first, and until the user agrees, use an emulator or report the check as blocked. The Genesis runtime's `AGENTS.md` gives the full device rules.
 
-1. Install with `dev install` and confirm the receipt names the new revision with status `current`. `dev status <applet-id> --device <serial>` shows the installed revision, its status and, for an incompatible applet, the direction and mismatches.
+Install on the Genesis developer build ([getting started](getting-started.md#install-the-genesis-developer-build)). Device commands then take `--application app.nirvana.genesis.dev`, or read it from `GENESIS_APPLICATION_ID`; a debug build made from Genesis source is `app.nirvana.genesis`, the default.
+
+1. Install with `dev install . --device <serial> --application app.nirvana.genesis.dev` and confirm the receipt names the new revision with status `current`. `dev status <applet-id> --device <serial>` shows the installed revision, its status and, for an incompatible applet, the direction and mismatches.
 2. Open the applet from the Genesis launcher.
 3. For each affected journey: open the screen, watch its loading state, wait for content, perform the action, see the outcome, press Back, and confirm the previous entry returns at once with its scroll position.
 4. Exercise loading, empty, sign-in and failure on purpose where you can: a slow network, a signed-out session, airplane mode, a page with no results. When a journey needs an account and the device is signed out, sign in with the operator's test accounts through the [test accounts skill](../skills/genesis-test-accounts/SKILL.md) instead of waiting for the user. When the applet works with several accounts on one site, sign in to two numbered accounts and walk the journeys with both, as that skill describes. Never read the accounts file yourself.
-   A debug Genesis can also take a laptop browser's sign-in with `dev cookies` (see [getting started](getting-started.md)); it carries the warnings listed there.
+   The developer build can also take a laptop browser's sign-in with `dev cookies` (see [getting started](getting-started.md)); it carries the warnings listed there.
 5. Walk the presentation scenarios below on the changed routes.
 6. For links: share a link from another app and confirm the chooser, the screen it opens and that Back returns to that app. Tap a `target="_blank"` link on the revealed website for each case of links that open a new window in [navigation](navigation.md) the applet can reach.
 7. For each website feature in the current spec's Website features table, from the applet with the website hidden: pick photos and attach them in the composer, a `confirm` dialog (Genesis's own dialog over the applet, titled with the site's origin), fullscreen video, saving a file, sharing, opening another app, a sign-in window and location, as the applet offers them. Tap once and see the picker, sheet or prompt; cancel it and see the applet unchanged. Confirm the website never shows for these.
@@ -79,7 +81,7 @@ These check the [native feel](native-feel.md) bar. Fast flashes last one or two 
 
 | Scenario | Expected |
 | --- | --- |
-| Cold start, signed in | The start screen's skeleton from the first frame, then the content; no website frame |
+| Cold start, signed in | The start screen's kept data (with `persist`) or its skeleton from the first frame, then the content; no website frame |
 | Cold start, signed out | The site's sign-in at once, not a skeleton that waits out the deadline; Done leaves or returns as [presentation](presentation.md#the-switch-to-the-website) says |
 | Follow each core journey's links and redirects | Every page shows an applet screen, or is listed in the current spec as a website page on purpose |
 | Open a detail, profile or result | The destination's own screen and skeleton in the next frame; not the previous screen, and not the website |
@@ -88,6 +90,10 @@ These check the [native feel](native-feel.md) bar. Fast flashes last one or two 
 | A slow network (throttled or a weak signal) | Skeletons shimmer, progress bars appear after 250 ms, nothing reads as empty while loading |
 | Reduced motion on | No spinner, shimmer or progress animation runs, including pseudo-element ones |
 | Dark theme, 200% text, the narrowest width | Every changed screen and its skeleton stay readable, with nothing clipped or overlapping |
+| Idle for 10 s on the main screen | The device stays cool and scrolling stays smooth afterwards |
+| A change the website makes on its own, such as a new message or a count | It appears on the applet screen within 2 s |
+| Play media, then browse the applet for a minute | It keeps playing, and the applet's player state follows each track |
+| Leave the applet for a minute, then return; and go Back to a screen seen before | The last data shows at once as stale, with no skeleton, then updates in place |
 
 ## Diagnosing
 
@@ -117,7 +123,9 @@ Start from the evidence: what the screen shows, the route's status and error cod
 | A tap shows nothing | No pressed state, or the work failed faster than a frame; add a pressed state and a minimum busy time ([motion](motion.md#feedback-after-an-action)) |
 | `PROTOCOL_MISMATCH`, `APPLET_INCOMPATIBLE`, "Needs update" | The applet was built for another SDK; rebuild with the current one |
 
-To look at the page itself, open the context's page on a debug build of Genesis in Chrome's remote inspector (`chrome://inspect`), or in desktop Firefox's `about:debugging` when the applet runs on GeckoView. Verify a journey on the engine the user chose; a page module change that reads differently on the other engine is a bug in the module (see [Website engines](page-modules.md#website-engines)). Fix the owner, then rerun the journey that failed and the journeys next to it.
+For timing and errors, turn on the applet's debug log in Genesis's applet info screen (Troubleshooting, Debug log), walk the journeys, then read it from the developer build with `adb -s <serial> exec-out run-as app.nirvana.genesis.dev cat files/logs/<applet-id>/log-0.jsonl` (`run-as app.nirvana.genesis` on a debug build). Each line is one event: `error` and `rejection` from the UI or a page, `frame.long` for frames that blocked input, `watch.first` with the time to a watch's first value, `input` with each input's duration and outcome, `service.result` with each service request's duration and status, and the applet's own `app.*` events from `genesis.debug`. Look for errors, long frames during taps and slow first values. In a Genesis runtime checkout, `node android/tools/bench.mjs --device <serial> --applet <id> --scenario idle|cold|journey --seconds <n>` measures CPU, memory and the time to first data; run it before and after a change that could affect speed.
+
+To look at the page itself, open the context's page on the developer build or a debug build of Genesis in Chrome's remote inspector (`chrome://inspect`), or in desktop Firefox's `about:debugging` when the applet runs on GeckoView. Verify a journey on the engine the user chose; a page module change that reads differently on the other engine is a bug in the module (see [Website engines](page-modules.md#website-engines)). Fix the owner, then rerun the journey that failed and the journeys next to it.
 
 When the platform is at fault, write down the capability or contract that is missing and a sanitized reproduction; do not work around host internals.
 

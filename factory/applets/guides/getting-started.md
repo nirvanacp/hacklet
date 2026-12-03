@@ -1,18 +1,40 @@
 # Getting started
 
-You need Node 24, the `@let/sdk` and `@let/applet-tools` packages, and for device installs a debug build of the Genesis app on a device or emulator reachable over adb.
+You need:
+
+- Node 24.15.0 or later, as the packages' `engines` names;
+- `adb` from the Android SDK platform tools;
+- an Android emulator or device, with the Genesis developer build installed as described below.
+
+You do not need the Genesis repository, Rust or the Android build tools. The tools and the SDK come from npm, and you can create the applet in any directory.
+
+The tools are tested on macOS; Linux is expected to work; Windows is untested.
+
+**Compatibility.** Genesis and the Let packages share one version line. An applet built with tools `0.3.x` runs on Genesis `0.3.x`; `dev install` and `dev status` report a mismatch, and `check` reports a difference before you install. An applet's own version in its `package.json` belongs to you and is independent of both; see [publishing](publishing.md).
+
+## Install the Genesis developer build
+
+Download `genesis-<version>-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/genesis/releases) and install it on your emulator or device:
+
+```sh
+adb -s <serial> install genesis-<version>-developer.apk
+```
+
+`adb devices` lists the serials. The release build of Genesis, `genesis-<version>.apk`, refuses development installs, so you need this build to install an applet you are working on. It is a separate app, Genesis Dev (`app.nirvana.genesis.dev`), so it installs beside the release build, with its own applets and sign-ins.
 
 ## Create
 
 Start from a template:
 
 ```sh
-npx genesis-applet create my-applet --origin https://example.com --name "Example"
+npx @nirvanacp/applet-tools create my-applet --origin https://example.com --name "Example"
 cd my-applet
 npm install
 ```
 
-`--template react` is the default. `--template vanilla` writes the same applet in TypeScript without a framework, through `connect` from `@let/sdk` and `createRouter` from `@let/sdk/router`. To use another framework, or a project you already have, add an `applet.json` whose `build` section names your build command and its output directory, as [frameworks](frameworks.md) describes.
+`npm install` installs the SDK, the tools and the template's other dependencies at the exact versions `create` wrote into `package.json`. From then on, run the tools as `npx let-applet` inside the applet.
+
+`--template react` is the default. `--template vanilla` writes the same applet in TypeScript without a framework, through `connect` from `@nirvanacp/sdk` and `createRouter` from `@nirvanacp/sdk/router`. To use another framework, or a project you already have, add an `applet.json` whose `build` section names your build command and its output directory, as [frameworks](frameworks.md) describes.
 
 Name the directory after the applet, with a short product name such as `hn-bookmarks` rather than the website's domain: one applet can span several websites. `create` derives the applet id from the directory name unless you pass `--id`. The id keys the applet's stored data and services, so keep the directory and the id the same, and never rename an existing id. In a collection of applets, the directory sits in the collection's root.
 
@@ -24,7 +46,7 @@ The scaffold contains:
 | `src/page.ts` | The page module: one list reader `links` |
 | `src/routes.ts` | The router's table: one route `home` at `/` to screen `home` |
 | `src/main.tsx` (react) or `src/main.ts` (vanilla) | The UI: the router, the `home` screen with one watch, and one click |
-| `src/theme.css` | Light and dark tokens, and the space for the menu button |
+| `src/theme.css` | Light and dark tokens, the space for the menu button, pressed states that change only opacity, and a short cross-fade for the router's `viewTransitions` |
 | `.specs/`, `.changelog/` | Applet records, already started; the current spec lists the compatibility values |
 | `let/` | This kit |
 | `AGENTS.md`, `README.md` | Pointers to the kit and the records |
@@ -34,7 +56,7 @@ The scaffold contains:
 The page module runs inside every website page the applet opens. Its readers turn the page into JSON. The scaffold's reader lists the page's links, keyed by the URL and its occurrence, because a key must be unique in the list. A link's address can carry a session or form token in its query, and a reader never sends one out of the page, so the reader drops token-like query parameters and the fragment:
 
 ```ts
-import { definePageModule, list } from "@let/sdk/page";
+import { definePageModule, list } from "@nirvanacp/sdk/page";
 
 export interface Link {
   text: string;
@@ -74,7 +96,7 @@ export default definePageModule({
 The UI watches the reader. A watch reads the page once, then sends only the records that change. Its `when` guards limit it to the pages its screen shows:
 
 ```tsx
-import { useWatch } from "@let/sdk/react";
+import { useWatch } from "@nirvanacp/sdk/react";
 import type { Link } from "./page";
 
 const HOME_PAGES = [{ pattern: "/" }];
@@ -87,15 +109,15 @@ function Home() {
 }
 ```
 
-[Page modules](page-modules.md) covers readers, keys and extents. [Page control](page-control.md) covers the read specifications a watch can take without a page module.
+A real screen renders from the watch's data state (`useWatchStatus` or `watchStatus`), shows a skeleton only while it is `loading`, and renders a list over 50 rows with `VirtualList` ([presentation](presentation.md#loaders-and-skeletons), [SDK reference](sdk-reference.md#letsdkreact)). [Page modules](page-modules.md) covers readers, keys and extents. [Page control](page-control.md) covers the read specifications a watch can take without a page module.
 
 ## The first input
 
 An input acts on the website's own page. The scaffold clicks a link by its record, so the page agent finds the element again when the click runs:
 
 ```tsx
-import { record } from "@let/sdk";
-import { useGenesis, usePending } from "@let/sdk/react";
+import { record } from "@nirvanacp/sdk";
+import { useGenesis, usePending } from "@nirvanacp/sdk/react";
 
 function LinkButton({ id, label }: { id: string; label: string }) {
   const genesis = useGenesis();
@@ -122,18 +144,43 @@ Add the smallest set of dependencies and capabilities the requested features nee
 ```sh
 npm run check                                      # compatibility, manifest, TypeScript and the page module
 npm run build                                      # writes dist/ with the bundle
-npx genesis-applet dev install . --device emulator-5554
-npx genesis-applet dev status my-applet --device emulator-5554
+npx let-applet dev install . --device emulator-5554 --application app.nirvana.genesis.dev
+npx let-applet dev status my-applet --device emulator-5554 --application app.nirvana.genesis.dev
 ```
 
-`check` compares the applet with the tools and fails with `APPLET_INCOMPATIBLE` on a difference. It then validates the manifest against schema 6, type-checks the project (the `build.check` command, or `tsc` when there is a `tsconfig.json`), and bundles and imports the page module that `build.page` names. Importing runs the applet's code, so check only applets you trust. The page module must not import `@let/sdk/react`.
+`npm run check` and `npm run build` run `genesis-applet check .` and `genesis-applet build .`; `genesis-applet` is another name for `let-applet`. `--application` names the Genesis app to install into; without it, the device commands use `app.nirvana.genesis`, which is the release build, or a debug build made from Genesis source. Set `GENESIS_APPLICATION_ID=app.nirvana.genesis.dev` in your shell to leave it out.
 
-`build` bundles the UI and the page module into `dist/`. `--debug` sets the constant `__GENESIS_DEBUG__` to `true` instead of `false` in the code esbuild bundles (the page script, and the UI when `build.foreground` names an `entry`), so code guarded by `if (__GENESIS_DEBUG__)` stays in the build. A project's own UI build command does not see it. `dev install` takes the applet directory (it uses `dist/`) or a build output directory. It does not build, so run `build` first. It copies the bundle to the debug app, which applies it without restarting Genesis, and reports the accepted revision or the rejection reason, including an incompatible SDK. `dev status` lists the installed applets with their status and, given an id, its last install receipt. Every command accepts `--json`; device commands accept `--adb <path>` and `--application <id>`.
+`check` compares the applet with the tools and fails with `APPLET_INCOMPATIBLE` on a difference. It then validates the manifest against schema 6, type-checks the project (the `build.check` command, or `tsc` when there is a `tsconfig.json`), and bundles and imports the page module that `build.page` names. Importing runs the applet's code, so check only applets you trust. The page module must not import `@nirvanacp/sdk/react`. `check` and `build` warn, without failing, when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip.
 
-To sign in once on your laptop instead of on the phone, start Chrome with a separate profile and a DevTools port (`chrome --user-data-dir=<directory> --remote-debugging-port=9222`), sign in to the applet's websites there, and run `npx genesis-applet dev cookies . --device <serial>`. It copies only the cookies of the manifest's origins into a debug Genesis and reports counts per domain. Websites can treat imported cookies as a new sign-in and email the account about it, and Google sign-ins do not transfer. Partitioned cookies are not imported. Reload websites that were already open from the Genesis menu.
+`build` bundles the UI and the page module into `dist/`. `--debug` sets the constant `__GENESIS_DEBUG__` to `true` instead of `false` in the code esbuild bundles (the page script, and the UI when `build.foreground` names an `entry`), so code guarded by `if (__GENESIS_DEBUG__)` stays in the build. A project's own UI build command does not see it. `dev install` takes the applet directory (it uses `dist/`) or a build output directory. It does not build, so run `build` first. It copies the bundle to the developer build, which applies it without restarting Genesis, and reports the accepted revision or the rejection reason, including an incompatible SDK. `dev status` lists the installed applets with their status and, given an id, its last install receipt. Every command accepts `--json`; device commands accept `--adb <path>` and `--application <id>`.
 
-Release builds of Genesis refuse development installs. They install the applets bundled into the APK and published releases that people add from GitHub; see [publishing](publishing.md) for versions, tags and the CI workflows.
+To sign in once on your laptop instead of on the phone, start Chrome with a separate profile and a DevTools port (`chrome --user-data-dir=<directory> --remote-debugging-port=9222`), sign in to the applet's websites there, and run `npx let-applet dev cookies . --device <serial> --application app.nirvana.genesis.dev`. It copies only the cookies of the manifest's origins into the developer build and reports counts per domain. Websites can treat imported cookies as a new sign-in and email the account about it, and Google sign-ins do not transfer. Partitioned cookies are not imported. Reload websites that were already open from the Genesis menu.
+
+The release build of Genesis refuses development installs. It installs the applets bundled into the APK and published releases that people add from GitHub; see [publishing](publishing.md) for versions, tags and the CI workflows.
 
 ## Hand off the kit
 
-`npx genesis-applet kit export --out <new-directory>` writes `AGENTS.md`, `README.md`, `guides/`, `skills/`, `templates/` and `kit.json` with the matching versions. Give a coding agent the path to `AGENTS.md`.
+`create` already put this kit in the applet's `let/` directory. `npx let-applet kit export --out <new-directory>` writes another copy: `AGENTS.md`, `README.md`, `factory/` and `kit.json` with the matching versions. Give a coding agent the path to `AGENTS.md`.
+
+## Working in a workspace
+
+This section is for Genesis platform developers, who change the framework and applets side by side. Applet builders skip it.
+
+A workspace is a folder that holds the Let checkout, the runtime checkout and an `applets/` folder of applet repositories, each its own git repository:
+
+```
+<workspace>/
+  let/        this repository
+  runtime/    the Genesis runtime
+  applets/    applet repositories, at any depth; a repository holds one applet or several
+```
+
+```sh
+(cd let && npm install)                                          # the framework's own dependencies
+node let/scripts/link-framework.mjs applets/<repository>          # install packed copies of let/packages/* into the repository
+node let/scripts/link-framework.mjs applets/<repository> --ensure # the same, only when the framework files changed
+node let/scripts/link-framework.mjs applets/<repository> --unlink # npm ci, back to the npm versions
+node let/scripts/applet-servers.mjs applets/<repository> [--device <serial>] [--check | --stop]
+```
+
+`link-framework` replaces the npm copies of the Let packages in the repository's `node_modules` with copies of the checkout's `let/packages/*` without changing `package.json` or the lockfile; a Genesis debug build runs it by itself for the applets it bundles when the framework files changed. `publish` refuses tools and an SDK that differ from the lockfile, so run `--unlink` before publishing. `applet-servers` starts, checks or stops the computer-side backends an applet declares, and has nothing to do for servelets, which run on the phone.

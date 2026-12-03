@@ -19,7 +19,7 @@ The host ignores text that does not parse as a document message. It answers a re
 A document starts by sending `hello`. The host answers with `bound`, or with `refused` when the document speaks another protocol version.
 
 ```json
-{ "type": "hello", "protocol": 1, "url": "https://news.ycombinator.com/" }
+{ "type": "hello", "protocol": 2, "url": "https://news.ycombinator.com/" }
 ```
 
 | Field | Meaning |
@@ -30,8 +30,8 @@ A document starts by sending `hello`. The host answers with `bound`, or with `re
 ```json
 {
   "type": "bound",
-  "protocol": 1,
-  "compat": { "manifestSchema": 6, "bundleFormat": 3, "protocol": 1, "adapterApi": 1, "sessionState": 1, "importEnvelope": 1, "credentialEnvelope": 1, "cookieEnvelope": 1, "packagesIndex": 1 },
+  "protocol": 2,
+  "compat": { "manifestSchema": 6, "bundleFormat": 3, "protocol": 2, "adapterApi": 1, "sessionState": 1, "importEnvelope": 1, "credentialEnvelope": 1, "cookieEnvelope": 1, "packagesIndex": 1 },
   "documentId": "d7",
   "appletId": "hn-reader",
   "revision": 3,
@@ -60,7 +60,7 @@ A document starts by sending `hello`. The host answers with `bound`, or with `re
 The values in the examples are illustrations. Read limits from `bound`, never from this file.
 
 ```json
-{ "type": "refused", "error": { "code": "PROTOCOL_MISMATCH", "message": "The page speaks protocol 2; this Genesis speaks 1" } }
+{ "type": "refused", "error": { "code": "PROTOCOL_MISMATCH", "message": "The page speaks protocol 1; this Genesis speaks 2" } }
 ```
 
 No `bound` follows `refused`. When a context document is refused, the foreground also receives `context.gone` with the code `PROTOCOL_MISMATCH`.
@@ -128,7 +128,12 @@ Params and results use the field names shown.
 | `back.leave` | `{}` | `{}`. Leaves the applet. |
 | `page.call` | `{ context, generation, op, args, timeoutMs? }` | The operation's value (see [Page operations](#page-operations)). |
 | `page.cancel` | `{ context, callId? }` | `{}` |
+| `watch.subscribe` | `{ context, id, spec, when?, persist? }` | `{}` at once. The host opens the watch in every page of the context that binds while the subscription lasts (see [Watches](#watches)). |
+| `watch.unsubscribe` | `{ context, id }` | `{}`. Ends the subscription and closes the page's watch. |
+| `store.forget` | `{ context? }` | `{}`. Forgets the watch values the host kept, in memory and on the phone, of one context or every context. |
+| `debug.log` | `{ entries }` | `{}`. Writes events to the applet's debug log (see [Debug log](#debug-log)). |
 | `context.grant` | `{ id, grant }` | `{ granted: true, expiresInMs }`. Lets a hidden context's page use one website feature once (see [Grants](#grants)). |
+| `context.hold` | `{ id, level }` | `{}`. Keeps a covered context's page going while the foreground needs it (see [Activity](#activity)). |
 | `files.pick` | `{ accept?, multiple? }` | `{ files: [{ id, name, type, size }] }`, empty when the user cancels (see [User actions](#user-actions)). |
 | `files.release` | `{ ids }` | `{}`. Lets go of picked files. |
 | `downloads.save` | `{ context, url, filename? }` | `{ started: true }` |
@@ -146,7 +151,7 @@ Rules the host applies:
 
 ## Context methods
 
-Only a context document sends these. All but `page.share` are about calls the host gave it.
+Only a context document sends these. All but `page.share` and `debug.log` are about calls the host gave it.
 
 | Method | Params | Result |
 | --- | --- | --- |
@@ -156,6 +161,7 @@ Only a context document sends these. All but `page.share` are about calls the ho
 | `page.input` | `{ callId, events }` | `{}` once the shell dispatched the events. |
 | `page.files` | `{ callId, ids }` | `{ count }` once the shell posted the files to the page (see [User actions](#user-actions)). |
 | `page.share` | `{ title?, text?, url?, active }` | `{ shown: true }`. The website's own `navigator.share` (see [User actions](#user-actions)). |
+| `debug.log` | `{ entries }` | `{}`. The page agent's events for the applet's debug log. |
 
 - `page.result` and `page.progress` about a call that is not this document's, or that has already ended, are accepted and ignored. `page.result` with `ok: false` and no `error` ends the call with `INVALID_ARGUMENT`. The page agent checks a value before it answers: a value that is not JSON data (a BigInt, a cycle) answers `INVALID_ARGUMENT`, and one over `limits.pageMaxBytes` answers `PAGE_TOO_LARGE`.
 - `page.progress` marks the call `dispatched`, and `navigating` when that is the state. The host forwards it to the foreground as the event `page.progress`.
@@ -181,7 +187,7 @@ Events the foreground receives:
 | `context.grantEnded` | `{ id, grant, used }`. A grant from `context.grant` was used, or ended unused (see [Grants](#grants)). |
 | `back` | `{}`. The user pressed Back; answer with `back.handled` or `back.leave`. |
 | `retired` | `{}`. The document will get no more answers. |
-| `page.emit` | `{ context, generation, stream, kind, seq, view, url, data }` |
+| `page.emit` | `{ context, generation, stream, kind, seq, view, url, data, cached?, at? }` |
 | `page.progress` | `{ context, callId, state, completedSteps? }` |
 
 Events a context document receives:
@@ -208,7 +214,7 @@ Events a context document receives:
 | `inspect` | `{ target }` | `{ count, first? }`. `first` is `{ tag, text, visible, enabled, checked?, focused, rect }`, with `text` cut to 200 characters. A target not on the page is `{ count: 0 }`. |
 | `watch.open` | `{ id, spec, when? }` | `{}`. Starts a watch stream named `id`. |
 | `watch.close` | `{ id }` | `{}` |
-| `watch.resync` | `{ id? }` | `{}`. Sends a fresh snapshot of that watch, or of every watch. |
+| `watch.resync` | `{ id?, kept? }` | `{}`. Sends a fresh snapshot of that watch, or of every watch. `kept` needs `id` and is the `{ key, data }` records, in order, that the client kept of this history entry from an earlier document; a virtualized list reads again and continues from them when one of the rows on the page is among them. Other watches ignore it. |
 | `wait` | `{ for, timeoutMs }` | `{}` once the condition holds; `DEADLINE` when it does not in time. |
 | `click` | `{ target, gesture?, count?, ...options }` | `ActionResult`. `gesture` is `click` (default), `tap` or `mouse`; `count` is 1 or 2. |
 | `longPress` | `{ target, ms?, ...options }` | `ActionResult` |
@@ -325,6 +331,12 @@ The page agent reports `dispatched` before the first step that has an effect. Wh
 
 A watch is a stream of `page.emit` messages that keeps the client's copy of a read up to date. The page agent observes the DOM, re-reads what changed, and sends the difference.
 
+The foreground does not open watches in pages itself. It sends `watch.subscribe` once, and the host opens the watch (`watch.open`) in each page of the context that binds, until `watch.unsubscribe`, a new foreground document or the applet's retirement. The same `id` with another `spec` or `when` answers `CONFLICT`, and an open that fails reaches the foreground as a `status` emit with `status: "error"`.
+
+The host keeps each subscribed watch's last value. When a page binds, the host first sends that value as a snapshot with `cached: true` and `at` (epoch milliseconds when it last changed), then the page's own messages follow. A cached snapshot carries no stream position. With `persist: true` the host also keeps the value on the phone for up to 7 days, for the next start of the applet; it erases kept values with `store.forget` and when the user clears the website's data.
+
+A website often renders after the page's first read. A snapshot that read nothing, a list without items or a null value, replaces a kept value with data only after the page has stayed empty for `limits.documentReadyMs`. Until then the host keeps and sends the kept value, and the client shows it, marked `stale`. The client shows the empty read sooner when the watch goes idle or fails, or the page changes. The host never sends an empty value as a cached snapshot. The client holds any other stale data the same way while the page's read is empty: the copy of a history entry after Back, and the last data while the page loads again. A cached snapshot can arrive after the page's first snapshot when that one read nothing; the client shows it and holds it the same way. After a snapshot with data, the host sends no cached snapshot.
+
 | Kind | Data | When |
 | --- | --- | --- |
 | `snapshot` | `{ status, value?, order?, records?, error?, truncated?, complete? }` | The first message, after a new view, after a resync, and whenever a patch cannot carry the change. |
@@ -361,7 +373,7 @@ open ─▶ snapshot ─▶ patch* ─▶ snapshot (new view, resync, refused pa
 - The agent splits a change into patches of at most `limits.patchRecordsMax` upserts and `limits.patchMaxBytes`. Only the last patch carries `remove`, `order` and `complete`, so the client gets the new order only after every record it names. A patch the host refuses makes the next message a snapshot.
 - A snapshot over `limits.pageMaxBytes` drops a quarter of a virtualized list's records farthest from those on screen until it fits. Otherwise the watch reports `status: "error"` with `PAGE_TOO_LARGE`.
 - `truncated: true` means the list has more items than `limit` (or the agent's maximum, five times `limits.patchRecordsMax`) allows.
-- In a `virtualized` list, records whose elements left the DOM stay in the view's list with `present: false` added to their data.
+- In a `virtualized` list, records whose elements left the DOM stay in the view's list with `present: false` added to their data. The agent keeps the list of a view it leaves or whose watch closes (the last 8), and a watch that reads that view again in the same document continues from it once the page shows one of its records.
 - `complete` is present for a page module list reader that names a "more" selector, and false while the "more" element is on the page.
 
 The page agent keeps at most `limits.watchesMax` watches per document; one more answers `QUOTA_EXCEEDED`. A watch id is 1 to 64 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. Opening an id that is already open answers `CONFLICT`. `watch.resync` of an id that is not open answers `NOT_FOUND`. Watches end with the document: on `pagehide`, `reset` and `retired`.
@@ -505,8 +517,8 @@ A page's `alert`, `confirm`, `prompt` and `beforeunload` dialogs block the page 
 { "type": "response", "documentId": "d3", "requestId": 51, "result": { "files": [{ "id": "9f0c2e6a41d8b7735c1e0a9d2f4b6c18", "name": "beach.jpg", "type": "image/jpeg", "size": 482113 }] } }
 ```
 
-- `files.pick`: `accept` holds up to 16 MIME types (`image/*`) or `.ext` suffixes; anything else is `INVALID_ARGUMENT`. Image and video types open Android's photo picker, others the document picker. At most 16 files of 64 MiB each; a larger file is left out. An `id` is 32 hex characters and stays valid until `files.release`, until the applet is retired or its window closes, or for 30 minutes. The foreground shows a picked file at `https://appassets.androidplatform.net/genesis-files/<id>`, for example as an `<img>` or `<video>` source; only the foreground can load it. The file stays with Genesis: never put an `id` in storage, because it means nothing after it expires.
-- `downloads.save`: `url` is `https`, or a `data:` URL up to 2 MiB, with no user name or password, else `INVALID_ARGUMENT`. The https download carries the cookies and User-Agent of `context` (`NOT_FOUND` when it is not a running context of the manifest). `filename` is 1 to 128 characters without `/`. The file goes to Downloads.
+- `files.pick`: `accept` holds up to 16 MIME types (`image/*`) or `.ext` suffixes; anything else is `INVALID_ARGUMENT`. Image and video types open Android's photo picker, others the document picker. At most 16 files of 64 MiB each; a larger file is left out. An `id` is 32 hex characters and stays valid until `files.release`, until the applet is retired or its window closes, or for 30 minutes. The foreground shows a picked file at `/genesis-files/<id>` on its own origin (the SDK's `previewUrl`), for example as an `<img>` or `<video>` source; only the foreground can load it. The file stays with Genesis: never put an `id` in storage, because it means nothing after it expires.
+- `downloads.save`: `url` is `https`, or a `data:` URL up to 240 KiB, with no user name or password, else `INVALID_ARGUMENT`. The https download carries the cookies and User-Agent of `context` (`NOT_FOUND` when it is not a running context of the manifest). `filename` is 1 to 128 characters without `/`. The file goes to Downloads.
 - `share.open` needs at least one field. `title` is at most 200 characters, `text` 4000, and `url` is `http` or `https`. The answer means the share sheet showed, not that the user shared.
 - `links.openExternal` takes `mailto`, `tel`, `sms`, `smsto`, `geo`, `intent` and `https`. An `https` link opens only in an app that claims it, never in a browser; on Android 10 and earlier, and when no app claims it, the answer is `NOT_FOUND`.
 - `notifications.enable` needs `capabilities.notifications`, else `CONFIGURATION_REQUIRED`. It turns on the applet's notifications as the Applet info switch does, asking Android first on Android 13 and later. `enabled` is false when the user or Android refused.
@@ -533,6 +545,38 @@ A hidden context's page cannot show UI of its own: it may not go fullscreen, dow
 - A `window` or `handoff` grant overrides the 5-second block after trusted input (see [Trusted input](#trusted-input)) for that one request.
 - One grant per context: a new grant replaces an unused one. The grant ends when it is used, after 5 seconds, and when the page navigates, the context is revealed or covered, a popup opens or the view goes away. Each end sends `context.grantEnded { id, grant, used }`.
 - `limits.grants` is true when the host takes `context.grant`. It is absent in an older Genesis.
+
+## Activity
+
+A covered context's page does not draw, so the host runs it at one of three levels: `awake` (full speed), `running` (scripts, timers and media, no drawing) and `resting` (timers and drawing paused). The page is awake while it loads, during a `page.call`, an input or a navigation and for a few seconds after, during a grant, and while it is revealed. Otherwise it rests, unless the foreground holds it with `context.hold`:
+
+```json
+{ "type": "request", "documentId": "d3", "requestId": 53, "method": "context.hold", "params": { "id": "main", "level": "running" } }
+```
+
+```json
+{ "type": "response", "documentId": "d3", "requestId": 53, "result": {} }
+```
+
+- `level` is `running`, `awake` or `null`. `running` lasts until the foreground changes it. `awake` is full speed for at most 30 seconds, then the hold counts as `running`. `null` releases the hold. An unknown `id` is `NOT_FOUND`.
+- One hold per context: each `context.hold` replaces the one before. The client counts its callers and sends the highest level any of them asks for.
+- A hold on a context that has not started starts it. Contexts start one after another, and a `page.call` or navigation that names a context starts it at once.
+- A new foreground document starts with no holds.
+- Requests and events are the same at every level. A watch on a resting page delivers its changes up to about a second late.
+- `limits.activity` is true when the host rests covered pages and takes `context.hold`. It is absent in an older Genesis, where a covered page always runs and `context.hold` answers `UNKNOWN_METHOD`.
+
+## Debug log
+
+The user can turn an applet's debug log on in its info screen, under Troubleshooting. It turns off on its own after 7 days. While it is on, `bound.limits.debugLog` is true and every document sends its events in batches with `debug.log`:
+
+```json
+{ "type": "request", "documentId": "d4", "requestId": 61, "method": "debug.log", "params": { "entries": [{ "t": 1795000000000, "ev": "frame.long", "d": { "ms": 84 } }] } }
+```
+
+- An entry is `{ t, ev, d? }`: epoch milliseconds, an event name of at most 64 characters, and fields of names, counts, durations and error codes. Strings are cut to 300 characters. Never put page text, stored data, typed text, cookies or query strings in an entry.
+- One call writes at most 200 entries and 16 KiB; the rest are counted, not written.
+- The host and the shell add their own events, such as page calls, emits and `service.result` with each service request's duration and status. The host writes everything to JSON lines in the app's files directory, and the user shares the file from the same screen.
+- With the log off, `debug.log` is accepted and ignored.
 
 ## Error codes
 
@@ -602,7 +646,9 @@ A hidden context's page cannot show UI of its own: it may not go fullscreen, dow
 | `trustedInput` | True when the shell can send real input to a hidden context. Absent in an older Genesis. |
 | `userActions` | True when the foreground can pick files, save, share, open links in apps and turn on notifications, and attach picked files with `attachFiles`. Absent in an older Genesis. |
 | `grants` | True when the foreground can let a hidden page use one website feature once with `context.grant`. Absent in an older Genesis. |
+| `activity` | True when the host rests a covered context's page while it is unused and takes `context.hold`. Absent in an older Genesis. |
 | `inputBurst`, `inputRefillMs` | A context's input budget: input page calls at once (20), and milliseconds for one to come back (1000). Absent in an older Genesis, which has no budget. |
+| `debugLog` | True while the user has the applet's debug log on: the document sends its events with `debug.log`. Absent or false otherwise. |
 
 ## Versions
 

@@ -2,10 +2,10 @@
 
 A page module is applet code that runs inside the website page, next to the Genesis page agent. It names readers, which turn parts of the page into JSON, and commands, which decide what to do on the page. The UI asks for a reader through a watch or a `read` with `{ reader: "name" }`, and runs a command with `invoke`. The [page control guide](page-control.md) covers the calls the UI makes; this guide covers the code that answers them. Signatures are in the [SDK reference](sdk-reference.md).
 
-`build.page` in `applet.json` names the module file. Its default export is `definePageModule(...)` from `@let/sdk/page`:
+`build.page` in `applet.json` names the module file. Its default export is `definePageModule(...)` from `@nirvanacp/sdk/page`:
 
 ```ts
-import { definePageModule, list, one, value } from "@let/sdk/page";
+import { definePageModule, list, one, value } from "@nirvanacp/sdk/page";
 
 const stories = list({
   root: "#hnmain",
@@ -54,6 +54,8 @@ A JSON specification is enough when every value is the text, an attribute, a URL
 - an input needs a decision first, such as skipping a vote that is already cast.
 
 The applet's routes can use both. A route's `ready` read and a screen's watch take any read specification, so one screen can watch a reader while another uses JSON.
+
+A JSON specification also costs the page less while it is watched. The agent lists what it reads: the attributes its selectors match by (`class` for `.name`, `id` for `#name`, the names in `[attr]`) and the attributes its takes read (`href` and `src` for `url`, the named one for `{ attr }`). While every open watch can be listed this way, the page's observer reports only those attributes, and text changes only when a field takes `ownText`. A reader, a `text`, `number`, `visible` or `rect` take, a locator with `text`, `role`, `name` or `record`, and a selector with a quoted value, an escape or a state pseudo-class such as `:hover` or `:checked` cannot be listed, so the page observes every mutation while one of them is open. Prefer an `{ attr }` take over `text` when the site keeps the value in an attribute, such as a timestamp in `datetime` or a count in `aria-label`.
 
 ## Readers
 
@@ -151,6 +153,8 @@ The agent watches each item element and its descendants. When `read` uses other 
 - `fields: true` reads again on `input` and `change` events inside the root, so a form reader reports what is typed. Form values are properties, not DOM, so without it typing goes unnoticed.
 - `measure: true` reads again when an element of the reader changes size, for reads that depend on layout, such as which photo of a carousel is in view.
 
+Every reader of a watch also reads again once the page is parsed (`DOMContentLoaded`), so a readiness reader may test `document.readyState !== "loading"`.
+
 ```ts
 const compose = one({ root: "#co_", dependsOn: ["#cmcbcc"], fields: true, read: readCompose });
 const photo = one({ root: "[data-testid=swipe-to-dismiss]", measure: true, read: readPhoto });
@@ -180,7 +184,7 @@ A command returns one of three things:
 | Any other value | `{ outcome: "observed", value }`, with `undefined` sent as `null`. Use this for a read that needs arguments. |
 
 ```ts
-import { definePageModule, type CommandSteps } from "@let/sdk/page";
+import { definePageModule, type CommandSteps } from "@nirvanacp/sdk/page";
 
 /** HN hides the up arrow of a story the person has voted on. */
 const isVoted = (id: string, doc: Document) => doc.querySelector(`[id="up_${id}"]`)?.classList.contains("nosee") === true;
@@ -209,6 +213,8 @@ The UI runs it with `invoke("setVoted", { id, voted: true })` and shows the vote
 
 The steps themselves fail as `run` does, for example with `TARGET_NOT_FOUND` or `DEADLINE`. `invoke` never rejects for these; the failure arrives as the result's `outcome` and `code`.
 
+Readers and commands run inside a call, and a call wakes the page first, so they always run on an awake page (see [how a covered page runs](page-control.md#how-a-covered-page-runs)). A command that waits for the site returns `until` evidence; it does not run a timer loop of its own, which a resting page would not run on time.
+
 ## What `check` enforces
 
 `genesis-applet check` bundles the module with esbuild, imports it in Node and checks it before the build:
@@ -217,7 +223,7 @@ The steps themselves fail as `run` does, for example with `TARGET_NOT_FOUND` or 
 - `definePageModule` itself rejects names that do not match `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`, readers not made with `list`, `one` or `value`, missing or empty selectors, a `read`, `key` or `extent` that is not a function, and commands that are not functions. Its error names the first bad field.
 - A reader with an `async` function gets a warning.
 - Each of the applet's own module files is checked line by line, skipping comments and the contents of strings, template literals and regular expressions. A line fails with `PAGE_MODULE_INVALID` and one of these reasons:
-  - `imports <name>; page modules run in the website page and use no UI framework`, for `react`, `react-dom`, `vue`, `svelte`, `solid-js`, `preact` or `@let/sdk/react`, by `import`, `import()` or `require`;
+  - `imports <name>; page modules run in the website page and use no UI framework`, for `react`, `react-dom`, `vue`, `svelte`, `solid-js`, `preact` or `@nirvanacp/sdk/react`, by `import`, `import()` or `require`;
   - `calls eval`, `uses new Function`, `calls fetch; page modules make no network calls` or `uses XMLHttpRequest; page modules make no network calls`;
   - `reads document.cookie`, or `uses <name>; page modules keep no storage` for `localStorage`, `sessionStorage` and `indexedDB`;
   - `uses <name>; page modules read the DOM, not the website's JavaScript` for `wrappedJSObject`, `unsafeWindow`, `cloneInto` and `exportFunction`, and `reads <name>; page modules read the DOM, not the website's JavaScript` for `__reactFiber`, `__reactProps`, `__reactInternalInstance`, `__vue__`, `__NEXT_DATA__` and `__NUXT__`. The React keys end in a random suffix, so they are found inside strings too; reading the text of `<script id="__NEXT_DATA__">` by a selector stays allowed;
@@ -225,7 +231,7 @@ The steps themselves fail as `run` does, for example with `TARGET_NOT_FOUND` or 
   - `reads navigator.<name>; page modules run the same in WebView and GeckoView and do not branch on the browser` for `userAgent`, `userAgentData`, `vendor`, `platform` and `appVersion`, also as `navigator["userAgent"]` or a destructured `{ userAgent } = navigator`.
 - These rules are a text lint, not a sandbox: they cover only files inside the applet directory (not `node_modules` or shared code outside it), and they miss code that reaches the same API indirectly, such as `window["fe" + "tch"]`. Keep page module code inside the applet so the lint sees it, and treat the rules as a guard against mistakes.
 
-The build refuses `@let/sdk/react` in the page script as well. Import from `@let/sdk/page` and pure helpers, and share types, not code with side effects, with the UI.
+The build refuses `@nirvanacp/sdk/react` in the page script as well. Import from `@nirvanacp/sdk/page` and pure helpers, and share types, not code with side effects, with the UI.
 
 ## Limits
 
