@@ -74,10 +74,17 @@ export interface ManifestError {
 export type ParseResult = { manifest: Manifest } | { errors: ManifestError[] };
 export type SourceParseResult = SourceManifest | { errors: ManifestError[] };
 
-const ID = /^[a-z0-9-]+$/;
+/** Applet, context and service ids, as the host's `is_id`: at most 64 of `a-z`, `0-9` and `-`. */
+const ID = /^[a-z0-9-]{1,64}$/;
 const ORIGIN = /^https:\/\/[a-z0-9.-]+(:[0-9]+)?$/;
 const ACCENT = /^#[0-9a-fA-F]{6}$/;
 const ICON = /^assets\/[A-Za-z0-9._\/-]+\.png$/;
+
+/** An `https://host[:port]` origin in its serialized form, as the host requires: no default port or malformed host. */
+function isOrigin(value: string): boolean {
+  if (!ORIGIN.test(value)) return false;
+  try { return new URL(value).origin === value; } catch { return false; }
+}
 
 type Json = Record<string, unknown>;
 
@@ -137,11 +144,11 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
   allowKeys(json, "", ["schemaVersion", "id", "name", "origins", "foreground", "contexts", "capabilities", "shell"], fail);
 
   if (json.schemaVersion !== MANIFEST_SCHEMA_VERSION) fail("/schemaVersion", `must be ${MANIFEST_SCHEMA_VERSION}`);
-  if (typeof json.id !== "string" || !ID.test(json.id)) fail("/id", "must match [a-z0-9-]+");
+  if (typeof json.id !== "string" || !ID.test(json.id)) fail("/id", "must match [a-z0-9-]+, at most 64 characters");
   if (typeof json.name !== "string" || json.name.trim() === "") fail("/name", "must be a non-empty string");
 
   const origins = stringArray(json.origins, "/origins", fail);
-  origins.forEach((origin, i) => { if (!ORIGIN.test(origin)) fail(`/origins/${i}`, "must be an exact https://host origin"); });
+  origins.forEach((origin, i) => { if (!isOrigin(origin)) fail(`/origins/${i}`, "must be an exact https://host origin, without a default port"); });
   if (origins.length === 0) fail("/origins", "must list at least one origin");
 
   if (!isObject(json.foreground)) fail("/foreground", "must be an object");
@@ -162,7 +169,7 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
       const at = `/contexts/${i}`;
       if (!isObject(context)) return fail(at, "must be an object");
       allowKeys(context, at, ["id", "startUrl"], fail);
-      if (typeof context.id !== "string" || !ID.test(context.id)) fail(`${at}/id`, "must match [a-z0-9-]+");
+      if (typeof context.id !== "string" || !ID.test(context.id)) fail(`${at}/id`, "must match [a-z0-9-]+, at most 64 characters");
       else if (contextIds.has(context.id)) fail(`${at}/id`, "is declared twice");
       else contextIds.add(context.id);
       if (typeof context.startUrl !== "string" || !origins.includes(originOf(context.startUrl))) {
@@ -182,7 +189,7 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
         const at = `/capabilities/services/${i}`;
         if (!isObject(service)) return fail(at, "must be an object");
         allowKeys(service, at, ["id", "config"], fail);
-        if (typeof service.id !== "string" || !ID.test(service.id)) fail(`${at}/id`, "must match [a-z0-9-]+");
+        if (typeof service.id !== "string" || !ID.test(service.id)) fail(`${at}/id`, "must match [a-z0-9-]+, at most 64 characters");
         filePath(service.config, `${at}/config`, exists, fail);
       });
     }

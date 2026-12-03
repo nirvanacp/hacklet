@@ -32,9 +32,9 @@ Nothing else is public. The page module must not import `@nirvanacp/sdk/react` o
 
 | Field | Rule |
 | --- | --- |
-| `id` | `[a-z0-9-]+`. Never change it after install, because storage and service credentials are keyed by it. |
+| `id` | `[a-z0-9-]+`, at most 64 characters, as are context and service ids. Never change it after install, because storage and service credentials are keyed by it. |
 | `name` | Shown in the launcher and on the launch splash. |
-| `origins` | Exact `https://host` origins with an optional port and no path. The page agent runs only on these. |
+| `origins` | Exact `https://host` origins with an optional port and no path, in the form a browser writes them: lowercase, without the default port `:443`. The page agent runs only on these. |
 | `foreground` | `kind` is always `web`. `entry` is the UI's HTML file inside the bundle, usually `index.html`. |
 | `contexts` | One to three website sessions, each `{ id, startUrl }` with `startUrl` on a declared origin. The first context is active at launch. Each context keeps its own history. |
 | `capabilities.storage` | Enables document storage for this applet. |

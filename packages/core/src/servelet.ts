@@ -41,7 +41,8 @@ export type ServiceConfig = RemoteServiceConfig | LocalServiceConfig;
 
 export type Validation<T> = { value: T } | { errors: ManifestError[] };
 
-const ID = /^[a-z0-9-]+$/;
+/** Servelet and service ids, as the host's `is_id`: at most 64 of `a-z`, `0-9` and `-`. */
+const ID = /^[a-z0-9-]{1,64}$/;
 const HEALTH_PATH = /^\/[a-z0-9/-]+$/;
 const VARIABLE = /^[A-Z][A-Z0-9_]+$/;
 const SERVELET_KEYS = ["servelet", "id", "name", "language", "framework", "runtime", "engine", "healthPath"];
@@ -70,7 +71,7 @@ export function validateServelet(json: unknown): Validation<ServeletDeclaration>
   const fail = (path: string, message: string) => { errors.push({ path, message }); };
   exactKeys(json, SERVELET_KEYS, fail);
   if (json.servelet !== SERVELET_FORMAT) fail("/servelet", `must be ${SERVELET_FORMAT}`);
-  if (typeof json.id !== "string" || !ID.test(json.id)) fail("/id", "must match [a-z0-9-]+");
+  if (typeof json.id !== "string" || !ID.test(json.id)) fail("/id", "must match [a-z0-9-]+, at most 64 characters");
   if (typeof json.name !== "string" || json.name.trim() === "" || json.name.length > 80) fail("/name", "must be 1 to 80 characters");
   if (typeof json.healthPath !== "string" || !HEALTH_PATH.test(json.healthPath)) fail("/healthPath", "must be a path such as /health");
   if (typeof json.language === "string" && typeof json.framework === "string") choice(SERVELET_CHOICES, [json.language, json.framework], "/framework", fail);
@@ -87,7 +88,7 @@ export function validateServiceConfig(json: unknown): Validation<ServiceConfig> 
   if (!isObject(json)) return { errors: [{ path: "", message: "service config must be an object" }] };
   const errors: ManifestError[] = [];
   const fail = (path: string, message: string) => { errors.push({ path, message }); };
-  if (typeof json.serviceId !== "string" || !ID.test(json.serviceId)) fail("/serviceId", "must match [a-z0-9-]+");
+  if (typeof json.serviceId !== "string" || !ID.test(json.serviceId)) fail("/serviceId", "must match [a-z0-9-]+, at most 64 characters");
   if (json.runtime === "local") {
     exactKeys(json, ["serviceId", "runtime", "servelet"], fail);
     if (typeof json.servelet !== "string" || !ID.test(json.servelet)) fail("/servelet", "must be a servelet id");
