@@ -1,6 +1,6 @@
 {
   "name": "@nirvanacp/sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -43,7 +43,7 @@
     "dist"
   ],
   "dependencies": {
-    "@nirvanacp/core": "0.2.0"
+    "@nirvanacp/core": "0.3.0"
   },
   "devDependencies": {
     "@types/react": "19.3.0",

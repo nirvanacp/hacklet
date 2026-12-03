@@ -178,7 +178,7 @@ You need Node 24.15.0 or later, `adb` from the Android SDK platform tools, an An
 3. For a backend, start a servelet next to the applet: `npx @nirvanacp/servelet-tools create servelets/notes`, then follow the [servelet factory](factory/servelets/README.md).
 4. Give a coding agent `my-applet/let/AGENTS.md` and a request in your own words.
 
-**Compatibility.** Genesis and the Let packages share one version line. An applet built with tools `0.2.x` runs on Genesis `0.2.x`; `dev install` and `dev status` report a mismatch. An applet's own version in its `package.json` is yours to choose and is independent of both.
+**Compatibility.** Genesis and the Let packages share one version line. An applet built with tools `0.3.x` runs on Genesis `0.3.x`; `dev install` and `dev status` report a mismatch. An applet's own version in its `package.json` is yours to choose and is independent of both.
 
 ## Requirements and install
 
@@ -203,7 +203,7 @@ A tag `v<version>` on this repository runs [npm-publish.yml](.github/workflows/n
 
 ## Versions
 
-This release matches manifest schema 6, bundle format 3, document protocol 2 and page control API 1, with every package at `0.2.0`. Genesis refuses an applet built for other versions, and `let-applet check` reports the difference before you install. Expect breaking changes until the first stable release.
+This release matches manifest schema 6, bundle format 3, document protocol 2 and page control API 1, with every package at `0.3.0`. Genesis refuses an applet built for other versions, and `let-applet check` reports the difference before you install. Expect breaking changes until the first stable release.
 
 ## Contributing
 
