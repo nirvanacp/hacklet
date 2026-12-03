@@ -76,7 +76,7 @@ export async function buildServelet(target) {
   if (modules.length) go(['mod', 'download', ...modules], directory, environment);
   go(['vet', '.'], directory, environment);
   const wasm = path.join(out, 'servelet.wasm');
-  go(['build', '-buildmode=c-shared', '-trimpath', '-ldflags=-s -w', '-o', wasm, '.'], directory, environment);
+  go(['build', '-buildmode=c-shared', '-trimpath', '-buildvcs=false', '-ldflags=-s -w', '-o', wasm, '.'], directory, environment);
   const bytes = await readFile(wasm);
   inspectModule(bytes);
   return {
