@@ -230,7 +230,7 @@ Raise the version with `npm version patch --no-git-tag-version`.
 let-applet release <directory> [--dry-run] [--servelets <directory>]
 ```
 
-Tags the published version: `v<version>`, or `<id>/v<version>` in a multi-applet repository. It needs a clean repository and never pushes; push the tag yourself.
+Tags the published version: `v<version>`, or `<id>/v<version>` in a multi-applet repository. It needs a clean repository and never pushes. The release workflow from the Let templates creates the tag itself when the version reaches `main`, so in a repository that uses it, run `release --dry-run` to check a release before merging and push no tag.
 
 ### ci
 
