@@ -121,7 +121,10 @@ export interface Router {
   navigate(target: NavigateTarget): void;
   /** Switches to a context's tab. Reselecting the shown tab returns it to its start page, or scrolls to top there. */
   select(contextId: string): void;
-  /** In-app Back: the same order as Android Back, except that it never leaves the applet. */
+  /**
+   * In-app Back: the same order as Android Back, except that it never leaves the applet. On the
+   * first entry of a context off its start page it returns to that start page.
+   */
   back(): void;
   reload(contextId?: string): void;
   /** Shows the website of the context, the active one by default, until `done`. */
@@ -372,21 +375,35 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     for (const listener of [...doneListeners]) listener(id);
   }
 
-  /** Runs Back. Returns whether it was handled inside the applet. */
+  /**
+   * Runs Back. Returns whether it was handled inside the applet. In-app Back on the first entry of
+   * a context that is off its start page, such as a page restored or opened by a link, goes to
+   * that start page, replacing the entry; only Android Back leaves the applet.
+   */
   function back(fromHost: boolean): boolean {
     let handled = true;
     for (const effect of dispatch({ type: "back" })) {
-      if (effect.type === "leave") handled = false; // Only Android Back leaves the applet.
+      if (effect.type === "leave") handled = !fromHost && backToStart();
       else if (effect.type === "confirmLeave") {
         const leave = () => {
           dispatch({ type: "guard", guard: null });
-          if (!back(false) && fromHost) genesis.leave();
+          if (!back(fromHost) && fromHost) genesis.leave();
         };
         // Answer the host first; the prompt may take longer than the Back answer window.
         setTimeout(() => prompt(effect.message, leave), 0);
       }
     }
     return handled;
+  }
+
+  /** Navigates the active context to its start page in place. Returns false when it is already there. */
+  function backToStart(): boolean {
+    const id = state.active;
+    const url = state.contexts[id]?.url ?? null;
+    const start = startUrl(id);
+    if (state.overlay.length > 0 || url === null || start === undefined || entryKey(url) === entryKey(start)) return false;
+    dispatch({ type: "navigate.url", url: start, context: id, mode: "replace" });
+    return true;
   }
 
   // ---- Screens and navigation -------------------------------------------------------------------

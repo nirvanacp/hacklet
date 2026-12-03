@@ -136,7 +136,7 @@ Android Back reaches the UI through `genesis.onBack(handler)`. The newest handle
 2. The top overlay screen closes.
 3. A sign-in that the router opened is left, as described above.
 4. The active context goes back one entry in its history. The previous entry shows its last copy at once, marked `stale`, with its scroll position.
-5. Otherwise Android Back leaves the applet, as Back leaves any Android app: its window moves behind the screen it was opened from, and reopening it from Recents within a short while shows the same screen. `back()` does nothing there.
+5. Otherwise Android Back leaves the applet, as Back leaves any Android app: its window moves behind the screen it was opened from, and reopening it from Recents within a short while shows the same screen. `back()` never leaves the applet: on a context's first entry it returns the context to its start page when it shows another page, such as one restored or opened by a link, and does nothing on the start page itself.
 
 The UI must answer Back within 300 ms, so keep Back handlers synchronous. A screen that draws its own layer, such as an image viewer, can register a handler with `genesis.onBack` that closes it and returns `true`. Navigating, selecting a tab and opening an overlay screen ask the leave guard first, and any navigation clears it. Set a guard with `setLeaveGuard(message)` while a draft is unsaved; replace the default `confirm()` with `onConfirmLeave` when the product has its own dialog.
 
