@@ -31,8 +31,8 @@ interface Runtime {
   router: Router | null;
   /** Watches opened by `useWatch`, by context and id, so `useRecord` can read them. */
   watches: Registry;
-  /** Scroll positions by screen key. */
-  scroll: Map<string, number>;
+  /** Scroll positions by screen key, with the URL of the entry they were recorded on. */
+  scroll: Map<string, { url: string; top: number }>;
 }
 
 const RuntimeContext = createContext<Runtime | null>(null);
@@ -442,10 +442,16 @@ export function useScrollMemory() {
   const screen = router?.screen() ?? null;
   const key = router ? screen?.key ?? `${router.state.active}:none` : `${state.id}:${state.index}`;
   const context = router ? (screen && !screen.overlay ? screen.context : null) : state.id;
+  // A history index is reused by the next page pushed or replaced there: a position recorded on
+  // another URL under the same key belongs to that earlier page.
+  const url = router ? entryUrl(router, screen) : state.url;
   return useCallback((element: HTMLElement | null) => {
     if (!element) return;
-    const target = scroll.get(key) ?? 0;
+    const stored = scroll.get(key);
+    const target = stored && stored.url === url ? stored.top : 0;
     let restoring = target > 0;
+    // The element may be reused from the previous screen, which leaves its offset.
+    if (!restoring) element.scrollTop = 0;
     const started = performance.now();
     let frame = 0;
     const restore = () => {
@@ -458,7 +464,7 @@ export function useScrollMemory() {
     const record = () => {
       if (restoring) return;
       scroll.delete(key);
-      scroll.set(key, element.scrollTop);
+      scroll.set(key, { url, top: element.scrollTop });
       while (scroll.size > SCROLL_ENTRIES_MAX) scroll.delete(scroll.keys().next().value!);
     };
     const stopTop = router?.onScrollToTop(id => {
@@ -477,7 +483,18 @@ export function useScrollMemory() {
       element.removeEventListener("touchstart", stopRestoring);
       element.removeEventListener("wheel", stopRestoring);
     };
-  }, [scroll, router, key, context]);
+  }, [scroll, router, key, context, url]);
+}
+
+/**
+ * The URL of a route screen's history entry: the context's URL, or the target of the push the
+ * router started (the screen keyed by the next index). Empty for an overlay screen, whose key is unique.
+ */
+function entryUrl(router: Router, screen: CurrentScreen | null): string {
+  if (!screen || screen.overlay) return "";
+  const context = router.state.contexts[screen.context];
+  if (context && screen.key === `${context.id}:${context.index}`) return context.url ?? "";
+  return router.status(screen.context).url;
 }
 
 // ---- Virtual list -------------------------------------------------------------------------------
