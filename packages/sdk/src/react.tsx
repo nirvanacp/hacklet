@@ -286,30 +286,45 @@ export function useRouter(): RouterView {
  *
  * Every write is checked against a revision, so it fails with `CONFLICT` when the document
  * changed since it was read. `put(key, value)` and `remove(key)` check against the revision the
- * hook last loaded (absent for a key it has not loaded); `put(key, value, expectedRevision)`
- * checks against the one given, `null` meaning the document must not exist yet. `commit` sends
- * the batch as it is, so it must carry a check for each document it changes.
+ * hook last loaded (absent for a key it has not loaded), or, with the host's storage, against the
+ * one the hook's own last write to that key left until a reload shows it; writes to one key run
+ * one after another. `put(key, value, expectedRevision)` checks against the one given, `null`
+ * meaning the document must not exist yet. `commit` sends the batch as it is, so it must carry a
+ * check for each document it changes.
  */
 export function useRecords<T>(collection: string, options: { storage?: Storage } = {}) {
   const genesis = useGenesis();
   const storage = options.storage ?? genesis.storage;
   const [state, setState] = useState<{ records: StoredDocument<T>[]; loading: boolean; error: unknown }>(
     { records: [], loading: true, error: null });
+  // The records last loaded and the lowest namespace revision their pages were read at.
+  const loaded = useRef<{ records: StoredDocument<T>[]; namespaceRevision: number }>({ records: [], namespaceRevision: 0 });
+  // The revision each key's last write left (null once removed) and the namespace revision it was written at.
+  const written = useRef(new Map<string, { revision: number | null; at: number }>());
+  // The last write of each key, which the next one waits for.
+  const queue = useRef(new Map<string, Promise<unknown>>());
 
   useEffect(() => {
     let active = true;
     let serial = 0;
+    loaded.current = { records: [], namespaceRevision: 0 };
+    written.current.clear();
     async function load() {
       const current = ++serial;
       try {
         const records: StoredDocument<T>[] = [];
+        let namespaceRevision = Number.MAX_SAFE_INTEGER;
         let afterKey: string | undefined;
         do {
           const page = await storage.list<T>(collection, afterKey === undefined ? {} : { afterKey });
           records.push(...page.entries);
+          namespaceRevision = Math.min(namespaceRevision, page.namespaceRevision);
           afterKey = page.nextAfterKey ?? undefined;
         } while (afterKey !== undefined);
-        if (active && current === serial) setState({ records, loading: false, error: null });
+        if (active && current === serial) {
+          loaded.current = { records, namespaceRevision };
+          setState({ records, loading: false, error: null });
+        }
       } catch (error) {
         if (active && current === serial) setState(previous => ({ ...previous, loading: false, error }));
       }
@@ -321,20 +336,38 @@ export function useRecords<T>(collection: string, options: { storage?: Storage }
     return () => { active = false; stop(); };
   }, [storage, collection]);
 
-  // The revisions last loaded, read when a write runs rather than when it was created.
-  const loaded = useRef(state.records);
-  loaded.current = state.records;
-  const revisionOf = useCallback((key: string) => loaded.current.find(record => record.key === key)?.revision ?? null, []);
+  // Read when a write runs rather than when it was created.
+  const revisionOf = useCallback((key: string) => {
+    const own = written.current.get(key);
+    if (own && loaded.current.namespaceRevision < own.at) return own.revision;
+    written.current.delete(key);
+    return loaded.current.records.find(record => record.key === key)?.revision ?? null;
+  }, []);
+
+  /** Runs `write` after the previous write of `key`; with the host's storage, keeps the revision it leaves. */
+  const enqueue = useCallback((key: string, removes: boolean, write: () => Promise<{ namespaceRevision: number }>) => {
+    const run = async () => {
+      const result = await write();
+      // The host gives a written document the namespace revision of its commit.
+      if (storage === genesis.storage) written.current.set(key, { revision: removes ? null : result.namespaceRevision, at: result.namespaceRevision });
+      return result;
+    };
+    const next = (queue.current.get(key) ?? Promise.resolve()).then(run, run);
+    queue.current.set(key, next);
+    const settle = () => { if (queue.current.get(key) === next) queue.current.delete(key); };
+    next.then(settle, settle);
+    return next;
+  }, [storage, genesis]);
 
   const commit = useCallback((batch: StorageBatch) => storage.commit(batch), [storage]);
   const put = useCallback((key: string, value: T, expectedRevision?: number | null) =>
-    storage.commit({
+    enqueue(key, false, () => storage.commit({
       checks: [{ collection, key, expectedRevision: expectedRevision === undefined ? revisionOf(key) : expectedRevision }],
       puts: [{ collection, key, value }],
-    }), [storage, collection, revisionOf]);
+    })), [storage, collection, revisionOf, enqueue]);
   const remove = useCallback((key: string) =>
-    storage.commit({ checks: [{ collection, key, expectedRevision: revisionOf(key) }], deletes: [{ collection, key }] }),
-  [storage, collection, revisionOf]);
+    enqueue(key, true, () => storage.commit({ checks: [{ collection, key, expectedRevision: revisionOf(key) }], deletes: [{ collection, key }] })),
+  [storage, collection, revisionOf, enqueue]);
   return { ...state, put, remove, commit };
 }
 

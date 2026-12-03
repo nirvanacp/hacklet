@@ -363,7 +363,7 @@ const { records, put, remove } = useRecords<Bookmark>("bookmarks");
 await put(item.id, { title: item.title, savedAt: Date.now() });
 ```
 
-Every write is checked against a revision and fails with `CONFLICT` when the document changed since it was read. `put(key, value)` and `remove(key)` check against the revision the hook last loaded. `put(key, value, expectedRevision)` checks against the one given, where `null` means the document must not exist yet. `commit(batch)` sends a batch as it is, so it must carry a check for each document it changes. Each document is at most 32 KiB of JSON.
+Every write is checked against a revision and fails with `CONFLICT` when the document changed since it was read. `put(key, value)` and `remove(key)` check against the revision the hook last loaded, or the one the hook's own last write to that key left until a reload shows it, so quick successive writes to one key succeed; writes to one key run one after another. `put(key, value, expectedRevision)` checks against the one given, where `null` means the document must not exist yet. `commit(batch)` sends a batch as it is, so it must carry a check for each document it changes. Each document is at most 32 KiB of JSON.
 
 ### `useService`
 
