@@ -794,6 +794,23 @@ export function createContext(id: string, startUrl: string, session: Session): C
     if (state.bound && [...watches.values()].some(entry => entry.refs > 0)) send("watch.resync", {}).catch(() => {});
   }
 
+  /**
+   * After a resume, asks for fresh snapshots of the watches a screen has open whose guards match
+   * the page now. One request covers them when they are every watch the page has; otherwise each
+   * goes alone, so a closing watch or one idle on this URL does not read again.
+   */
+  function resyncActive() {
+    if (!state.bound) return;
+    const open = [...watches.values()].filter(entry => entry.subscribed);
+    const active = open.filter(entry => entry.refs > 0 && !entry.closing && (!entry.when || matchesGuard(state.url, entry.when)));
+    if (active.length === 0) return;
+    if (active.length === open.length) {
+      send("watch.resync", {}).catch(() => {});
+      return;
+    }
+    for (const entry of active) resyncWatch(entry, true);
+  }
+
   function stopLoading() {
     if (loadingTimer) clearTimeout(loadingTimer);
     loadingTimer = null;
@@ -951,7 +968,7 @@ export function createContext(id: string, startUrl: string, session: Session): C
         try { listener(data); } catch (error) { console.error("Genesis grantEnded listener failed", error); }
       }
     },
-    resumed: resyncAll,
+    resumed: resyncActive,
     retired() {
       for (const record of [...inputs.values()]) {
         record.abort?.();

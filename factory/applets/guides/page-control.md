@@ -371,7 +371,7 @@ The client waits up to `limits.actionTimeoutMs` for the destination to bind. A d
 | The website needs sign-in | A route with `requiresAccount` reports `auth`; protected fields are never read or written. |
 | A link leads to an undeclared origin | No agent runs there; the page shows as the website. |
 | The applet UI reloads | Every context gets `reset`, and watches open again when the contexts bind. |
-| The applet resumes from the background | Every watch asks for a fresh snapshot. |
+| The applet resumes from the background | Every watch a screen has open asks for a fresh snapshot, except one whose `when` does not match the page now. |
 | The content is in a cross-origin iframe or a closed shadow root | It cannot be read or targeted; `frame` reports `cross-origin-frame`. |
 | A rich text editor ignores typing | `type` fails with `editor-needs-trusted-input`; use `input: "trusted"`. |
 | A menu opens only on CSS `:hover` | Use `hover` with `input: "trusted"`. |
