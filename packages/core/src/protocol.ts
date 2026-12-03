@@ -193,8 +193,8 @@ export const FILES_MAX = 16;
 export const FILE_BYTES_MAX = 64 * 1024 * 1024;
 /** The most bytes one `attachFiles` sends. */
 export const FILES_BYTES_MAX = 128 * 1024 * 1024;
-/** The longest `data:` URL `downloads.save` takes. */
-export const SAVE_DATA_URL_MAX = 2 * 1024 * 1024;
+/** The longest `data:` URL `downloads.save` takes: one 256 KiB message, less 16 KiB for the rest of it. */
+export const SAVE_DATA_URL_MAX = 256 * 1024 - 16 * 1024;
 
 /**
  * Params of `files.pick`. `accept` holds up to 16 MIME types (`image/*`) or `.ext` suffixes;
