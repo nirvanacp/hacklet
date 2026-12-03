@@ -183,7 +183,7 @@ export function SaveButton({ url, filename }: { url: string; filename?: string }
 }
 ```
 
-Read the URL with `field.url` in the reader. Pick the largest version the page offers, not a thumbnail. A `data:` URL up to 2 MiB also works. The promise resolves once the download started; Android shows its progress.
+Read the URL with `field.url` in the reader. Pick the largest version the page offers, not a thumbnail. A `data:` URL up to 240 KiB also works. The promise resolves once the download started; Android shows its progress.
 
 ### Save a file the site makes
 

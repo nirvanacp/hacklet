@@ -219,7 +219,7 @@ export interface FilesPicked {
 }
 
 /**
- * Params of `downloads.save`: `url` is https, or a `data:` URL up to 2 MiB, without credentials;
+ * Params of `downloads.save`: `url` is https, or a `data:` URL up to 240 KiB, without credentials;
  * the https download carries the cookies of `context`. `filename` is 1 to 128 characters without `/`.
  */
 export interface DownloadSave {

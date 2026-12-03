@@ -380,4 +380,4 @@ The client waits up to `limits.actionTimeoutMs` for the destination to bind. A d
 | A picked file expired, was released or cannot be read | `attachFiles` fails with `FILE_UNAVAILABLE` before anything is dispatched. Ask the user to pick the file again. |
 | The website refuses an attached file | The site's own error shows on the page; `until` does not hold, so the result is `unknown` with `DEADLINE`. Read the site's message and show it. |
 | The website's scripts try to call Genesis | The agent removes the bridge before any website script runs, and the host checks every message's size and role. |
-| The page's renderer stops | Genesis closes the whole applet and shows the launcher; Reload opens it again where it was. |
+| The page's renderer stops | When Android ends a GeckoView page process to free memory, Genesis restores the page quietly. After a crash, or three such stops within a minute, Genesis closes the whole applet and shows the launcher; Reload opens it again where it was. |
