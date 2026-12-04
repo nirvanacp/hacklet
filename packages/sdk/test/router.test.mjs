@@ -26,11 +26,13 @@ const routes = [
 function fakeHost({ limits = {}, respond = () => ({ result: {} }) } = {}) {
   const listeners = new Set();
   const requests = [];
+  const hellos = [];
   const deliver = message => { for (const listener of [...listeners]) listener(JSON.stringify(message)); };
   const transport = {
     send(text) {
       const message = JSON.parse(text);
       if (message.type === "hello") {
+        hellos.push(message);
         queueMicrotask(() => deliver({
           type: "bound", protocol: COMPAT.protocol, compat: COMPAT, documentId: DOCUMENT, appletId: "test", revision: 1,
           contextId: null, role: "foreground", generation: 0,
@@ -50,6 +52,7 @@ function fakeHost({ limits = {}, respond = () => ({ result: {} }) } = {}) {
   return {
     transport,
     requests,
+    hellos,
     event: (name, data) => deliver({ type: "event", documentId: DOCUMENT, name, data }),
     methods: () => requests.map(r => r.method === "page.call" ? `${r.method}:${r.params.op}` : r.method),
   };
@@ -438,6 +441,41 @@ describe("commands", () => {
     const { context } = await bound(message => message.params?.op === "invoke" ? null : { result: {} });
     const result = await context.invoke("vote", undefined, { deadlineMs: 30 });
     assert.deepEqual([result.outcome, result.code], ["unknown", "DEADLINE"]);
+  });
+});
+
+describe("discard", () => {
+  test("the hello offers discard, and context.active is sent only where the host follows it", async () => {
+    const plain = await start();
+    assert.deepEqual(plain.host.hellos[0].client, { discard: true });
+    assert.ok(!plain.host.methods().includes("context.active"));
+    plain.router.destroy();
+
+    const { host, router } = await start({}, { limits: { discard: true } });
+    const sent = host.requests.filter(r => r.method === "context.active");
+    assert.deepEqual(sent.map(r => r.params), [{ id: "primary" }]);
+    load(host, START);
+    await tick();
+    assert.equal(host.requests.filter(r => r.method === "context.active").length, 1);
+    router.destroy();
+  });
+
+  test("a discarded context loads again and its watches keep their data, stale", async () => {
+    const { host, genesis, router } = await start({}, { limits: { discard: true } });
+    const context = genesis.context("primary");
+    load(host, START);
+    const posts = context.watch("posts", { reader: "posts" });
+    await tick();
+    snapshot(host, "posts", START, [1, 2]);
+    await tick(20);
+    assert.equal(posts.get().bound, true);
+    host.event("context.discarded", { id: "primary" });
+    assert.deepEqual([context.state.bound, context.state.loading, context.state.error], [false, true, null]);
+    const value = posts.get();
+    assert.deepEqual([value.status, value.bound, value.stale, value.error], ["loading", false, true, null]);
+    assert.deepEqual(value.value, [1, 2]);
+    posts.close();
+    router.destroy();
   });
 });
 

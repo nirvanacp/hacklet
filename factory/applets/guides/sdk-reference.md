@@ -79,6 +79,7 @@ genesis.ready();
 | `context(id?)` | The `ContextHandle` of a context, the first one by default. |
 | `forgetCached(contextId?)` | Forgets the page values Genesis kept to show before a page reads, in memory and on the phone, of one context or every context. `ContextHandle.forget` does it for its context too. |
 | `entities` | `EntityStore` | The records that watches with `entity` filed, from every context: `get(kind, key)`, `subscribe(kind, key, listener)`, `put(kind, key, record, at)` and `clear()`. A newer `at` (the value's `updatedAt`) wins. It is in memory only and keeps `ENTITIES_MAX` (2000) entries, dropping the ones put least recently. `ContextHandle.forget` clears it. |
+| `setActiveContext(id)` | Tells Genesis which context the applet shows now, so it never discards that context's page and restores it when it was discarded. The router calls it; an applet without the router calls it when it switches context. Sent only where `limits.discard` is true, and only when it changed. When Genesis discards an idle context's page, the context becomes unbound and loading, and its watches keep their data, `stale`, until the restored page reads (see [protocol](protocol.md#activity)). |
 | `website` | Shows and hides a context's website (see [Website](#website)). |
 | `onBack(handler)` | Handles Android Back. The newest handler runs first, and the first that returns `true` consumes Back. When none does, Genesis leaves the applet. Handlers answer at once. |
 | `leave()` | Leaves the applet, after a consumed Back that asked the person first. |

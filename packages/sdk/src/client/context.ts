@@ -248,6 +248,8 @@ export interface ContextControl {
   navigated(data: ContextNavigated): void;
   started(url: string): void;
   gone(data: { code?: string; message?: string }): void;
+  /** The host discarded the context's idle page; it restores it when the context is needed. */
+  discarded(): void;
   emit(data: PageEmitEvent): void;
   grantEnded(data: GrantEnded): void;
   resumed(): void;
@@ -1124,6 +1126,14 @@ export function createContext(id: string, startUrl: string, session: Session, en
       stopLoading();
       set({ bound: false, loading: false, error });
     },
+    discarded() {
+      drainEmits();
+      leftBy();
+      // As `gone`, without an error: the watches keep their data, stale, until the restored page reads.
+      for (const entry of watches.values()) entry.store.discarded();
+      stopLoading();
+      set({ bound: false, loading: true, error: null });
+    },
     emit: queueEmit,
     grantEnded(data) {
       if (data.id !== id) return;
@@ -1141,7 +1151,6 @@ export function createContext(id: string, startUrl: string, session: Session, en
   };
 }
 
-/** The value of an input call as an outcome; a command's own value answers `observed` with `value`. */
 /** The outcome a screen acts on, for an input's result. */
 export function commandOutcome<T>(action: ActionResult & { value?: T }, onNavigate: "cancel" | "retry"): CommandResult<T> {
   const told = { ...(action.message !== undefined ? { message: action.message } : {}), action };
@@ -1160,6 +1169,7 @@ export function commandOutcome<T>(action: ActionResult & { value?: T }, onNaviga
   }
 }
 
+/** The value of an input call as an outcome; a command's own value answers `observed` with `value`. */
 function asResult(op: PageOp, value: unknown): ActionResult & { value?: unknown } {
   if (isObject(value) && typeof value.outcome === "string") return value as unknown as ActionResult;
   if (op === "invoke") return { outcome: "observed", value };

@@ -145,7 +145,8 @@ export function openSession(transport: Transport, url: string): Promise<Session>
         else emit(message.name, message.data);
       }
     });
-    const hello: Hello = { type: "hello", protocol: COMPAT.protocol, url };
+    // The client follows `context.discarded`, so the host may discard its idle contexts' pages.
+    const hello: Hello = { type: "hello", protocol: COMPAT.protocol, url, client: { discard: true } };
     transport.send(JSON.stringify(hello));
   });
 }
@@ -167,6 +168,11 @@ export interface Genesis {
   forgetCached(contextId?: string): Promise<void>;
   /** The records watches with `entity` filed, from every context. `ContextHandle.forget` clears it. */
   readonly entities: EntityStore;
+  /**
+   * Tells Genesis which context the applet shows now, so it never discards that one's page; the
+   * router calls it. Sent only where `limits.discard` is true, and only when it changed.
+   */
+  setActiveContext(contextId: string | null): void;
   readonly website: Website;
   /**
    * Handles Android Back. The latest handler runs first; the first that returns true consumes
@@ -242,6 +248,7 @@ function createGenesis(session: Session): Genesis {
   session.on("context.navigated", (data: ContextNavigated) => of(data.id)?.navigated(data));
   session.on("context.started", (data: { id: string; url: string }) => of(data.id)?.started(data.url));
   session.on("context.gone", (data: { id: string; code?: string; message?: string }) => of(data.id)?.gone(data));
+  session.on("context.discarded", (data: { id: string }) => of(data.id)?.discarded());
   session.on("page.emit", (data: PageEmitEvent) => of(data.context)?.emit(data));
   session.on("context.grantEnded", (data: GrantEnded) => of(data.id)?.grantEnded(data));
 
@@ -270,6 +277,8 @@ function createGenesis(session: Session): Genesis {
 
   let readySent = false;
   const first = manifest.contexts[0].id;
+  /** The context last sent with `context.active`; undefined before the first. */
+  let activeSent: string | null | undefined;
   return {
     appletId,
     revision,
@@ -287,6 +296,11 @@ function createGenesis(session: Session): Genesis {
       await session.request("store.forget", contextId === undefined ? {} : { context: contextId });
     },
     entities,
+    setActiveContext(contextId) {
+      if (limits.discard !== true || contextId === activeSent) return;
+      activeSent = contextId;
+      session.request("context.active", { id: contextId }).catch(() => { activeSent = undefined; });
+    },
     website,
     onBack,
     leave,

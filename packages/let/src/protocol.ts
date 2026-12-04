@@ -48,6 +48,11 @@ export interface Limits {
   debugLog?: boolean;
   /** The shell routes a `context.navigate` with `sameDocument` inside the page. Absent in an older Genesis. */
   inPageNavigation?: boolean;
+  /**
+   * The host may discard an idle covered context's page, and takes `context.active`. It discards
+   * only for a foreground whose hello declared `client.discard`. Absent in an older Genesis.
+   */
+  discard?: boolean;
 }
 
 /**
@@ -66,6 +71,11 @@ export interface Hello {
   type: "hello";
   protocol: number;
   url: string;
+  /** What this client understands; absent in an older SDK. */
+  client?: {
+    /** It follows `context.discarded`, so the host may discard its idle contexts' pages. */
+    discard?: boolean;
+  };
 }
 
 /** The host's answer to `hello`. Neither runtime receives a route; both match routes themselves. */
@@ -152,7 +162,7 @@ export type ForegroundMethod =
   | "back.handled" | "back.leave"
   | "page.call" | "page.cancel"
   | "watch.subscribe" | "watch.unsubscribe" | "store.forget"
-  | "context.grant" | "context.hold"
+  | "context.grant" | "context.hold" | "context.active"
   | "files.pick" | "files.release" | "downloads.save" | "share.open" | "links.openExternal" | "notifications.enable"
   | "debug.log";
 export type ContextMethod = "page.result" | "page.progress" | "page.emit" | "page.input" | "page.files" | "page.share" | "debug.log";
@@ -160,7 +170,7 @@ export type Method = ForegroundMethod | ContextMethod;
 
 export type ForegroundEventName =
   | "resumed" | "suspended" | "storage.changed"
-  | "context.navigated" | "context.started" | "context.gone"
+  | "context.navigated" | "context.started" | "context.gone" | "context.discarded"
   | "user.viewWebsite" | "user.showContext" | "user.done"
   | "back" | "retired"
   | "context.bound" | "page.emit" | "page.progress"

@@ -385,6 +385,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     const rest = result.effects.filter(effect => !run(effect));
     if (changed) genesis.save({ router: serialize(state).state });
     if (changed) holdLoading();
+    if (changed) genesis.setActiveContext(state.active);
     const tells = changed || pendingChanged;
     const outer = cause;
     cause = event;
@@ -908,6 +909,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   transition = { seq: 0, kind: "none", from: null, to: currentScreen() };
   followVisit(transition.to?.key ?? null);
   recordedRevealed = revealedNow();
+  genesis.setActiveContext(state.active);
 
   const router: Router = {
     get state() { return state; },

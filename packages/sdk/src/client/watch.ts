@@ -52,6 +52,8 @@ export interface WatchStore {
   keptUrl(index: number): string | null;
   /** The context's document is gone. */
   gone(error: ErrorBody): void;
+  /** The host discarded the page: the data stays, stale, and the watch loads until the restored page's snapshot. */
+  discarded(): void;
   /** The watch could not be opened. */
   failed(error: ErrorBody): void;
   /** Forgets the stream, so the next snapshot starts it again; the data stays. */
@@ -370,6 +372,11 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
     gone(error) {
       stream = null;
       set({ ...current, status: "error", error, stale: hasData(current), bound: false });
+    },
+
+    discarded() {
+      stream = null;
+      set({ ...current, status: "loading", error: null, stale: hasData(current), bound: false });
     },
 
     failed(error) {
