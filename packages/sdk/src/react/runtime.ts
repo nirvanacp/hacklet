@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useRef, useSyncExternalStore } from "react";
-import type { Watch } from "../client/context.js";
+import type { ContextHandle, Watch } from "../client/context.js";
 import type { Genesis } from "../client/session.js";
 import type { CurrentScreen, Router } from "../router/router.js";
 
@@ -28,6 +28,27 @@ export function useRuntime(): Runtime {
 }
 
 export const noSubscribe = () => () => {};
+
+/** The router's version, so a hook re-renders on its changes; 0 without a router. */
+export function useRouterVersion(router: Router | null): number {
+  return useSyncExternalStore(useGated(router ? router.subscribe : noSubscribe), () => router?.version ?? 0);
+}
+
+/**
+ * The context a hook reads: the given one, else the router's active context, else the first. It
+ * re-renders only when the active context changes, not on every router change.
+ */
+export function useContextHandle(contextId?: string): ContextHandle {
+  const { genesis, router } = useRuntime();
+  const follows = contextId === undefined && router !== null;
+  const active = useSyncExternalStore(useGated(follows ? router.subscribe : noSubscribe), () => router?.state.active);
+  return genesis.context(contextId ?? active);
+}
+
+/** The context handle a call uses: the given one, else the active one at call time. */
+export function handleAt(runtime: Runtime, contextId?: string): ContextHandle {
+  return runtime.genesis.context(contextId ?? runtime.router?.state.active);
+}
 
 export function requireRouter(router: Router | null, hook: string): Router {
   if (!router) throw new Error(`${hook} needs a router: pass \`router\` to mount or GenesisProvider`);

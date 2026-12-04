@@ -435,6 +435,7 @@ By default a context shows the applet's screen when its URL matches a route and 
 | `useWatch(id, spec, { when?, persist?, context? })` | Opens a watch and returns its `WatchValue`. Until the watch opens it returns an empty `loading` value |
 | `useWatchStatus(id, spec, options?)` | The watch's `DataStatus` |
 | `useRecord(watchId, key, contextId?)` | One record of an open list watch; re-renders only when that record changes |
+| `useScreenData({ watches, select, emptyWhen?, seed?, context? })` | Opens a screen's watches and returns `{ phase, data, refreshing, error }`: `phase` is `auth`, `fresh`, `empty`, `error`, `stale`, `seed` or `loading`, the first that applies. A visit of the screen that reached `fresh` stays `fresh` while the page reads again |
 | `useCommand(name, contextId?)` | `(args, options) => Promise<ActionResult & { value? }>` that runs a page module command. It never rejects |
 | `usePending(target?, contextId?)` | The inputs under way, for a target or all |
 | `useRouter()` | A `RouterView`: `active`, `screen`, `revealed`, `status`, `presentation`, `state`, `navigate`, `back`, `select`, `reload`, `viewWebsite`, `done`, `setLeaveGuard` and `onConfirmLeave`. Throws without a router |

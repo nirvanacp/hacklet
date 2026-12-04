@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 // watch.ts has only type imports, so Node runs it directly by stripping the types.
-import { createWatchStore } from "../src/client/watch.ts";
+import { createWatchStore, emptyWatchValue } from "../src/client/watch.ts";
+// screen-phase.ts has only type imports too.
+import { screenPhase } from "../src/react/screen-phase.ts";
 
 const URL_A = "https://example.com/a";
 const URL_B = "https://example.com/b";
@@ -241,5 +243,43 @@ describe("watch store", () => {
     s.emit(emit("snapshot", 1, list(["c"]), { generation: 2, url: "https://example.com/c" }));
     assert.equal(s.get().bound, true);
     assert.deepEqual(s.get().order, ["c"]);
+  });
+});
+
+describe("screen phase", () => {
+  const ready = (value, extra = {}) => ({ ...emptyWatchValue(), status: "ready", idle: false, value, updatedAt: 1, bound: true, ...extra });
+  const kept = value => ready(value, { stale: true, bound: false });
+  const route = (status, error = null) => ({ status, error });
+  const phase = (input) => screenPhase({
+    route: route("ready"), required: ["item"], select: values => values.item.value ?? undefined, seed: undefined, fresh: null, ...input,
+  });
+
+  test("bound values of the current page are fresh, and an empty page is empty only once its route is ready", () => {
+    assert.deepEqual(phase({ values: { item: ready("a") } }), { phase: "fresh", data: "a", refreshing: false, error: null });
+    const emptyWhen = values => values.item.value === "";
+    assert.equal(phase({ values: { item: ready("") }, emptyWhen }).phase, "empty");
+    assert.equal(phase({ values: { item: ready("") }, emptyWhen, route: route("loading") }).phase, "stale");
+    assert.equal(phase({ values: { item: ready("a") }, route: route("auth") }).phase, "auth");
+  });
+
+  test("kept data is stale, a seed draws before the page answers, and nothing is loading", () => {
+    assert.deepEqual(phase({ values: { item: kept("old") }, route: route("loading") }), { phase: "stale", data: "old", refreshing: true, error: null });
+    const seeded = phase({ values: { item: emptyWatchValue() }, route: route("loading"), seed: "seed", select: (values, seed) => values.item.value ?? seed });
+    assert.deepEqual(seeded, { phase: "seed", data: "seed", refreshing: true, error: null });
+    assert.equal(phase({ values: { item: emptyWatchValue() }, route: route("loading") }).phase, "loading");
+  });
+
+  test("an error keeps the data it can, and a visit that was fresh stays fresh", () => {
+    const error = { code: "NOT_FOUND", message: "gone" };
+    const failed = phase({ values: { item: kept("old") }, route: route("error", error) });
+    assert.deepEqual(failed, { phase: "error", data: "old", refreshing: false, error });
+    const again = phase({ values: { item: kept("old") }, route: route("error", error), fresh: { data: "new" } });
+    assert.deepEqual(again, { phase: "fresh", data: "new", refreshing: true, error: null });
+  });
+
+  test("a watch that is not required does not hold fresh back, but its stale value marks it refreshing", () => {
+    const result = phase({ values: { item: ready("a"), more: kept("b") } });
+    assert.equal(result.phase, "fresh");
+    assert.equal(result.refreshing, true);
   });
 });

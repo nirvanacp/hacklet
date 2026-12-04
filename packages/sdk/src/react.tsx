@@ -19,7 +19,7 @@ import { connect, type ConnectOptions, type Genesis } from "./client/session.js"
 import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
 import { createRouter, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
 import type { Storage, StorageBatch, StoredDocument } from "./types.js";
-import { noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useGated, useRouterValue, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
+import { handleAt, noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useContextHandle, useGated, useRouterValue, useRouterVersion, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
 
 /**
  * `@nirvanacp/sdk/react`: React bindings over the client. Every hook reads the client of the
@@ -76,33 +76,12 @@ export async function mount(element: ReactNode, options: MountOptions = {}): Pro
 
 // ---- Contexts -----------------------------------------------------------------------------------
 
-/** The router's version, so a hook re-renders on its changes; 0 without a router. */
-function useRouterVersion(router: Router | null): number {
-  return useSyncExternalStore(useGated(router ? router.subscribe : noSubscribe), () => router?.version ?? 0);
-}
-
-/**
- * The context a hook reads: the given one, else the router's active context, else the first. It
- * re-renders only when the active context changes, not on every router change.
- */
-function useContextHandle(contextId?: string): ContextHandle {
-  const { genesis, router } = useRuntime();
-  const follows = contextId === undefined && router !== null;
-  const active = useSyncExternalStore(useGated(follows ? router.subscribe : noSubscribe), () => router?.state.active);
-  return genesis.context(contextId ?? active);
-}
-
 function sameScreen(a: CurrentScreen | null, b: CurrentScreen | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   if (a.key !== b.key || a.id !== b.id || a.context !== b.context || a.overlay !== b.overlay || a.index !== b.index) return false;
   const keys = Object.keys(a.params);
   return keys.length === Object.keys(b.params).length && keys.every(key => a.params[key] === b.params[key]);
-}
-
-/** The context handle a call uses: the given one, else the active one at call time. */
-function handleAt(runtime: Runtime, contextId?: string): ContextHandle {
-  return runtime.genesis.context(contextId ?? runtime.router?.state.active);
 }
 
 /** A context's state, the active context by default. */
@@ -754,5 +733,7 @@ export type { Genesis } from "./client/session.js";
 export { watchStatus } from "./client/watch.js";
 export { useScreenActive } from "./react/runtime.js";
 export { ScreenStack, SheetHost } from "./react/stack.js";
+export { useScreenData } from "./react/screen-data.js";
+export type { ScreenData, ScreenDataOptions, ScreenPhase, ScreenWatch } from "./react/screen-data.js";
 export type { ScreenPresentation, ScreenStackProps, SheetHostProps } from "./react/stack.js";
 export type { DataStatus, WatchValue } from "./client/watch.js";
