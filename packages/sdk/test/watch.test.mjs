@@ -5,6 +5,8 @@ import { createWatchStore, emptyWatchValue } from "../src/client/watch.ts";
 // entities.ts has no imports, and screen-phase.ts only type imports.
 import { createEntityStore } from "../src/client/entities.ts";
 import { screenPhase } from "../src/react/screen-phase.ts";
+// lists.ts has only type imports.
+import { loadMoreAfter, rowHeights } from "../src/react/lists.ts";
 
 const URL_A = "https://example.com/a";
 const URL_B = "https://example.com/b";
@@ -310,5 +312,25 @@ describe("entity store", () => {
     assert.equal(store.get("post", "b"), undefined);
     assert.equal(store.get("post", "a"), 3);
     assert.equal(store.get("post", "c"), 4);
+  });
+});
+
+describe("lists", () => {
+  test("grid rows are as tall as their tallest measured cell, with the gap below all but the last", () => {
+    const measured = new Map([["a", 100], ["b", 140], ["d", 90]]);
+    const keys = ["a", "b", "c", "d", "e"];
+    assert.deepEqual(rowHeights(keys, 2, 8, key => measured.get(key), 120), [148, 98, 120]);
+    assert.deepEqual(rowHeights(keys, 1, 8, key => measured.get(key), 120), [100, 140, 120, 90, 120]);
+    assert.deepEqual(rowHeights(keys, 3, 0, key => measured.get(key), 120), [140, 90]);
+  });
+
+  test("a load-more result moves the state", () => {
+    const action = { outcome: "observed" };
+    assert.equal(loadMoreAfter({ outcome: "done", value: true, action }), "idle");
+    assert.equal(loadMoreAfter({ outcome: "done", value: false, action }), "done");
+    assert.equal(loadMoreAfter({ outcome: "done", value: { done: true }, action }), "done");
+    assert.equal(loadMoreAfter({ outcome: "done", value: 3, action }, value => value === 3), "done");
+    assert.equal(loadMoreAfter({ outcome: "failed", code: "TARGET_NOT_FOUND", action }), "failed");
+    assert.equal(loadMoreAfter({ outcome: "retry", code: "DEADLINE", action }), "idle");
   });
 });

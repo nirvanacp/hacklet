@@ -18,6 +18,7 @@ import type { CommandOptions, CommandResult, ContextHandle, ContextState, Expect
 import { connect, type ConnectOptions, type Genesis } from "./client/session.js";
 import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
 import { createNeeds } from "./router/needs.js";
+import { rowHeights } from "./react/lists.js";
 import { createRouter, needsOf, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
 import type { Storage, StorageBatch, StoredDocument } from "./types.js";
 import { handleAt, noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useContextHandle, useGated, useRouterValue, useRouterVersion, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
@@ -568,9 +569,9 @@ function entryUrl(router: Router, screen: CurrentScreen | null): string {
 // ---- Virtual list -------------------------------------------------------------------------------
 
 export interface VirtualListProps {
-  /** The rows' keys in order, such as a list watch's `order`. */
+  /** The rows' keys in order, such as a list watch's `order`; in grid mode, the cells' keys, filling rows left to right. */
   keys: readonly string[];
-  /** A row's expected height in pixels, used until the row has been measured. */
+  /** A row's expected height in pixels, used until the row has been measured; in grid mode, of one row of cells. */
   estimateHeight: number;
   /**
    * Renders one row. Keep it stable (`useCallback`) and let the row read its own record with
@@ -580,6 +581,10 @@ export interface VirtualListProps {
   /** Rows rendered beyond each edge of the visible area; 8 by default. */
   overscan?: number;
   className?: string;
+  /** Grid mode: this many cells per row, equal widths. Default 1 (a list). */
+  columns?: number;
+  /** Grid mode: the gap between cells and between rows, in CSS pixels. Default 0. */
+  gap?: number;
   /**
    * Names the list, such as `"saved"` or `"feed:" + tab`. A named list keeps its measured row
    * heights when it unmounts, so going Back to it restores the same scroll position even when
@@ -607,15 +612,20 @@ function keptHeights(id: string | undefined): Map<string, number> {
  * A long list that renders only the rows near the visible area, with spacers for the rest. It
  * scrolls with its nearest scrolling ancestor, such as a `ScrollMemory` container, or the page.
  * Rows are measured once rendered and skip their painting while off screen
- * (`content-visibility: auto`).
+ * (`content-visibility: auto`). With `columns` above 1 it is a grid: keys fill rows of equal-width
+ * cells left to right, and a row is as tall as its tallest cell.
  */
-export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, className, id }: VirtualListProps) {
+export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, className, id, columns = 1, gap = 0 }: VirtualListProps) {
   const list = useRef<HTMLDivElement>(null);
   // The heights of the list `id` names now: a mounted list given another id reads that list's.
   const heights = useMemo(() => keptHeights(id), [id]);
-  const [range, setRange] = useState(() => ({ start: 0, end: Math.min(keys.length, overscan * 2 + 16) }));
+  const cols = Math.max(1, Math.floor(columns));
+  const space = cols > 1 ? Math.max(0, gap) : 0;
+  const [range, setRange] = useState(() => ({ start: 0, end: Math.min(Math.ceil(keys.length / cols), overscan * 2 + 16) }));
   const [measured, setMeasured] = useState(0);
-  const heightOf = useCallback((key: string) => heights.get(key) ?? estimateHeight, [heights, estimateHeight]);
+  // The height of each row, again whenever a measured height changes (`measured`).
+  const rows = useMemo(() => measured >= 0 ? rowHeights(keys, cols, space, key => heights.get(key), estimateHeight) : [],
+    [keys, cols, space, heights, estimateHeight, measured]);
 
   const update = useCallback(() => {
     const element = list.current;
@@ -626,14 +636,14 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
     const top = viewTop - element.getBoundingClientRect().top;
     let start = 0;
     let offset = 0;
-    while (start < keys.length && offset + heightOf(keys[start]!) < top) offset += heightOf(keys[start++]!);
+    while (start < rows.length && offset + rows[start]! < top) offset += rows[start++]!;
     let end = start;
-    while (end < keys.length && offset < top + viewHeight) offset += heightOf(keys[end++]!);
-    const next = { start: Math.max(0, start - overscan), end: Math.min(keys.length, end + overscan) };
+    while (end < rows.length && offset < top + viewHeight) offset += rows[end++]!;
+    const next = { start: Math.max(0, start - overscan), end: Math.min(rows.length, end + overscan) };
     setRange(current => (current.start === next.start && current.end === next.end ? current : next));
-  }, [keys, heightOf, overscan]);
+  }, [rows, overscan]);
 
-  useLayoutEffect(update, [update, measured]);
+  useLayoutEffect(update, [update]);
 
   useEffect(() => {
     const element = list.current;
@@ -670,15 +680,33 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
   }), [heights]);
   useEffect(() => () => observer?.disconnect(), [observer]);
 
+  const end = Math.min(range.end, rows.length);
   let before = 0;
-  for (let i = 0; i < range.start && i < keys.length; i++) before += heightOf(keys[i]!);
+  for (let i = 0; i < range.start && i < rows.length; i++) before += rows[i]!;
   let after = 0;
-  for (let i = Math.min(range.end, keys.length); i < keys.length; i++) after += heightOf(keys[i]!);
+  for (let i = end; i < rows.length; i++) after += rows[i]!;
+  const shown: ReactNode[] = [];
+  if (cols === 1) {
+    for (const key of keys.slice(range.start, end)) {
+      shown.push(<VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />);
+    }
+  } else {
+    for (let row = range.start; row < end; row++) {
+      shown.push(
+        <div key={`row:${row}`} style={{
+          display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, columnGap: space,
+          alignItems: "start", paddingBottom: row < rows.length - 1 ? space : 0,
+        }}>
+          {keys.slice(row * cols, (row + 1) * cols).map(key =>
+            <VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+        </div>,
+      );
+    }
+  }
   return (
     <div ref={list} className={className}>
       <div style={{ height: before }} aria-hidden="true" />
-      {keys.slice(range.start, range.end).map(key =>
-        <VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+      {shown}
       <div style={{ height: after }} aria-hidden="true" />
     </div>
   );
@@ -739,6 +767,8 @@ export { useScreenActive } from "./react/runtime.js";
 export { ScreenStack, SheetHost } from "./react/stack.js";
 export { useScreenData } from "./react/screen-data.js";
 export { useEntity } from "./react/entities.js";
+export { useLoadMore } from "./react/load-more.js";
+export type { LoadMore, LoadMoreState } from "./react/load-more.js";
 export type { EntitySpec } from "./client/entities.js";
 export type { ScreenData, ScreenDataOptions, ScreenPhase, ScreenWatch } from "./react/screen-data.js";
 export type { ScreenPresentation, ScreenStackProps, SheetHostProps } from "./react/stack.js";

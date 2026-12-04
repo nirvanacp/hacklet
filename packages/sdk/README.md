@@ -451,7 +451,8 @@ By default a context shows the applet's screen when its URL matches a route and 
 | `useFilePicker()` | `{ files, pick(options), remove(id), clear() }`; releases the files on unmount |
 | `useScrollMemory()` | A ref callback that saves an element's scroll position per screen and restores it, trying for up to 10 s. It keeps 64 positions |
 | `ScrollMemory` | A `div` that uses `useScrollMemory` |
-| `VirtualList({ keys, estimateHeight, renderItem, overscan?, className?, id? })` | Renders only the rows near the viewport; `overscan` is 8 by default |
+| `VirtualList({ keys, estimateHeight, renderItem, overscan?, className?, id?, columns?, gap? })` | Renders only the rows near the viewport; `overscan` is 8 by default. `columns` above 1 lays the keys out as a grid whose rows are as tall as their tallest cell, `gap` pixels apart |
+| `useLoadMore(command, { deadlineMs?, context?, args?, isDone? }?)` | `{ state, load }` for a command that loads a list's next page: `state` is `idle`, `loading`, `failed` or `done`; `load()` runs one bounded call at a time; a navigation or the screen leaving resets it |
 | `useAppResume(callback)` | Runs `callback` when the applet resumes and when the user leaves a website with Done |
 | `createRouter`, `watchStatus` | Re-exported |
 
