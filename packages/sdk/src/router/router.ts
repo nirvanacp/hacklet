@@ -472,8 +472,9 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     budget.start(`deadline:${id}`, limits.documentReadyMs, () => {
       const fallback = fallbacks.get(id);
       if (fallback) fallback.reloading = false;
-      // A page reached in-page gets one reload, and a new deadline, before it counts as late.
-      if (token === state.contexts[id]?.deadline && tracked.get(id)?.status?.status !== "ready" && reloadOnce(id)) {
+      // A page reached in-page that is still loading gets one reload, and a new deadline, before it
+      // counts as late; a sign-in page is not reloaded.
+      if (token === state.contexts[id]?.deadline && tracked.get(id)?.status?.status === "loading" && reloadOnce(id)) {
         schedule(id, token);
         return;
       }
