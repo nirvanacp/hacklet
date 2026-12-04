@@ -166,7 +166,7 @@ A website the applet covers does not need to draw, so Genesis runs it at one of 
 | Resting | Timers and drawing are paused; the network and the page's state stay | The rest of the time |
 
 - Every call, input and navigation wakes the page first, so an action works on the first tap. Nothing in the applet has to wake a page.
-- With a router, the page of the active context is also held awake, within its readiness deadline, while its route loads, while a navigation the router started is open, and while the shown screen's `useScreenData` waits for a required watch with no bound value. One visit of a screen is held for at most 30 seconds.
+- With a router, the page of the active context is also held while its route loads, while a navigation the router started is open, and while the shown screen's `useScreenData` waits for a required watch with no bound data, until the read has data or `emptyWhen` proves the page empty. The hold lasts past the readiness deadline, because a page that rests stops reading and the screen would never fill. One visit of a screen is held awake for at most 30 seconds, and `running` after that.
 - A watch on a resting page still delivers the changes the website makes, up to about a second late.
 - Contexts start one after another, the one on screen first (see [navigation](navigation.md#contexts-start-one-after-another)). A call to a context that has not started starts it at once.
 - Page module code must not depend on `requestAnimationFrame`, `IntersectionObserver`, `document.hidden` or short timers outside a call: a resting page does not run them on time.

@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { createWatchStore, emptyWatchValue } from "../src/client/watch.ts";
 // entities.ts has no imports, and screen-phase.ts only type imports.
 import { createEntityStore } from "../src/client/entities.ts";
-import { screenPhase } from "../src/react/screen-phase.ts";
+import { screenPhase, screenWaits } from "../src/react/screen-phase.ts";
 // lists.ts has only type imports.
 import { loadMoreAfter, rowHeights } from "../src/react/lists.ts";
 
@@ -263,6 +263,18 @@ describe("screen phase", () => {
     assert.equal(phase({ values: { item: ready("") }, emptyWhen }).phase, "empty");
     assert.equal(phase({ values: { item: ready("") }, emptyWhen, route: route("loading") }).phase, "stale");
     assert.equal(phase({ values: { item: ready("a") }, route: route("auth") }).phase, "auth");
+  });
+
+  test("a screen waits for its page until a required watch has bound data or the page is proven empty", () => {
+    const required = ["item"];
+    assert.equal(screenWaits("loading", { item: emptyWatchValue() }, required), true);
+    assert.equal(screenWaits("stale", { item: kept("old") }, required), true);
+    // A bound empty read is not proof: the website may not have its rows yet.
+    assert.equal(screenWaits("fresh", { item: ready(null) }, required), true);
+    assert.equal(screenWaits("fresh", { item: ready("a") }, required), false);
+    assert.equal(screenWaits("empty", { item: ready(null) }, required), false);
+    assert.equal(screenWaits("error", { item: emptyWatchValue() }, required), false);
+    assert.equal(screenWaits("fresh", { item: emptyWatchValue(), other: ready("a") }, ["other"]), false);
   });
 
   test("kept data is stale, a seed draws before the page answers, and nothing is loading", () => {

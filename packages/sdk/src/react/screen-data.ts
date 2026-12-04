@@ -4,7 +4,7 @@ import type { ReadSpec, UrlGuard } from "@nirvanacp/let";
 import type { Watch } from "../client/context.js";
 import type { EntitySpec } from "../client/entities.js";
 import { emptyWatchValue, type WatchValue } from "../client/watch.js";
-import { screenPhase, type ScreenData } from "./screen-phase.js";
+import { screenPhase, screenWaits, type ScreenData } from "./screen-phase.js";
 import { logFresh, noSubscribe, StackScreenContext, useContextHandle, useGated, useRuntime, useScreenActive, visitLog } from "./runtime.js";
 
 export type { ScreenData, ScreenPhase } from "./screen-phase.js";
@@ -109,16 +109,6 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
 
   const required = useMemo(() => parsed.filter(([, , , , , , needed]) => needed).map(([name]) => name), [parsed]);
 
-  // While the screen is in front and a required watch has no bound value, the router holds its page awake.
-  const active = useScreenActive();
-  const lacking = active && required.some(name => values[name]?.bound !== true);
-  const context = handle.id;
-  useEffect(() => {
-    if (!lacking) return;
-    const token = Symbol("need");
-    needs.add(context, token);
-    return () => needs.remove(context, token);
-  }, [needs, context, lacking]);
   const result = useMemo(() => {
     const out = screenPhase<D, S>({
       route: route ? { status: route.status, error: route.error } : null,
@@ -132,6 +122,18 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
     if (out.phase === "fresh") v.fresh = { data: out.data };
     return out;
   }, [route, values, required, v]);
+
+  // While the screen is in front and a required watch has no bound data, the router holds its page:
+  // an empty read is not proof the page has nothing until `emptyWhen` says so.
+  const active = useScreenActive();
+  const lacking = active && screenWaits(result.phase, values, required);
+  const context = handle.id;
+  useEffect(() => {
+    if (!lacking) return;
+    const token = Symbol("need");
+    needs.add(context, token);
+    return () => needs.remove(context, token);
+  }, [needs, context, lacking]);
 
   // The debug log: the phase this visit shows, for `screen.shown`, and `screen.fresh` once.
   const phase = result.phase;
@@ -147,3 +149,4 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
   }, [runtime, router, own, key, phase]);
   return result;
 }
+

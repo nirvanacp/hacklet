@@ -219,11 +219,13 @@ interface Tracked {
   gone: boolean;
   /** Releases the hold that keeps the page awake while the user waits for it to load. */
   hold: (() => void) | null;
+  /** The level `hold` asks for. */
+  level: "awake" | "running" | null;
   /** The visit the hold was first taken for and when, so a visit is not held past `HOLD_AWAKE_MAX_MS`. */
   held: { key: string; since: number } | null;
 }
 
-/** How long the host keeps an "awake" hold at full speed; the router does not renew one past it for the same visit. */
+/** How long the host keeps an "awake" hold at full speed; past it the router holds the same visit `running`. */
 const HOLD_AWAKE_MAX_MS = 30_000;
 
 /** Where a router keeps its needs; a registered symbol, so a router from another bundle of the SDK has it too. */
@@ -750,27 +752,27 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   stops.push(needs.subscribe(() => holdLoading()));
 
   /**
-   * Holds the active context awake within its readiness deadline while its route loads, a
-   * navigation of it is open, or its shown screen waits for a required watch, so a page the user
-   * waits for runs at full speed. A visit is held for at most `HOLD_AWAKE_MAX_MS` in all. Every
-   * other context runs as much as Genesis decides.
+   * Holds the active context while its route loads, a navigation of it is open, or its shown
+   * screen waits for data, also past the readiness deadline: a page that rests stops reading, so
+   * the screen would never fill. A visit is held awake, at full speed, for at most
+   * `HOLD_AWAKE_MAX_MS` in all, and `running` after that. Every other context runs as much as
+   * Genesis decides.
    */
   function holdLoading() {
     if (destroyed) return;
     const key = currentScreen()?.key ?? null;
     for (const [id, entry] of tracked) {
       const waiting = entry.status?.status === "loading" || intents.get(id)?.failed === false || needs.has(id);
-      let wanted = id === state.active && state.contexts[id]?.page.expired === false && waiting;
-      if (wanted && !entry.hold && key !== null) {
+      let level: "awake" | "running" | null = id === state.active && waiting ? "awake" : null;
+      if (level !== null && key !== null) {
         const now = Date.now();
         if (entry.held?.key !== key) entry.held = { key, since: now };
-        else if (now - entry.held.since >= HOLD_AWAKE_MAX_MS) wanted = false;
+        else if (now - entry.held.since >= HOLD_AWAKE_MAX_MS && entry.level !== "awake") level = "running";
       }
-      if (wanted && !entry.hold) entry.hold = genesis.context(id).hold("awake");
-      if (!wanted && entry.hold) {
-        entry.hold();
-        entry.hold = null;
-      }
+      if (level === entry.level) continue;
+      entry.hold?.();
+      entry.hold = level === null ? null : genesis.context(id).hold(level);
+      entry.level = level;
     }
   }
 
@@ -910,7 +912,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   }));
   for (const id of contextIds) {
     const context = genesis.context(id);
-    const entry: Tracked = { routeId: null, ready: null, stopReady: null, account: null, sent: "", status: null, gone: false, hold: null, held: null };
+    const entry: Tracked = { routeId: null, ready: null, stopReady: null, account: null, sent: "", status: null, gone: false, hold: null, level: null, held: null };
     tracked.set(id, entry);
     if (options.account) {
       entry.account = context.watch(ACCOUNT_WATCH, options.account.signedIn);
@@ -1018,6 +1020,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
         entry.account?.close();
         entry.hold?.();
         entry.hold = null;
+        entry.level = null;
       }
       listeners.clear();
     },

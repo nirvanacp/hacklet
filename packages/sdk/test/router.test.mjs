@@ -157,6 +157,19 @@ describe("router", () => {
     router.destroy();
   });
 
+  test("a page still loading past its deadline stays held, so it does not rest before it fills", async () => {
+    const { host, router } = await start({}, { limits: { activity: true } });
+    const holds = () => host.requests.filter(r => r.method === "context.hold").map(r => r.params.level);
+    load(host, START);
+    await tick(READY_MS + 20);
+    assert.equal(router.state.contexts.primary.page.expired, true);
+    assert.deepEqual(holds(), ["awake"]);
+    snapshot(host, "router:ready:feed", START, true);
+    await tick(5);
+    assert.deepEqual(holds(), ["awake", null]);
+    router.destroy();
+  });
+
   test("a visit starts with each screen and names what started it", async () => {
     const { host, router } = await start();
     load(host, START);

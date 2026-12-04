@@ -64,3 +64,17 @@ export function screenPhase<D, S>(input: PhaseInput<D, S>): ScreenData<D> {
   if (kept !== undefined) return { phase: "seed", data: kept, refreshing: true, error: null };
   return { phase: "loading", data: undefined, refreshing: false, error: null };
 }
+
+/**
+ * Whether a screen in `phase` still waits for its page: a required watch has no bound, current
+ * read with data, and the phase is not `empty`, `auth` or `error`. An empty read is not proof the
+ * page has nothing until `emptyWhen` says so.
+ */
+export function screenWaits(phase: ScreenPhase, values: Readonly<Record<string, WatchValue>>, required: readonly string[]): boolean {
+  if (phase === "empty" || phase === "auth" || phase === "error") return false;
+  return required.some(name => {
+    const value = values[name];
+    if (!value || !value.bound || value.status !== "ready" || value.stale) return true;
+    return value.order.length === 0 && (value.value === null || value.value === undefined);
+  });
+}
