@@ -444,6 +444,59 @@ describe("commands", () => {
   });
 });
 
+describe("in-page navigation", () => {
+  const ITEM = `${ORIGIN}/item?id=1`;
+  const navigates = host => host.requests.filter(r => r.method === "context.navigate").map(r => r.params.sameDocument === true);
+
+  test("navigate asks for in-page routing by the route's or the router's mode, where Genesis has it", async () => {
+    const off = await start({ navigation: "inPage" });
+    load(off.host, START);
+    await tick();
+    off.router.navigate({ url: ITEM });
+    assert.deepEqual(navigates(off.host), [false]);
+    off.router.destroy();
+
+    const on = await start({ navigation: "inPage" }, { limits: { inPageNavigation: true } });
+    load(on.host, START);
+    await tick();
+    on.router.navigate({ url: ITEM });
+    on.router.navigate({ url: `${ORIGIN}/item?id=2`, sameDocument: false });
+    assert.deepEqual(navigates(on.host), [true, false]);
+    on.router.destroy();
+
+    const byRoute = await start({ routes: routes.map(r => r.id === "item" ? { ...r, navigation: "inPage" } : r) }, { limits: { inPageNavigation: true } });
+    load(byRoute.host, START);
+    await tick();
+    byRoute.router.navigate({ url: ITEM });
+    byRoute.router.navigate({ url: START, mode: "replace" });
+    assert.deepEqual(navigates(byRoute.host), [true, false]);
+    byRoute.router.destroy();
+  });
+
+  test("a page reached in-page that stays loading past its deadline is reloaded once, then expires", async () => {
+    const { host, router } = await start({ navigation: "inPage" }, { limits: { inPageNavigation: true } });
+    load(host, START);
+    await tick();
+    snapshot(host, "router:ready:feed", START, true);
+    await tick(READY_MS + 20);
+    router.navigate({ url: ITEM });
+    host.event("context.navigated", {
+      id: "primary", url: ITEM, generation, index: 1, size: 2, canGoBack: true, canGoForward: false, sameDocument: true, reload: false,
+    });
+    await tick();
+    assert.equal(router.screen().id, "item");
+    const reloads = () => host.methods().filter(m => m === "context.reload").length;
+    assert.equal(reloads(), 0);
+    await tick(READY_MS + 20);
+    assert.equal(reloads(), 1);
+    assert.equal(router.state.contexts.primary.page.expired, false);
+    await tick(READY_MS + 20);
+    assert.equal(reloads(), 1);
+    assert.equal(router.state.contexts.primary.page.expired, true);
+    router.destroy();
+  });
+});
+
 describe("discard", () => {
   test("the hello offers discard, and context.active is sent only where the host follows it", async () => {
     const plain = await start();

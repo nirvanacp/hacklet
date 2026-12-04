@@ -358,6 +358,7 @@ router.subscribe(() => console.log(router.screen()));
 | `screens` | Overlay screens: applet screens with no website page |
 | `account` | `{ signedIn: ReadSpec, signInUrl?: (url) => string \| null }`. `signedIn` reads a value that names the account while signed in, a falsy value while signed out, and `null` when the page shows neither |
 | `decide(context, route)` | Replaces the default presentation rule; returns `custom` or `website` |
+| `navigation` | `"load"` (default) or `"inPage"`: the `navigation` of every route that sets none |
 | `viewTransitions` | Cross-fades screen changes with View Transitions, where the engine has them and the user has not asked for reduced motion. Off by default |
 
 A `RouterRoute`:
@@ -371,6 +372,7 @@ A `RouterRoute`:
 | `requiresAccount?` | The page reports `auth` while `account.signedIn` is falsy, and the router opens `signInUrl` |
 | `website?` | Always shows the website for this route |
 | `onError?: "applet" \| "website"` | What an error, or a page loading past its deadline, shows: the applet screen (`"applet"`, the default) or the website |
+| `navigation?: "load" \| "inPage"` | How `navigate({ url })` reaches a same-origin page of this route: `"inPage"` asks the website to route in its page, where `limits.inPageNavigation` is true, and reloads a page that then fails or misses its deadline once. `RouterOptions.navigation` is the default of every route; `"load"` when unset. `sameDocument` on the call wins |
 
 The `Router`:
 

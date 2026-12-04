@@ -50,12 +50,20 @@ export interface RouterRoute {
    * applet screen, which draws its own loading and error states; `"website"` shows the website.
    */
   onError?: "applet" | "website";
+  /** Overrides `RouterOptions.navigation` for URLs that land on this route. */
+  navigation?: "load" | "inPage";
 }
 
 export interface RouterOptions {
   routes: RouterRoute[];
   /** The `onError` of every route that sets none. Default `"applet"`: the applet screens stay up for errors and slow pages. */
   onError?: "applet" | "website";
+  /**
+   * How `navigate({ url })` reaches a same-origin page. `"inPage"` asks the website to route
+   * inside its document, where `limits.inPageNavigation` is true; Genesis loads the URL when the
+   * website does not answer. Default `"load"`.
+   */
+  navigation?: "load" | "inPage";
   /** Overlay screens: applet screens with no website page. */
   screens?: string[];
   account?: {
@@ -274,6 +282,12 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
    */
   const replaced = new Map<string, number>();
   let replaces = 0;
+  /**
+   * The entry each context reached by an in-page navigation, by context: a page that then fails or
+   * stays loading past its deadline is reloaded once, in case the website only seemed to answer.
+   * `reloading` is set from that reload until the context's next navigation or the new deadline.
+   */
+  const fallbacks = new Map<string, { index: number; key: string | null; reloaded: boolean; reloading: boolean }>();
 
   let version = 0;
   /** The screen last written to the debug log. */
@@ -421,6 +435,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
         return true; // `show` follows the rules after each event.
       case "context.navigate": {
         const intent = startIntent(effect.id, effect.mode, effect.url);
+        if (intent && effect.sameDocument) intent.inPage = true;
         genesis.context(effect.id).navigate(effect.url, { mode: effect.mode, sameDocument: effect.sameDocument }).catch(error => {
           if (dropIntent(effect.id, intent)) notify();
           failed("navigate")(error);
@@ -448,7 +463,35 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   }
 
   function schedule(id: string, token: number) {
-    budget.start(`deadline:${id}`, limits.documentReadyMs, () => { dispatch({ type: "deadline", id, token }); });
+    budget.start(`deadline:${id}`, limits.documentReadyMs, () => {
+      const fallback = fallbacks.get(id);
+      if (fallback) fallback.reloading = false;
+      // A page reached in-page gets one reload, and a new deadline, before it counts as late.
+      if (token === state.contexts[id]?.deadline && tracked.get(id)?.status?.status !== "ready" && reloadOnce(id)) {
+        schedule(id, token);
+        return;
+      }
+      dispatch({ type: "deadline", id, token });
+    });
+  }
+
+  /**
+   * Reloads the context's page once when it was reached by an in-page navigation the website may
+   * not really have answered. Returns whether it started the reload.
+   */
+  function reloadOnce(id: string): boolean {
+    const fallback = fallbacks.get(id);
+    if (!fallback) return false;
+    const { index, url } = genesis.context(id).state;
+    if (fallback.reloaded || index !== fallback.index || entryKey(url) !== fallback.key) return false;
+    fallback.reloaded = true;
+    fallback.reloading = true;
+    if (debug.on) debug.add("route.fallback", { context: id });
+    genesis.context(id).reload().catch(error => {
+      fallback.reloading = false;
+      failed("reload")(error);
+    });
+    return true;
   }
 
   /** Runs the clocks of the active context while the applet is resumed, and pauses every other. */
@@ -653,13 +696,21 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     const id = target.context ?? defaultContext(url);
     if (!state.contexts[id]) throw new GenesisError("NOT_FOUND", `No context ${id}`);
     const shown = state.contexts[id].url;
+    const inPage = target.sameDocument ?? (limits.inPageNavigation === true && shown !== null && sameOrigin(shown, url) && navigationOf(url) === "inPage");
     // The context shows this page already: switch to it instead of adding a history entry.
     if (shown !== null && entryKey(shown) === entryKey(url) && (target.mode ?? "push") === "push") {
       if (id !== state.active || state.overlay.length > 0) ask(() => dispatch({ type: "select", id }));
       return;
     }
-    const sameDocument = target.sameDocument === true ? { sameDocument: true } : {};
+    const sameDocument = inPage ? { sameDocument: true } : {};
     ask(() => dispatch({ type: "navigate.url", url, context: id, mode: target.mode ?? "push", ...sameDocument }));
+  }
+
+  /** How a URL is reached: its route's `navigation`, else the router's, else `"load"`. */
+  function navigationOf(url: string): "load" | "inPage" {
+    const match = matchRoute(table, url);
+    const route = match.kind === "route" ? routes.get(match.routeId) : undefined;
+    return route?.navigation ?? options.navigation ?? "load";
   }
 
   /**
@@ -746,7 +797,9 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
 
     let params: Readonly<Record<string, string>> = match.kind === "route" ? match.params : NO_PARAMS;
     if (entry.status && JSON.stringify(entry.status.params) === JSON.stringify(params)) params = entry.status.params;
-    const status = statusOf(id, entry, route, params);
+    let status = statusOf(id, entry, route, params);
+    // A page reached in-page that fails is reloaded once before the error shows.
+    if (status.status === "error" && (fallbacks.get(id)?.reloading === true || reloadOnce(id))) status = { ...status, status: "loading", error: null };
     if (!entry.status || !sameStatus(entry.status, status)) {
       entry.status = status;
       notify();
@@ -882,6 +935,14 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
         if (stale.slice(0, at) === id && Number(stale.slice(at + 1)) >= navigation.size) entryUrls.delete(stale);
       }
       entryUrls.set(key, navigation.url);
+      const fallback = fallbacks.get(id);
+      if (landed && intent.inPage === true && !intent.failed && navigation.sameDocument) {
+        fallbacks.set(id, { index: navigation.index, key: entryKey(navigation.url), reloaded: false, reloading: false });
+      } else if (fallback && (navigation.index !== fallback.index || entryKey(navigation.url) !== fallback.key)) {
+        fallbacks.delete(id);
+      } else if (fallback) {
+        fallback.reloading = false;
+      }
       if (landed) endIntent(id);
       // Any other navigation while an intent is open is a step of the page being left: the
       // context's history position follows it, and the intent's screen stays.
@@ -987,6 +1048,8 @@ interface Intent {
   suffix: number | undefined;
   /** The website did not fulfil it in time, or the context's document went. */
   failed: boolean;
+  /** The router asked the website to route inside its document. */
+  inPage?: boolean;
 }
 
 /** A screen with its `index`, which is not enumerable. */
@@ -1024,6 +1087,10 @@ function tableRoute(route: RouterRoute, onError: "applet" | "website" | undefine
 
 function guardOf(route: RouterRoute) {
   return route.query ? { pattern: route.pattern, query: route.query } : { pattern: route.pattern };
+}
+
+function sameOrigin(a: string, b: string): boolean {
+  try { return new URL(a).origin === new URL(b).origin; } catch { return false; }
 }
 
 function savedSession(router: unknown) {
