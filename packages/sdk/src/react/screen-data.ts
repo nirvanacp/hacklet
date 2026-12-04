@@ -126,7 +126,8 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
   // While the screen is in front and a required watch has no bound data, the router holds its page:
   // an empty read is not proof the page has nothing until `emptyWhen` says so.
   const active = useScreenActive();
-  const lacking = active && screenWaits(result.phase, values, required);
+  const waits = screenWaits(result.phase, values, required);
+  const lacking = active && waits;
   const context = handle.id;
   useEffect(() => {
     if (!lacking) return;
@@ -135,8 +136,11 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
     return () => needs.remove(context, token);
   }, [needs, context, lacking]);
 
-  // The debug log: the phase this visit shows, for `screen.shown`, and `screen.fresh` once.
+  // The debug log: the phase this visit shows, for `screen.shown`, and `screen.fresh` once, only
+  // from a read of the page itself: not the data a visit kept from an earlier `fresh`, nor an
+  // empty read that no `emptyWhen` proved empty.
   const phase = result.phase;
+  const read = phase === "empty" || (phase === "fresh" && !waits);
   useLayoutEffect(() => {
     if (!debug.on || !router) return;
     const visit = router.visit();
@@ -144,9 +148,9 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
     if (!screen || visit.key !== key || screen.key !== key) return;
     const log = visitLog(runtime, visit);
     log.phase = phase;
-    if (log.freshAt === null && (phase === "fresh" || phase === "empty")) log.freshAt = Date.now();
+    if (log.freshAt === null && read) log.freshAt = Date.now();
     logFresh(router, screen, visit, log, own !== null);
-  }, [runtime, router, own, key, phase]);
+  }, [runtime, router, own, key, phase, read]);
   return result;
 }
 
