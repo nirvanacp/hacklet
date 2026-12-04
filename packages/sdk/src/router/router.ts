@@ -221,7 +221,7 @@ interface Tracked {
   hold: (() => void) | null;
   /** The level `hold` asks for. */
   level: "awake" | "running" | null;
-  /** The visit the hold was first taken for and when, so a visit is not held past `HOLD_AWAKE_MAX_MS`. */
+  /** The visit (`key@startedAt`) the hold was first taken for and when, so a visit is not held awake past `HOLD_AWAKE_MAX_MS`. */
   held: { key: string; since: number } | null;
 }
 
@@ -764,9 +764,11 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     for (const [id, entry] of tracked) {
       const waiting = entry.status?.status === "loading" || intents.get(id)?.failed === false || needs.has(id);
       let level: "awake" | "running" | null = id === state.active && waiting ? "awake" : null;
-      if (level !== null && key !== null) {
+      // The limit counts per visit: a screen returned to, such as a tab root, is a new visit.
+      if (level !== null && key !== null && key === visitNow.key) {
+        const visit = `${key}@${visitNow.startedAt}`;
         const now = Date.now();
-        if (entry.held?.key !== key) entry.held = { key, since: now };
+        if (entry.held?.key !== visit) entry.held = { key: visit, since: now };
         else if (now - entry.held.since >= HOLD_AWAKE_MAX_MS && entry.level !== "awake") level = "running";
       }
       if (level === entry.level) continue;

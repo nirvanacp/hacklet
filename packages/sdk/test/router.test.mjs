@@ -170,6 +170,33 @@ describe("router", () => {
     router.destroy();
   });
 
+  test("the awake limit counts per visit, so a screen returned to is held awake again", async () => {
+    const realNow = Date.now;
+    let offset = 0;
+    Date.now = () => realNow() + offset;
+    try {
+      const { host, router } = await start({}, { limits: { activity: true } });
+      const holds = () => host.requests.filter(r => r.method === "context.hold").map(r => r.params.level);
+      const needs = router[Symbol.for("nirvanacp.sdk.router.needs")];
+      load(host, START);
+      await tick();
+      snapshot(host, "router:ready:feed", START, true);
+      await tick(5);
+      assert.deepEqual(holds(), ["awake", null]);
+      // Long after the first visit of the feed, the person leaves it and comes back.
+      offset += 31_000;
+      router.navigate({ screen: "saved" });
+      router.back();
+      assert.equal(router.screen().key, "primary:0");
+      needs.add("primary", Symbol("screen"));
+      await tick();
+      assert.deepEqual(holds(), ["awake", null, "awake"]);
+      router.destroy();
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
   test("a visit starts with each screen and names what started it", async () => {
     const { host, router } = await start();
     load(host, START);
