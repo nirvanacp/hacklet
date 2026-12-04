@@ -25,7 +25,6 @@ import { holds, runSequence, validateDeadline, validateEvidence, validateInput, 
 import { trackView, type ViewTracker } from "./view.js";
 import { createWatches } from "./watch.js";
 import { debug, startPageDebug } from "./debug.js";
-import { originPath } from "../debug.js";
 
 const READS = new Set(["info", "read", "inspect", "watch.open", "watch.close", "watch.resync", "wait"]);
 const INPUTS = new Set(["click", "longPress", "hover", "unhover", "focus", "blur", "fill", "type", "press", "select", "check", "scroll", "submit", "attachFiles"]);
@@ -92,7 +91,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
   view.bind(generation);
   startPageDebug(connection);
   if (debug.on) {
-    debug.add("agent.start", { generation, url: originPath(location.href), readers: Object.keys(module?.readers ?? {}).length, commands: Object.keys(module?.commands ?? {}).length });
+    debug.add("agent.start", { generation, origin: location.origin, readers: Object.keys(module?.readers ?? {}).length, commands: Object.keys(module?.commands ?? {}).length });
   }
   const calls = new Map<string, Call>();
   let queue: Promise<void> = Promise.resolve();
