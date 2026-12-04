@@ -4,7 +4,7 @@ import type { Watch } from "../client/context.js";
 import type { EntitySpec } from "../client/entities.js";
 import { emptyWatchValue, type WatchValue } from "../client/watch.js";
 import { screenPhase, type ScreenData } from "./screen-phase.js";
-import { noSubscribe, StackScreenContext, useContextHandle, useGated, useRuntime } from "./runtime.js";
+import { noSubscribe, StackScreenContext, useContextHandle, useGated, useRuntime, useScreenActive } from "./runtime.js";
 
 export type { ScreenData, ScreenPhase } from "./screen-phase.js";
 
@@ -52,7 +52,7 @@ const EMPTY = emptyWatchValue();
  * reads again.
  */
 export function useScreenData<W extends Record<string, ScreenWatch>, D, S = undefined>(options: ScreenDataOptions<W, D, S>): ScreenData<D> {
-  const { router, watches: registry } = useRuntime();
+  const { router, watches: registry, needs } = useRuntime();
   const handle = useContextHandle(options.context);
   const own = useContext(StackScreenContext);
   const select = useRef(options.select);
@@ -106,6 +106,17 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
   }
 
   const required = useMemo(() => parsed.filter(([, , , , , , needed]) => needed).map(([name]) => name), [parsed]);
+
+  // While the screen is in front and a required watch has no bound value, the router holds its page awake.
+  const active = useScreenActive();
+  const lacking = active && required.some(name => values[name]?.bound !== true);
+  const context = handle.id;
+  useEffect(() => {
+    if (!lacking) return;
+    const token = Symbol("need");
+    needs.add(context, token);
+    return () => needs.remove(context, token);
+  }, [needs, context, lacking]);
   const result = useMemo(() => {
     const out = screenPhase<D, S>({
       route: route ? { status: route.status, error: route.error } : null,

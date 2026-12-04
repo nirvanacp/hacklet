@@ -26,6 +26,7 @@ import { debug } from "../client/debug.js";
 import type { Watch } from "../client/context.js";
 import type { Genesis } from "../client/session.js";
 import { createBudget } from "./budget.js";
+import { createNeeds, type Needs } from "./needs.js";
 
 /** A route of the router's table. The first route whose pattern and query keys match a URL on a declared origin wins. */
 export interface RouterRoute {
@@ -198,6 +199,19 @@ interface Tracked {
   gone: boolean;
   /** Releases the hold that keeps the page awake while the user waits for it to load. */
   hold: (() => void) | null;
+  /** The visit the hold was first taken for and when, so a visit is not held past `HOLD_AWAKE_MAX_MS`. */
+  held: { key: string; since: number } | null;
+}
+
+/** How long the host keeps an "awake" hold at full speed; the router does not renew one past it for the same visit. */
+const HOLD_AWAKE_MAX_MS = 30_000;
+
+/** Where a router keeps its needs; a registered symbol, so a router from another bundle of the SDK has it too. */
+const NEEDS = Symbol.for("nirvanacp.sdk.router.needs");
+
+/** The router's registry of screens waiting for data; internal to the React bindings. */
+export function needsOf(router: Router): Needs | undefined {
+  return (router as Router & { [NEEDS]?: Needs })[NEEDS];
 }
 
 /**
@@ -439,6 +453,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     };
     intents.set(id, intent);
     pendingChanged = true;
+    holdLoading();
     budget.start(`intent:${id}`, limits.documentReadyMs, () => {
       if (failIntent(id, intent)) notify();
     });
@@ -451,6 +466,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     budget.cancel(`intent:${id}`);
     intents.delete(id);
     pendingChanged = true;
+    holdLoading();
     return true;
   }
 
@@ -469,6 +485,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     intent.failed = true;
     intent.status = { ...intent.status, status: "error", error: { code: "NOT_READY", message: "The page did not arrive" } };
     pendingChanged = true;
+    holdLoading();
     return true;
   }
 
@@ -640,13 +657,26 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   /** The account the latest report named: its value as JSON, `false` when signed out, undefined until known. */
   let account: string | false | undefined;
 
+  const needs = createNeeds();
+  stops.push(needs.subscribe(() => holdLoading()));
+
   /**
-   * Holds the active context awake while its route loads within its deadline, so a page the user
-   * waits for runs at full speed. Every other context runs as much as Genesis decides.
+   * Holds the active context awake within its readiness deadline while its route loads, a
+   * navigation of it is open, or its shown screen waits for a required watch, so a page the user
+   * waits for runs at full speed. A visit is held for at most `HOLD_AWAKE_MAX_MS` in all. Every
+   * other context runs as much as Genesis decides.
    */
   function holdLoading() {
+    if (destroyed) return;
+    const key = currentScreen()?.key ?? null;
     for (const [id, entry] of tracked) {
-      const wanted = id === state.active && entry.status?.status === "loading" && state.contexts[id]?.page.expired === false;
+      const waiting = entry.status?.status === "loading" || intents.get(id)?.failed === false || needs.has(id);
+      let wanted = id === state.active && state.contexts[id]?.page.expired === false && waiting;
+      if (wanted && !entry.hold && key !== null) {
+        const now = Date.now();
+        if (entry.held?.key !== key) entry.held = { key, since: now };
+        else if (now - entry.held.since >= HOLD_AWAKE_MAX_MS) wanted = false;
+      }
       if (wanted && !entry.hold) entry.hold = genesis.context(id).hold("awake");
       if (!wanted && entry.hold) {
         entry.hold();
@@ -789,7 +819,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   }));
   for (const id of contextIds) {
     const context = genesis.context(id);
-    const entry: Tracked = { routeId: null, ready: null, stopReady: null, account: null, sent: "", status: null, gone: false, hold: null };
+    const entry: Tracked = { routeId: null, ready: null, stopReady: null, account: null, sent: "", status: null, gone: false, hold: null, held: null };
     tracked.set(id, entry);
     if (options.account) {
       entry.account = context.watch(ACCOUNT_WATCH, options.account.signedIn);
@@ -841,7 +871,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   transition = { seq: 0, kind: "none", from: null, to: currentScreen() };
   recordedRevealed = revealedNow();
 
-  return {
+  const router: Router = {
     get state() { return state; },
     get version() { return version; },
     get transition() { return transition; },
@@ -890,6 +920,8 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       listeners.clear();
     },
   };
+  Object.defineProperty(router, NEEDS, { value: needs });
+  return router;
 }
 
 /** Reports a navigation the router started and Genesis refused; a retired applet needs no report. */

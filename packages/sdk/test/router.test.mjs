@@ -135,6 +135,25 @@ describe("router", () => {
     router.destroy();
   });
 
+  test("the active page is held awake while it loads and while its screen waits for a required watch", async () => {
+    const { host, router } = await start({}, { limits: { activity: true } });
+    const holds = () => host.requests.filter(r => r.method === "context.hold").map(r => r.params.level);
+    const needs = router[Symbol.for("nirvanacp.sdk.router.needs")];
+    load(host, START);
+    await tick();
+    assert.deepEqual(holds(), ["awake"]);
+    const token = Symbol("screen");
+    needs.add("primary", token);
+    snapshot(host, "router:ready:feed", START, true);
+    await tick(5);
+    assert.equal(router.status().status, "ready");
+    assert.deepEqual(holds(), ["awake"]);
+    needs.remove("primary", token);
+    await tick();
+    assert.deepEqual(holds(), ["awake", null]);
+    router.destroy();
+  });
+
   test("a navigation holds its screen through the steps of the page being left", async () => {
     const { host, router } = await start();
     load(host, START);
