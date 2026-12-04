@@ -42,14 +42,17 @@ export interface RouterRoute {
   requiresAccount?: boolean;
   /** The website is shown for this route, whatever the page reports. */
   website?: boolean;
-  /** The applet screen stays for an `error` status and for a `loading` status past its deadline. */
-  onError?: "applet";
+  /**
+   * What an `error` status and a `loading` status past its deadline show: `"applet"` keeps the
+   * applet screen, which draws its own loading and error states; `"website"` shows the website.
+   */
+  onError?: "applet" | "website";
 }
 
 export interface RouterOptions {
   routes: RouterRoute[];
-  /** The `onError` of every route that sets none: `"applet"` keeps the applet screens up for errors and slow pages. */
-  onError?: "applet";
+  /** The `onError` of every route that sets none. Default `"applet"`: the applet screens stay up for errors and slow pages. */
+  onError?: "applet" | "website";
   /** Overlay screens: applet screens with no website page. */
   screens?: string[];
   account?: {
@@ -854,13 +857,12 @@ function kindOf(
   return depth(to) > depth(from) ? "push" : depth(to) < depth(from) ? "pop" : "replace";
 }
 
-function tableRoute(route: RouterRoute, onError: "applet" | undefined): TableRoute {
+function tableRoute(route: RouterRoute, onError: "applet" | "website" | undefined): TableRoute {
   const out: TableRoute = { id: route.id, pattern: route.pattern, screen: route.screen ?? route.id };
   if (route.query) out.query = route.query;
   if (route.context !== undefined) out.context = route.context;
   if (route.website) out.website = true;
-  const fallback = route.onError ?? onError;
-  if (fallback) out.onError = fallback;
+  out.onError = route.onError ?? onError ?? "applet";
   return out;
 }
 

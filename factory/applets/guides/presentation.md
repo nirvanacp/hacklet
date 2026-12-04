@@ -18,12 +18,10 @@ The router's default table:
 | Context state | What shows |
 | --- | --- |
 | A ready page on a route | The applet screen |
-| A route page that is loading, within 15 seconds | The applet screen, with its skeleton or the last copy |
-| A route page still loading after 15 seconds | The website |
-| A route page in `error` while the last copy of that entry is still shown, within the deadline | The applet screen, with an inline error |
-| Any other `error` | The website |
+| A route page that is loading | The applet screen, with its skeleton or the last copy; past the 15-second deadline, its own error state |
+| A route page in `error` | The applet screen, with an inline error over the last copy or its own error state |
 | A route with `requiresAccount` while the account watch reads signed out (`auth`) | The website, at the router's `account.signInUrl` when it returns one |
-| A route with `onError: "applet"` (or every route, with `RouterOptions.onError: "applet"`) that is loading past the deadline or in error | The applet screen, with its own error state |
+| A route with `onError: "website"` (or every route, with `RouterOptions.onError: "website"`) that is loading past the deadline, or in `error` with no last copy shown within the deadline | The website |
 | A route with `website: true`, a URL with no route, or another origin | The website |
 | The user chose View website | The website, until Done |
 
@@ -82,7 +80,7 @@ Each watch keeps the last ready copy of each history entry (up to 16 per context
 
 - Render stale content normally with an unobtrusive refreshing state: `aria-busy` on the scroll container and a thin progress bar under the header that appears after a short delay (see [motion](motion.md#loaders)). Do not replace it with a skeleton.
 - Disable controls that act on the page while it is stale; the records may no longer match what the site shows.
-- When the reload fails, keep the stale content and show a short inline error ("Couldn't refresh. Showing the last copy."). After the deadline the website takes over, unless the route sets `onError: "applet"`.
+- When the reload fails, keep the stale content and show a short inline error ("Couldn't refresh. Showing the last copy."). The screen keeps the copy after the deadline; with `onError: "website"` the website takes over then.
 
 ## Errors
 
@@ -95,7 +93,7 @@ When a context starts showing the website, the shell reveals that context's page
 - A signed-out user who opens a page that needs an account sees the site's sign-in. Done or Back leaves it and returns past the page that needed the account. When nothing is behind it, because the first context's start page needs the account, Done leaves the applet. After signing in, the applet screen returns on its own.
 - A link to a page the applet does not customize opens the website in the same session, with the same history. Back goes to the previous entry, which shows the applet screen again if it has a route.
 - A link shared from another app shows the applet screen when it matches a route, like any other navigation, and the website otherwise (see [navigation](navigation.md#links-from-other-apps)).
-- A page that never becomes ready shows the website after 15 seconds. Fix the route's `ready` read rather than hiding this.
+- A page that never becomes ready stays on the applet screen, which shows its error state after the 15-second deadline (the website, with `onError: "website"`). Fix the route's `ready` read rather than hiding this.
 - While the website or a window it opened covers the applet, Genesis does not draw the applet's page. While the page is quiet its document is hidden (`document.visibilityState` is `hidden`), so animations and `requestAnimationFrame` pause and timers run at most about once a second; scripts and messages keep running. Genesis runs the page in full for about two seconds whenever a message reaches it, and at least every 30 seconds: the document then reports `visible` but still draws nothing, so `requestAnimationFrame` callbacks wait. Do not read `visibilityState` to learn whether the applet is covered; `useRouter().revealed` says that. A script animation (`element.animate`) that starts or is still running when the page is hidden never ends by itself, so end it with `finish()`, as `ScreenStack` does with its own motion. The page draws again when the applet's screen returns.
 
 ## Motion

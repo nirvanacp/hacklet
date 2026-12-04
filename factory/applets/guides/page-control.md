@@ -367,7 +367,7 @@ The client waits up to `limits.actionTimeoutMs` for the destination to bind. A d
 | The website changes many rows at once | The agent batches changes and splits large patches. |
 | A patch is lost or out of order | The client asks for a fresh snapshot. |
 | The user goes Back | The watch shows its earlier copy as stale until the new snapshot. |
-| The page never binds | The router shows the website after `limits.documentReadyMs`, or the applet's error screen with `onError: "applet"`. |
+| The page never binds | The router shows the applet's error screen after `limits.documentReadyMs`, or the website with `onError: "website"`. |
 | The website needs sign-in | A route with `requiresAccount` reports `auth`; protected fields are never read or written. |
 | A link leads to an undeclared origin | No agent runs there; the page shows as the website. |
 | The applet UI reloads | Every context gets `reset`, and watches open again when the contexts bind. |

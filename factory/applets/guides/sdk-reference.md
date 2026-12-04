@@ -278,7 +278,7 @@ The router helper keeps the Genesis presentation rules in code. Per context it d
 | Export | Signature | Purpose |
 | --- | --- | --- |
 | `createRouter` | `createRouter(genesis: Genesis, options: RouterOptions): Router` | Starts the router over a connected client. |
-| `RouterOptions` | `{ routes, screens?, account?, decide?, onError?, viewTransitions? }` | The route table, the overlay screen ids, how to tell the signed-in state (`{ signedIn: ReadSpec, signInUrl?(url) }`), an optional replacement for the presentation rules, `onError: "applet"` as the default of every route that sets none, and `viewTransitions: true` to cross-fade screen changes with the View Transitions API. Off by default; it never runs under reduced motion or while the website shows. Leave it off with a `ScreenStack`, which animates screens itself. |
+| `RouterOptions` | `{ routes, screens?, account?, decide?, onError?, viewTransitions? }` | The route table, the overlay screen ids, how to tell the signed-in state (`{ signedIn: ReadSpec, signInUrl?(url) }`), an optional replacement for the presentation rules, `onError` as the default of every route that sets none (`"applet"` when unset), and `viewTransitions: true` to cross-fade screen changes with the View Transitions API. Off by default; it never runs under reduced motion or while the website shows. Leave it off with a `ScreenStack`, which animates screens itself. |
 | `RouterRoute` | `{ id, pattern, query?, screen?, context?, ready?, requiresAccount?, website?, onError? }` | One route. The first route whose pattern and query keys match a URL wins. `ready` is a read whose truthy value means the page is ready. `screen` defaults to the route id. |
 | `Router` | interface | `state`, `version`, `subscribe`, `screen()`, `transition`, `status(contextId?)`, `presentation(contextId?)`, `revealed()`, `navigate`, `select`, `back`, `reload`, `viewWebsite`, `done`, `setLeaveGuard`, `onConfirmLeave`, `onScrollToTop`, `onDone` and `destroy`. |
 | `NavigateTarget` | `{ url, context?, mode?, sameDocument?, skipGuard? }` or `{ screen, params?, mode?, skipGuard? }` | A website URL in a context, or an overlay screen (`push`, `replace` or `root`). `skipGuard: true` navigates without asking the leave guard, which the navigation clears. |
@@ -459,7 +459,7 @@ function PlaybackHold() {
 | Message between a document and the host | `messageMaxBytes` | 256 KiB |
 | Request deadline | `rpcDeadlineMs` | 15 s |
 | Input or sequence | `actionTimeoutMs` | 15 s |
-| Route ready deadline | `documentReadyMs` | 15 s, after which the router shows the website for a page still loading |
+| Route ready deadline | `documentReadyMs` | 15 s, after which a page still loading counts as late: the applet screen shows its error state, or the website with `onError: "website"` |
 | Back answer | `backAnswerMs` | 300 ms, after which the shell leaves the applet |
 | Stale copies kept for Back | `historyEntriesMax` | 16 history entries per context |
 | Input calls per context | `inputBurst`, `inputRefillMs` | 20 at once, then one more per second; over it an input is `failed` with `RATE_LIMITED` |

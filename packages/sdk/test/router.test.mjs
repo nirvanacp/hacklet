@@ -91,8 +91,20 @@ describe("router", () => {
     router.destroy();
   });
 
-  test("a page that stays loading past the deadline shows the website", async () => {
+  test("a page that stays loading past the deadline keeps the applet screen by default", async () => {
     const { host, router } = await start();
+    load(host, `${ORIGIN}/item?id=7`);
+    await tick();
+    assert.equal(router.presentation(), "custom");
+    await tick(READY_MS + 20);
+    assert.equal(router.presentation(), "custom");
+    assert.equal(router.status().status, "loading");
+    assert.ok(!host.methods().includes("context.reveal"));
+    router.destroy();
+  });
+
+  test("with onError: \"website\" a page that stays loading past the deadline shows the website", async () => {
+    const { host, router } = await start({ onError: "website" });
     load(host, `${ORIGIN}/item?id=7`);
     await tick();
     assert.equal(router.presentation(), "custom");

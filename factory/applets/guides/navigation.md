@@ -40,7 +40,7 @@ Routes match in order: the first route whose `pattern` and `query` keys match a 
 | `ready` | A read whose truthy value says the page is ready; without it, a bound page is ready |
 | `requiresAccount` | A signed-out account shows the website's sign-in instead of the screen |
 | `website: true` | The route is known but always shows the website |
-| `onError: "applet"` | The screen stays up on error and past the loading deadline, and shows its own error state. `RouterOptions.onError: "applet"` makes it the default of every route that sets none |
+| `onError` | `"applet"` (the default) keeps the screen up on error and past the loading deadline, where it shows its own error state. `"website"` shows the website then. `RouterOptions.onError` sets it for every route that sets none |
 
 `account.signedIn` is a read whose value names the account while signed in, such as the user name, `false` while signed out, and `null` while the page does not say. A `one` read without a match and an empty list read count as `null`, so a read that can see a signed-out page should return `false` there. The router compares account values by their JSON value, and any other value counts as another account. Return a value that stays the same while the same person is signed in; a plain `true` works but cannot tell two accounts apart. A page that shows nothing about the account keeps the account already known. `account.signInUrl` turns a URL that needs the account into the site's sign-in URL, or returns `null`.
 

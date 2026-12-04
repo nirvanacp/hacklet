@@ -65,8 +65,8 @@ Do not post, comment, message, follow, vote, purchase or change account settings
 | A link to a page without a route, then Done | The website, then the previous entry |
 | A link to another origin | The website in the same context; Back returns |
 | View website from the menu, then Done | The same page as the website, then the screen again |
-| A page that never becomes ready | The skeleton, then the website after 15 seconds |
-| Reload fails over a stale copy | The copy with an inline error, then the website after the deadline |
+| A page that never becomes ready | The skeleton, then the screen's error state after 15 seconds |
+| Reload fails over a stale copy | The copy with an inline error, kept after the deadline |
 | Reselect the current tab, off and on its start page | The start page; then scroll to top |
 | An action whose evidence does not appear | The `unknown` message, not a success |
 | Forward, then Back with the system gesture | A push, then a pop over the stale copy; no copy stays on screen and Back answers at once |

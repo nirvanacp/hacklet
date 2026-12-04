@@ -364,7 +364,7 @@ A `RouterRoute`:
 | `ready?` | A read; the page is ready once its value is truthy. Without it, a bound page is ready |
 | `requiresAccount?` | The page reports `auth` while `account.signedIn` is falsy, and the router opens `signInUrl` |
 | `website?` | Always shows the website for this route |
-| `onError?: "applet"` | Keeps the applet screen on an error, or while loading past its deadline |
+| `onError?: "applet" \| "website"` | What an error, or a page loading past its deadline, shows: the applet screen (`"applet"`, the default) or the website |
 
 The `Router`:
 
@@ -419,7 +419,7 @@ When none of these applies, Android Back leaves the applet. In-app `back()` neve
 
 ### Presentation
 
-By default a context shows the applet's screen when its URL matches a route and its page is ready or still loading within its deadline. It shows the website when no route matches, when the route says `website`, when the user chose View website, or when the page fails or stays loading past its deadline (unless `onError: "applet"`).
+By default a context shows the applet's screen when its URL matches a route and its page is ready or still loading within its deadline. It shows the website when no route matches, when the route says `website`, when the user chose View website, or, for a route with `onError: "website"`, when the page fails or stays loading past its deadline. Otherwise the applet screen stays and draws its own loading and error states.
 
 ## API: `@nirvanacp/sdk/react`
 

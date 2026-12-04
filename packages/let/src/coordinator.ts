@@ -25,8 +25,12 @@ export type Presentation = "custom" | "website";
 export interface TableRoute extends Route {
   /** The website is shown for this route, whatever the page reports. */
   website?: boolean;
-  /** The applet screen stays for an `error` status and for a `loading` status past its deadline. */
-  onError?: "applet";
+  /**
+   * What an `error` status and a `loading` status past its deadline show. `"applet"`, the
+   * default, keeps the applet screen, which draws its own loading and error states; `"website"`
+   * shows the website.
+   */
+  onError?: "applet" | "website";
 }
 
 /** The fields the coordinator reads: the manifest's origins and contexts, and the router helper's routes and screens. */
@@ -138,9 +142,10 @@ function freshContext(id: string, url: string | null): ContextState {
 /**
  * Presentation of one context. A pin always shows the website, and so does a route marked
  * `website`. Otherwise a URL with a route shows the applet screen while its page is ready, while
- * it loads within the deadline, and on error while a stale page exists within the deadline;
- * everything else shows the website. A route with `onError: "applet"` keeps the applet screen
- * on error and past the deadline, so the applet shows its own error state.
+ * it loads, and on error, so the applet shows its own loading and error states. A route with
+ * `onError: "website"` shows the website instead once a loading page passes its deadline, and
+ * on error unless a stale page exists within the deadline. `auth`, `unsupported` and a URL with
+ * no route show the website.
  */
 export function presentation(context: ContextState, table: Pick<RouteTable, "origins" | "routes">): Presentation {
   if (context.pin !== "none") return "website";
@@ -149,7 +154,7 @@ export function presentation(context: ContextState, table: Pick<RouteTable, "ori
   if (match.kind !== "route") return "website";
   const route = table.routes.find(r => r.id === match.routeId);
   if (route?.website) return "website";
-  const keep = route?.onError === "applet";
+  const keep = route?.onError !== "website";
   const { status, stale, expired } = context.page;
   if (status === "ready") return "custom";
   if (status === "loading") return expired && !keep ? "website" : "custom";
