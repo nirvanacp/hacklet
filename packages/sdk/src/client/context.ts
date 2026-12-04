@@ -241,6 +241,9 @@ export interface ContextHandle {
   forget(options?: { current?: boolean; keepInputs?: boolean }): void;
 }
 
+/** The handle's internal call that ends its watches' expectation; a registered symbol, so the router bundle has it too. */
+const EXPECT_NOTHING = Symbol.for("nirvanacp.sdk.context.expectNothing");
+
 /** The handle and the event entry points the session calls. */
 export interface ContextControl {
   handle: ContextHandle;
@@ -1091,6 +1094,9 @@ export function createContext(id: string, startUrl: string, session: Session, en
     resync: resyncAll,
     forget,
   };
+
+  // For the router: a navigation it started ended without a commit, so the watches present the current page again.
+  Object.defineProperty(handle, EXPECT_NOTHING, { value: () => expectAll(null) });
 
   return {
     handle,

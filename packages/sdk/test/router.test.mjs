@@ -277,6 +277,76 @@ describe("router", () => {
     router.destroy();
   });
 
+  test("Back lands on the first commit below where it started, even after a late step forward", async () => {
+    const { host, router } = await start();
+    load(host, START);
+    await tick();
+    router.navigate({ url: "/item?id=9" });
+    load(host, `${ORIGIN}/item?id=9`, { index: 1, size: 2 });
+    await tick();
+    router.back();
+    assert.equal(router.screen().key, "primary:0");
+    // A push the page committed before Back reaches the SDK first; Back then returns to index 1.
+    load(host, `${ORIGIN}/item?id=10`, { index: 2, size: 3 });
+    load(host, `${ORIGIN}/item?id=9`, { index: 1, size: 3 });
+    await tick(READY_MS + 20);
+    assert.deepEqual(router.screen(), { key: "primary:1", id: "item", params: { id: "9" }, context: "primary", overlay: false });
+    assert.notEqual(router.status().error?.code, "NOT_READY");
+    router.destroy();
+  });
+
+  test("Back during an open or failed navigation takes it back, and Retry tries the navigation again", async () => {
+    const { host, router } = await start();
+    load(host, START);
+    await tick();
+    const answers = () => host.requests.filter(r => r.method === "back.handled").map(r => r.params.handled);
+    router.navigate({ url: "/item?id=4" });
+    assert.equal(router.screen().id, "item");
+    host.event("back", {});
+    await tick();
+    assert.deepEqual(answers(), [true]);
+    assert.equal(router.screen().id, "feed");
+    assert.ok(!host.methods().includes("context.back"));
+
+    router.navigate({ url: "/item?id=4" });
+    await tick(READY_MS + 20);
+    assert.equal(router.status().error.code, "NOT_READY");
+    router.reload();
+    const navigates = host.requests.filter(r => r.method === "context.navigate").map(r => r.params.url);
+    assert.deepEqual(navigates, [`${ORIGIN}/item?id=4`, `${ORIGIN}/item?id=4`, `${ORIGIN}/item?id=4`]);
+    assert.ok(!host.methods().includes("context.reload"));
+    host.event("back", {});
+    await tick();
+    assert.deepEqual(answers(), [true, true]);
+    assert.equal(router.screen().id, "feed");
+    router.destroy();
+  });
+
+  test("a second tap on a link whose navigation is open sends nothing", async () => {
+    const { host, router } = await start();
+    load(host, START);
+    await tick();
+    router.navigate({ url: "/item?id=4" });
+    router.navigate({ url: "/item?id=4" });
+    await tick();
+    assert.equal(host.requests.filter(r => r.method === "context.navigate").length, 1);
+    router.destroy();
+  });
+
+  test("a replace intent keeps its new screen key when the page arrives", async () => {
+    const { host, router } = await start();
+    load(host, `${ORIGIN}/item?id=1`);
+    await tick();
+    assert.equal(router.screen().key, "primary:0");
+    router.navigate({ url: "/item?id=2", mode: "replace" });
+    const key = router.screen().key;
+    assert.match(key, /^primary:0\.\d+$/);
+    load(host, `${ORIGIN}/item?id=2`);
+    await tick();
+    assert.deepEqual([router.screen().key, router.screen().params.id], [key, "2"]);
+    router.destroy();
+  });
+
   test("an unrouted URL and a website route show the website at once", async () => {
     const { host, router } = await start();
     load(host, `${ORIGIN}/reply?id=1`);

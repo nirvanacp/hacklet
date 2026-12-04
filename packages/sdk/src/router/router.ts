@@ -23,7 +23,7 @@ import {
 } from "@nirvanacp/let";
 import { GenesisError } from "../bridge.js";
 import { debug } from "../client/debug.js";
-import type { Watch } from "../client/context.js";
+import type { ContextHandle, Watch } from "../client/context.js";
 import type { Genesis } from "../client/session.js";
 import { createBudget } from "./budget.js";
 import { createNeeds, type Needs } from "./needs.js";
@@ -175,6 +175,7 @@ export interface Router {
    * first entry of a context off its start page it returns to that start page.
    */
   back(): void;
+  /** Reloads the context's page; when a navigation of it failed (`NOT_READY`), tries that navigation again. */
   reload(contextId?: string): void;
   /** Shows the website of the context, the active one by default, until `done`. */
   viewWebsite(contextId?: string): void;
@@ -230,6 +231,9 @@ const HOLD_AWAKE_MAX_MS = 30_000;
 
 /** Where a router keeps its needs; a registered symbol, so a router from another bundle of the SDK has it too. */
 const NEEDS = Symbol.for("nirvanacp.sdk.router.needs");
+
+/** The context handle's internal call that ends its watches' expectation; a registered symbol, as `NEEDS`. */
+const EXPECT_NOTHING = Symbol.for("nirvanacp.sdk.context.expectNothing");
 
 /** The router's registry of screens waiting for data; internal to the React bindings. */
 export function needsOf(router: Router): Needs | undefined {
@@ -528,7 +532,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     const status: RouteStatus = { ...current, status: "loading", routeId: route.id, params: match.params, stale: false, error: null, url: target };
     const suffix = kind === "replace" ? ++replaces : replaced.get(`${id}:${index}`);
     const intent: Intent = {
-      context: id, kind, key: kind === "back" ? null : entryKey(target), index, generation: context.generation,
+      context: id, kind, key: kind === "back" ? null : entryKey(target), index, from: context.index, generation: context.generation,
       screen: match.screen, params: match.params, status, suffix, failed: false,
     };
     intents.set(id, intent);
@@ -550,6 +554,22 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     return true;
   }
 
+  /**
+   * Drops the context's open or failed intent without a commit, such as on Back: its screen goes,
+   * the watches present the page the context is on again, and the coordinator hears of that page.
+   */
+  function cancelIntent(id: string) {
+    if (!endIntent(id)) return;
+    expectNothing(id);
+    update(id);
+    if (pendingChanged) notify();
+  }
+
+  /** Tells the context's watches that no navigation is coming, so they present its current page again. */
+  function expectNothing(id: string) {
+    (genesis.context(id) as ContextHandle & { [EXPECT_NOTHING]?: () => void })[EXPECT_NOTHING]?.();
+  }
+
   /** Ends `intent` when it is still the context's. */
   function dropIntent(id: string, intent: Intent | null): boolean {
     return intent !== null && intents.get(id) === intent && endIntent(id);
@@ -569,9 +589,13 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     return true;
   }
 
-  /** Whether `navigation` is the page `intent` waits for. */
+  /**
+   * Whether `navigation` is the page `intent` waits for. A Back lands on the first commit below the
+   * index it started from, even when a step of the page being left moved history first.
+   */
   function lands(intent: Intent, navigation: ContextNavigated): boolean {
     if (intent.key !== null && entryKey(navigation.url) === intent.key) return true;
+    if (intent.kind === "back" && navigation.index < intent.from) return true;
     if (navigation.index !== intent.index) return false;
     return intent.kind !== "replace" || navigation.generation !== intent.generation;
   }
@@ -614,6 +638,12 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
    */
   function back(fromHost: boolean): boolean {
     askVisit("back");
+    // Back while a push or replace is open, or failed, takes back that navigation: its screen goes.
+    const open = intents.get(state.active);
+    if (state.overlay.length === 0 && open && open.kind !== "back") {
+      cancelIntent(state.active);
+      return true;
+    }
     let handled = true;
     for (const effect of dispatch({ type: "back" })) {
       if (effect.type === "leave") handled = !fromHost && backToStart();
@@ -685,6 +715,14 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
 
   function navigate(target: NavigateTarget) {
     askVisit("navigate");
+    if (!("screen" in target)) {
+      // A second tap on a link whose navigation is still open adds nothing.
+      const base = state.contexts[state.active]?.url ?? manifest.contexts[0].startUrl;
+      let url: string | null = null;
+      try { url = new URL(target.url, base).href; } catch { /* reported below */ }
+      const open = url === null ? undefined : intents.get(target.context ?? defaultContext(url));
+      if (url !== null && open && !open.failed && open.key === entryKey(url)) return;
+    }
     const ask = target.skipGuard === true ? (go: () => void) => { go(); } : guarded;
     if ("screen" in target) {
       if (!table.screens.includes(target.screen)) throw new GenesisError("NOT_FOUND", `No screen ${target.screen}`);
@@ -930,6 +968,8 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       const key = `${id}:${navigation.index}`;
       // A failed intent waits for nothing any more: the next navigation ends it.
       const landed = intent !== undefined && (intent.failed || lands(intent, navigation));
+      // A step of the page being left that moved history forward raises the index a Back starts from.
+      if (intent && !landed && intent.kind === "back") intent.from = Math.max(intent.from, navigation.index);
       // The replacing page arrived: its entry keeps the intent screen's key.
       if (landed && intent.kind === "replace" && intent.index === navigation.index) replaced.set(key, intent.suffix!);
       // A new entry at an index drops the suffix of the entry it took the place of.
@@ -993,7 +1033,16 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     navigate,
     select,
     back: () => { back(false); },
-    reload: id => { genesis.context(id ?? state.active).reload().catch(failed("reload")); },
+    reload: id => {
+      const target = id ?? state.active;
+      const open = intents.get(target);
+      // Retry on a navigation that failed tries that navigation again, not the page being left.
+      if (open?.failed && open.kind !== "back") {
+        dispatch({ type: "navigate.url", url: open.status.url, context: target, mode: open.kind, ...(open.inPage ? { sameDocument: true } : {}) });
+        return;
+      }
+      genesis.context(target).reload().catch(failed("reload"));
+    },
     viewWebsite: id => { viewWebsite(id ?? state.active); },
     done: id => { done(id ?? state.active); },
     setLeaveGuard: message => { dispatch({ type: "guard", guard: message === null ? null : { message } }); },
@@ -1044,6 +1093,8 @@ interface Intent {
   key: string | null;
   /** The history index the target entry will have: start + 1, start, or start - steps. */
   index: number;
+  /** The context's history index when the intent started, raised by later forward steps; a Back lands below it. */
+  from: number;
   /** The context's generation when the intent started. */
   generation: number;
   /** What the router shows meanwhile: the target's screen, params and status. */
