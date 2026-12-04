@@ -78,6 +78,35 @@ export interface InputCallOptions extends InputOptions {
   navigates?: boolean;
 }
 
+/** Options of a page module command. */
+export interface CommandOptions {
+  target?: Locator;
+  expect?: Expect;
+  navigates?: boolean;
+  /** Deprecated name of `deadlineMs`; still read when `deadlineMs` is absent. */
+  timeoutMs?: number;
+  /** The command settles within this long, whatever the page does. Default and maximum: `limits.actionTimeoutMs`. */
+  deadlineMs?: number;
+  /**
+   * What a navigation or a page that is not ready does to the command. "cancel" (the default)
+   * settles it as `retry` at once; "retry" runs it once more on the next bound document, within
+   * the deadline. A command that reached the page is never sent twice.
+   */
+  onNavigate?: "cancel" | "retry";
+}
+
+/** `done`: the page ran it. `failed`: the page refused it. `retry`: nothing is known to have happened; the user may try again. */
+export type CommandOutcome = "done" | "failed" | "retry";
+
+export interface CommandResult<T = unknown> {
+  outcome: CommandOutcome;
+  value?: T;
+  code?: string;
+  message?: string;
+  /** The underlying result, for callers that need `completedSteps` or `partial`. */
+  action: ActionResult & { value?: T };
+}
+
 /** An input that has not settled yet, for optimistic display. */
 export interface PendingInput {
   op: PageOp;
@@ -162,8 +191,13 @@ export interface ContextHandle {
   attachFiles(target: Locator, files: ReadonlyArray<string | { id: string }>, options?: InputCallOptions & { via?: AttachVia }): Promise<ActionResult>;
   /** Steps in order inside the page; `navigate` and `submit` may only be last. */
   run(steps: Step[], options?: { until?: Evidence; navigates?: boolean; expect?: Expect; deadlineMs?: number; timeoutMs?: number }): Promise<ActionResult>;
-  /** A page module command. A command that returns a value answers `observed` with `value`. */
-  invoke<T = unknown>(command: string, args?: unknown, options?: { target?: Locator; expect?: Expect; navigates?: boolean; timeoutMs?: number }): Promise<ActionResult & { value?: T }>;
+  /**
+   * A page module command. A command that returns a value answers `observed` with `value`. It
+   * settles within its deadline (see `CommandOptions`); one cut short answers `unknown` with `DEADLINE`.
+   */
+  invoke<T = unknown>(command: string, args?: unknown, options?: CommandOptions): Promise<ActionResult & { value?: T }>;
+  /** A page module command, as `invoke`, with its result in the outcomes a screen acts on. Never rejects, never outlives its deadline. */
+  command<T = unknown>(command: string, args?: unknown, options?: CommandOptions): Promise<CommandResult<T>>;
 
   /** Inputs that have not settled, in call order; with `target`, only those whose target equals it. Stable until it changes. */
   pending(target?: Locator): readonly PendingInput[];
@@ -289,6 +323,8 @@ interface InputRecord {
   abort: (() => void) | null;
   /** `Date.now()` when the call started, for the debug log; 0 while the log is off. */
   started: number;
+  /** The settled result goes to the debug log; a command logs its own. */
+  log: boolean;
 }
 
 interface WatchEntry {
@@ -416,7 +452,10 @@ export function createContext(id: string, startUrl: string, session: Session, en
   function settle(record: InputRecord, result: ActionResult) {
     if (inputs.get(record.key) !== record) return;
     inputs.delete(record.key);
-    if (debug.on) debug.add("input", { context: id, op: record.op, ms: record.started ? Date.now() - record.started : null, outcome: result.outcome, code: result.code });
+    if (debug.on && record.log) {
+      const told = commandOutcome(result, "cancel");
+      debug.add("input", { context: id, op: record.op, ms: record.started ? Date.now() - record.started : null, outcome: told.outcome, code: told.code, tries: 1 });
+    }
     record.resolve(result);
     pendingChanged();
   }
@@ -435,7 +474,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
    * Runs an input operation. Identical pending calls share one promise; the promise never
    * rejects. A call that leaves the page is judged by its destination.
    */
-  function input(op: PageOp, args: Record<string, unknown>, options: { expect?: Expect; navigates?: boolean; timeoutMs?: number } = {}): Promise<ActionResult> {
+  function input(op: PageOp, args: Record<string, unknown>, options: { expect?: Expect; navigates?: boolean; timeoutMs?: number; log?: boolean } = {}): Promise<ActionResult> {
     const { expect, navigates, timeoutMs } = options;
     const key = JSON.stringify([op, args, expect ?? null, navigates ?? false]);
     const existing = inputs.get(key);
@@ -452,7 +491,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     let resolve!: (result: ActionResult) => void;
     const promise = new Promise<ActionResult>(done => { resolve = done; });
     const target = args.target === undefined ? null : JSON.stringify(args.target);
-    const record: InputRecord = { key, op, args, target, promise, resolve, judging: false, abort: null, started: debug.on ? Date.now() : 0 };
+    const record: InputRecord = { key, op, args, target, promise, resolve, judging: false, abort: null, started: debug.on ? Date.now() : 0, log: options.log !== false };
     inputs.set(key, record);
     pendingChanged();
 
@@ -508,6 +547,53 @@ export function createContext(id: string, startUrl: string, session: Session, en
       }
     }
     return { outcome: "observed" };
+  }
+
+  /**
+   * Runs a page module command within its deadline. With `onNavigate: "retry"`, a command that
+   * did not reach the page because it was not ready or was replaced runs again on the next bound
+   * document, as long as the deadline allows. A timer settles it at the deadline and the late answer is ignored.
+   */
+  function command<T>(name: string, args: unknown, options: CommandOptions = {}): Promise<CommandResult<T>> {
+    const { target, expect, navigates, onNavigate = "cancel" } = options;
+    const ms = Math.max(1, Math.min(options.deadlineMs ?? options.timeoutMs ?? limits.actionTimeoutMs, limits.actionTimeoutMs));
+    const started = Date.now();
+    const end = started + ms;
+    const callArgs = defined({ command: name, args, target });
+    let tries = 0;
+    let finished = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopWait: (() => void) | null = null;
+    return new Promise<CommandResult<T>>(resolve => {
+      const finish = (result: CommandResult<T>) => {
+        if (finished) return;
+        finished = true;
+        if (timer) clearTimeout(timer);
+        stopWait?.();
+        if (debug.on) debug.add("input", { context: id, op: "invoke", ms: Date.now() - started, outcome: result.outcome, code: result.code, tries });
+        resolve(result);
+      };
+      timer = setTimeout(() => {
+        const message = "The command did not finish in time";
+        finish({ outcome: "retry", code: "DEADLINE", message, action: { outcome: "unknown", code: "DEADLINE", message } });
+      }, ms);
+      const attempt = async () => {
+        for (;;) {
+          tries++;
+          const seen = boundCount;
+          const action = await input("invoke", callArgs, { expect, navigates, timeoutMs: Math.max(1, end - Date.now()), log: false }) as ActionResult & { value?: T };
+          if (finished) return;
+          const again = onNavigate === "retry" && action.outcome === "failed" && action.code !== undefined && RETRY.has(action.code);
+          if (!again) return finish(commandOutcome(action, onNavigate));
+          const next = action.code === "NOT_READY" && !state.bound ? () => state.bound : () => boundCount > seen && state.bound;
+          const arrived = await until(next, end - Date.now(), abort => { stopWait = abort; });
+          stopWait = null;
+          if (finished) return;
+          if (!arrived) return finish(commandOutcome(action, "retry"));
+        }
+      };
+      void attempt();
+    });
   }
 
   const inputArgs = (target: Locator | undefined, extra: Record<string, unknown>, options: InputCallOptions = {}) => {
@@ -972,10 +1058,8 @@ export function createContext(id: string, startUrl: string, session: Session, en
       const { expect, navigates, timeoutMs, until: evidence, deadlineMs } = options;
       return input("run", defined({ steps, until: evidence, navigates, deadlineMs }), { expect, navigates, timeoutMs });
     },
-    invoke: (command, args, options = {}) => {
-      const { target, expect, navigates, timeoutMs } = options;
-      return input("invoke", defined({ command, args, target }), { expect, navigates, timeoutMs }) as Promise<ActionResult & { value?: never }>;
-    },
+    invoke: (name, args, options) => command<never>(name, args, options).then(result => result.action),
+    command: command as ContextHandle["command"],
 
     pending,
     subscribePending(listener) {
@@ -1058,6 +1142,24 @@ export function createContext(id: string, startUrl: string, session: Session, en
 }
 
 /** The value of an input call as an outcome; a command's own value answers `observed` with `value`. */
+/** The outcome a screen acts on, for an input's result. */
+export function commandOutcome<T>(action: ActionResult & { value?: T }, onNavigate: "cancel" | "retry"): CommandResult<T> {
+  const told = { ...(action.message !== undefined ? { message: action.message } : {}), action };
+  switch (action.outcome) {
+    case "observed":
+      return { outcome: "done", ...(action.value !== undefined ? { value: action.value } : {}), ...told };
+    case "cancelled":
+      return { outcome: "failed", code: "CANCELLED", ...told };
+    case "unknown":
+      return { outcome: "retry", code: action.code === "DEADLINE" ? "DEADLINE" : "UNKNOWN", ...told };
+    default:
+      if (action.code !== undefined && RETRY.has(action.code)) {
+        return { outcome: "retry", code: onNavigate === "retry" ? "DEADLINE" : action.code, ...told };
+      }
+      return { outcome: "failed", ...(action.code !== undefined ? { code: action.code } : {}), ...told };
+  }
+}
+
 function asResult(op: PageOp, value: unknown): ActionResult & { value?: unknown } {
   if (isObject(value) && typeof value.outcome === "string") return value as unknown as ActionResult;
   if (op === "invoke") return { outcome: "observed", value };

@@ -186,7 +186,8 @@ The host also sends `inputBurst` and `inputRefillMs`, which limit inputs per sec
 | `select(target, { values?, labels? })`, `check(target, checked)`, `submit(target)` | Form inputs |
 | `attachFiles(target, files, { via? })` | Gives picked files to a file input, or drops or pastes them (`via`: `input`, `drop` or `paste`) |
 | `run(steps, { until?, navigates?, expect?, deadlineMs?, timeoutMs? })` | Runs several steps in order |
-| `invoke(command, args?, { target?, expect?, navigates?, timeoutMs? })` | Runs a command of the page module |
+| `invoke(command, args?, { target?, expect?, navigates?, deadlineMs?, onNavigate? })` | Runs a command of the page module, settled within `deadlineMs` |
+| `command(command, args?, options?)` | As `invoke`, answering `done`, `failed` or `retry`; never rejects, never outlives its deadline |
 | `call(op, args?, options?)` | Sends any page operation |
 | `pending(target?)`, `subscribePending(listener)`, `cancel()` | Inputs still under way |
 | `allow(kind)`, `onGrantEnded(listener)` | One-time grants, below |
@@ -439,6 +440,7 @@ By default a context shows the applet's screen when its URL matches a route and 
 | `useEntity(kind, key)` | The newest record of an entity filed by a watch with `entity`, from any context; re-renders only when it changes |
 | `useScreenData({ watches, select, emptyWhen?, seed?, context? })` | Opens a screen's watches and returns `{ phase, data, refreshing, error }`: `phase` is `auth`, `fresh`, `empty`, `error`, `stale`, `seed` or `loading`, the first that applies. A visit of the screen that reached `fresh` stays `fresh` while the page reads again |
 | `useCommand(name, contextId?)` | `(args, options) => Promise<ActionResult & { value? }>` that runs a page module command. It never rejects |
+| `useBoundedCommand(name, contextId?)` | `(args, options) => Promise<CommandResult>` with `outcome` `done`, `failed` or `retry`, settled within `deadlineMs` (default and maximum `limits.actionTimeoutMs`). `onNavigate: "retry"` runs a command that did not reach the page again on the next bound page |
 | `usePending(target?, contextId?)` | The inputs under way, for a target or all |
 | `useRouter()` | A `RouterView`: `active`, `screen`, `revealed`, `status`, `presentation`, `state`, `navigate`, `back`, `select`, `reload`, `viewWebsite`, `done`, `setLeaveGuard` and `onConfirmLeave`. Throws without a router |
 | `useRecords(collection, { storage? })` | `{ records, loading, error, put(key, value, expectedRevision?), remove(key), commit(batch) }` over `genesis.storage`. Writes are checked against revisions and run one at a time per key |

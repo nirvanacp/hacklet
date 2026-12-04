@@ -14,7 +14,7 @@ import {
 import { createRoot } from "react-dom/client";
 import type { ActionResult, ActivityLevel, FilesPick, GrantKind, GrantResult, Locator, ReadSpec } from "@nirvanacp/let";
 import type { PickedFile } from "./client/actions.js";
-import type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
+import type { CommandOptions, CommandResult, ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 import { connect, type ConnectOptions, type Genesis } from "./client/session.js";
 import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
 import { createRouter, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
@@ -177,21 +177,24 @@ export function useRecord<R = unknown>(watchId: string, key: string, contextId?:
   return useSyncExternalStore(useGated(subscribe), () => watches.get(handle.id, watchId)?.get().records[key] as R | undefined);
 }
 
-export interface CommandOptions {
-  target?: Locator;
-  expect?: Expect;
-  navigates?: boolean;
-  timeoutMs?: number;
-}
-
 /**
  * Runs a page module command in a context, the active one at call time by default. The promise
- * never rejects; identical pending calls share it.
+ * never rejects and settles within the command's deadline. Prefer `useBoundedCommand`.
  */
 export function useCommand<A = unknown, T = unknown>(name: string, contextId?: string) {
   const runtime = useRuntime();
   return useCallback((args?: A, options?: CommandOptions): Promise<ActionResult & { value?: T }> =>
     handleAt(runtime, contextId).invoke<T>(name, args, options), [runtime, name, contextId]);
+}
+
+/**
+ * Runs a page module command in a context, the active one at call time by default, and answers
+ * `done`, `failed` or `retry` within its deadline. The promise never rejects.
+ */
+export function useBoundedCommand<A = unknown, T = unknown>(name: string, contextId?: string) {
+  const runtime = useRuntime();
+  return useCallback((args?: A, options?: CommandOptions): Promise<CommandResult<T>> =>
+    handleAt(runtime, contextId).command<T>(name, args, options), [runtime, name, contextId]);
 }
 
 /** The inputs that have not settled in a context, only those on `target` when given; for optimistic display. */
@@ -728,7 +731,7 @@ export function useAppResume(callback: () => void) {
 
 export { createRouter } from "./router/router.js";
 export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouteStatus, ScreenTransition, TransitionKind } from "./router/router.js";
-export type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
+export type { CommandOptions, CommandOutcome, CommandResult, ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 export type { Genesis } from "./client/session.js";
 export { watchStatus } from "./client/watch.js";
 export { useScreenActive } from "./react/runtime.js";

@@ -353,6 +353,24 @@ const login = await hn.submit(css("form[action=login]"), {
 
 The client waits up to `limits.actionTimeoutMs` for the destination to bind. A destination that matches `url` and passes `read` is `observed`; one that matches `notUrl` is `failed` `REJECTED`; anything else is `unknown`. Without `expect`, an input that navigates answers `unknown`. Pass `navigates: true` on an input that leaves the page but is not `submit`, such as a click on a link.
 
+### Bounded commands
+
+`command(name, args?, options?)`, and `useBoundedCommand` in React, run a page module command and answer what a screen acts on:
+
+| Outcome | Meaning |
+| --- | --- |
+| `done` | The page ran the command; `value` is what it returned. |
+| `failed` | The page refused it (`code` says why), or it was cancelled (`CANCELLED`). |
+| `retry` | Nothing is known to have happened; the user may try again. `code` is `NOT_READY` or `CONTEXT_REPLACED` (the page was not there), `UNKNOWN` (it may have run) or `DEADLINE` (no answer in time). |
+
+The promise never rejects and settles within `deadlineMs`, at most and by default `limits.actionTimeoutMs`; an answer after that is ignored. `onNavigate: "retry"` runs a command that did not reach the page, because the page was not ready or was replaced, again on the next bound page within the deadline; the default `"cancel"` answers `retry` at once. A command that reached the page is never sent twice. `invoke` and `useCommand` keep their `ActionResult` and take the same options; one cut short by the deadline answers `unknown` with `DEADLINE`.
+
+```tsx
+const loadMore = useBoundedCommand("loadMore");
+const result = await loadMore(undefined, { deadlineMs: 5000 });
+if (result.outcome === "failed") showError(result.message);
+```
+
 ## Edge cases
 
 | Situation | What happens |

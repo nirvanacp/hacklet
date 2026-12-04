@@ -117,7 +117,7 @@ genesis.ready();
 | Navigation | `navigate(url, { mode?, sameDocument? })`, `back(steps?)`, `forward()`, `reload()` |
 | Reads | `info()`, `read(spec)`, `inspect(target)`, `wait(condition, timeoutMs)`, `scroll(to, { target? })` |
 | Inputs | `click(target, { gesture?, count?, at? })`, `longPress(target, { ms?, at? })`, `hover(target)`, `unhover()`, `focus(target)`, `blur(target)`, `fill(target, value)`, `type(target, text)`, `press(key, { target?, modifiers? })`, `select(target, { values?, labels? })`, `check(target, checked)`, `submit(target)`, `attachFiles(target, files, { via? })` |
-| Sequences | `run(steps, { until?, navigates?, expect?, deadlineMs? })`, `invoke(command, args?, { target?, expect?, navigates?, timeoutMs? })` |
+| Sequences | `run(steps, { until?, navigates?, expect?, deadlineMs? })`, `invoke(command, args?, CommandOptions)`, `command(command, args?, CommandOptions)` |
 | Pending | `pending(target?)`, `subscribePending(listener)`, `cancel()` |
 | Watches | `watch(id, spec, { when? })`, `resync()`, `forget({ current?, keepInputs? })` |
 | Grants | `allow(grant): Promise<GrantResult>`, `onGrantEnded(listener)`; see [User actions](#user-actions) |
@@ -325,7 +325,9 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 | `useEntity` | `useEntity<R>(kind, key \| undefined): R \| undefined` | The newest record of an entity that any watch with `entity` delivered, from any context, re-rendering only when it changes. A detail screen opened from a list draws the record it was opened from at once, as the `seed` of `useScreenData`. |
 | `ScreenPhase` | `"auth" \| "seed" \| "loading" \| "stale" \| "fresh" \| "empty" \| "error"` | The first that applies: `auth` when the route needs a sign-in; `fresh` when every required watch has a bound, ready, current value; `empty` when it has and `emptyWhen` says so on a ready route; `fresh` again for a visit that was; `error` when the route or a required watch failed, with the data the next two would give; `stale` when `select` draws from kept values; `seed` when it draws from the seed; else `loading`. |
 | `useCommand` | `useCommand(name, contextId?)` | Returns `(args?, options?: CommandOptions) => Promise<ActionResult & { value? }>` for a page module command. The promise never rejects. |
-| `CommandOptions` | `{ target?, expect?, navigates?, timeoutMs? }` | Options of a command call. |
+| `useBoundedCommand` | `useBoundedCommand(name, contextId?)` | Returns `(args?, options?: CommandOptions) => Promise<CommandResult>` for a page module command: `outcome` `done`, `failed` or `retry`, with `value`, `code`, `message` and the underlying `action`. It never rejects and settles within the deadline (see [page control](page-control.md#bounded-commands)). |
+| `CommandOptions` | `{ target?, expect?, navigates?, deadlineMs?, onNavigate?, timeoutMs? }` | Options of a command call. `deadlineMs` (default and maximum `limits.actionTimeoutMs`) bounds the whole call; `timeoutMs` is its deprecated name. `onNavigate: "retry"` runs a command that did not reach the page again on the next bound page; `"cancel"`, the default, answers `retry` at once. |
+| `CommandResult` | `{ outcome: CommandOutcome, value?, code?, message?, action }` | What a bounded command answers; `CommandOutcome` is `"done" \| "failed" \| "retry"`. |
 | `usePending` | `usePending(target?, contextId?): PendingInput[]` | Inputs that have not settled, for optimistic display. |
 | `useRouter` | `useRouter(): RouterView` | The router helper's state and methods. Throws without a router. |
 | `RouterView` | `{ active, screen, revealed, status, presentation, state, navigate, back, select, reload, viewWebsite, done, setLeaveGuard, onConfirmLeave }` | What `useRouter` returns. It re-renders on every router change, statuses included; prefer the narrower hooks below in screens. |
@@ -348,7 +350,7 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 | `VirtualList` | `<VirtualList keys estimateHeight renderItem overscan? className? />` | Renders only the rows near the visible part of a long list. `keys` are the row keys in order (a list watch's `order`), `estimateHeight` the usual row height in pixels, `renderItem(key)` one row, and `overscan` the rows kept beyond each edge (8). It scrolls with its nearest scrolling ancestor, such as a `ScrollMemory`, or the page, and measures each row once drawn. |
 | `useAppResume` | `useAppResume(callback)` | Runs on resume from the background and, with the router, after Done on the website. |
 
-It also re-exports `createRouter`, `watchStatus` and the types `DataStatus`, `EntitySpec`, `ScreenData`, `ScreenDataOptions`, `ScreenWatch`, `CurrentScreen`, `NavigateTarget`, `Router`, `RouterOptions`, `RouterRoute`, `RouteStatus`, `ScreenTransition`, `TransitionKind`, `ContextHandle`, `ContextState`, `Expect`, `PendingInput`, `Watch`, `WatchOptions`, `Genesis` and `WatchValue`. Hooks that take `contextId` use the router's active context by default, or the first context without a router.
+It also re-exports `createRouter`, `watchStatus` and the types `DataStatus`, `EntitySpec`, `ScreenData`, `ScreenDataOptions`, `ScreenWatch`, `CommandOutcome`, `CurrentScreen`, `NavigateTarget`, `Router`, `RouterOptions`, `RouterRoute`, `RouteStatus`, `ScreenTransition`, `TransitionKind`, `ContextHandle`, `ContextState`, `Expect`, `PendingInput`, `Watch`, `WatchOptions`, `Genesis` and `WatchValue`. Hooks that take `contextId` use the router's active context by default, or the first context without a router.
 
 ```tsx
 import { mount, useCommand, usePending, useRouter, useWatch } from "@nirvanacp/sdk/react";

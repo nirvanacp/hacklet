@@ -8,6 +8,9 @@ export { webViewTransport } from "./client/transport.js";
 export type { Transport } from "./client/transport.js";
 export type {
   CallOptions,
+  CommandOptions,
+  CommandOutcome,
+  CommandResult,
   ContextHandle,
   ContextState,
   Expect,

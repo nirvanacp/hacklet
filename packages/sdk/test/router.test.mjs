@@ -19,8 +19,11 @@ const routes = [
   { id: "reply", pattern: "/reply", website: true },
 ];
 
-/** A host that answers every request with an empty result and records it. */
-function fakeHost() {
+/**
+ * A host that records every request and answers it with an empty result, or with what
+ * `respond(message)` returns: `{ result }`, `{ error }`, or `null` for no answer.
+ */
+function fakeHost({ limits = {}, respond = () => ({ result: {} }) } = {}) {
   const listeners = new Set();
   const requests = [];
   const deliver = message => { for (const listener of [...listeners]) listener(JSON.stringify(message)); };
@@ -32,13 +35,14 @@ function fakeHost() {
           type: "bound", protocol: COMPAT.protocol, compat: COMPAT, documentId: DOCUMENT, appletId: "test", revision: 1,
           contextId: null, role: "foreground", generation: 0,
           manifest: { origins: [ORIGIN], contexts: [{ id: "primary", startUrl: START }] },
-          limits: { rpcDeadlineMs: 1000, actionTimeoutMs: 1000, documentReadyMs: READY_MS, historyEntriesMax: 8, backAnswerMs: 500 },
+          limits: { rpcDeadlineMs: 1000, actionTimeoutMs: 1000, documentReadyMs: READY_MS, historyEntriesMax: 8, backAnswerMs: 500, ...limits },
           session: null,
         }));
         return;
       }
       requests.push(message);
-      queueMicrotask(() => deliver({ type: "response", documentId: DOCUMENT, requestId: message.requestId, result: {} }));
+      const answer = respond(message);
+      if (answer) queueMicrotask(() => deliver({ type: "response", documentId: DOCUMENT, requestId: message.requestId, ...answer }));
     },
     onMessage(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     close() {},
@@ -69,8 +73,8 @@ function snapshot(host, stream, url, value) {
 
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 
-async function start(options = {}) {
-  const host = fakeHost();
+async function start(options = {}, hostOptions = {}) {
+  const host = fakeHost(hostOptions);
   const genesis = await connect({ transport: host.transport, url: "https://applet.local/" });
   const router = createRouter(genesis, { routes, screens: ["saved"], ...options });
   return { host, genesis, router };
@@ -297,6 +301,96 @@ describe("entities", () => {
     assert.equal(genesis.entities.get("post", "7"), undefined);
     posts.close();
     author.close();
+  });
+});
+
+describe("commands", () => {
+  const invokes = host => host.requests.filter(r => r.method === "page.call" && r.params.op === "invoke");
+  async function bound(respond, limits) {
+    const { host, genesis } = await start({}, { respond, limits });
+    load(host, START);
+    await tick();
+    return { host, context: genesis.context("primary") };
+  }
+
+  test("a command the page runs is done, with its value", async () => {
+    const { context } = await bound(message => ({ result: message.params?.op === "invoke" ? 7 : {} }));
+    const result = await context.command("count");
+    assert.equal(result.outcome, "done");
+    assert.equal(result.value, 7);
+    assert.equal(result.action.outcome, "observed");
+  });
+
+  test("a refusal is failed and a cancel is failed with CANCELLED", async () => {
+    let answer = { outcome: "failed", code: "TARGET_NOT_FOUND" };
+    const { context } = await bound(message => ({ result: message.params?.op === "invoke" ? answer : {} }));
+    assert.deepEqual([(await context.command("vote")).outcome, (await context.command("vote")).code], ["failed", "TARGET_NOT_FOUND"]);
+    answer = { outcome: "cancelled" };
+    const cancelled = await context.command("vote");
+    assert.deepEqual([cancelled.outcome, cancelled.code], ["failed", "CANCELLED"]);
+  });
+
+  test("an input that may have run is retry with UNKNOWN and is never sent twice", async () => {
+    const { host, context } = await bound(message => message.params?.op === "invoke"
+      ? { error: { code: "CONTEXT_REPLACED", message: "replaced", details: { dispatched: true } } }
+      : { result: {} });
+    const result = await context.command("vote", undefined, { onNavigate: "retry" });
+    assert.deepEqual([result.outcome, result.code], ["retry", "UNKNOWN"]);
+    assert.equal(invokes(host).length, 1);
+  });
+
+  test("a page that is not ready is retry at once under cancel", async () => {
+    const { host, genesis } = await start();
+    const result = await genesis.context("primary").command("vote");
+    assert.deepEqual([result.outcome, result.code], ["retry", "NOT_READY"]);
+    assert.equal(host.methods().includes("page.call:invoke"), false);
+  });
+
+  test("under retry a command waits for the bound page and runs there", async () => {
+    const { host, genesis } = await start({}, { respond: message => ({ result: message.params?.op === "invoke" ? "ok" : {} }) });
+    const pending = genesis.context("primary").command("vote", undefined, { onNavigate: "retry" });
+    await tick(5);
+    load(host, START);
+    const result = await pending;
+    assert.deepEqual([result.outcome, result.value], ["done", "ok"]);
+  });
+
+  test("under retry a replaced document runs the command once more on the next one", async () => {
+    let first = true;
+    const { host, context } = await bound(message => {
+      if (message.params?.op !== "invoke") return { result: {} };
+      if (first) {
+        first = false;
+        return { error: { code: "CONTEXT_REPLACED", message: "replaced", details: { dispatched: false } } };
+      }
+      return { result: "ok" };
+    });
+    const pending = context.command("vote", undefined, { onNavigate: "retry" });
+    await tick(5);
+    load(host, START);
+    const result = await pending;
+    assert.deepEqual([result.outcome, result.value], ["done", "ok"]);
+    assert.equal(invokes(host).length, 2);
+  });
+
+  test("the deadline settles a command the page never answers, and the late answer is ignored", async () => {
+    const { context } = await bound(message => message.params?.op === "invoke" ? null : { result: {} });
+    const started = Date.now();
+    const result = await context.command("vote", undefined, { deadlineMs: 40 });
+    assert.deepEqual([result.outcome, result.code], ["retry", "DEADLINE"]);
+    assert.ok(Date.now() - started < 500);
+  });
+
+  test("under retry a page that never binds settles as DEADLINE", async () => {
+    const { genesis } = await start();
+    const result = await genesis.context("primary").command("vote", undefined, { onNavigate: "retry", deadlineMs: 30 });
+    assert.deepEqual([result.outcome, result.code], ["retry", "DEADLINE"]);
+  });
+
+  test("invoke keeps its ActionResult and is bounded by the deadline", async () => {
+    const { context } = await bound(message => message.params?.op === "invoke" ? null : { result: {} });
+    const result = await context.invoke("vote", undefined, { deadlineMs: 30 });
+    assert.deepEqual([result.outcome, result.code], ["unknown", "DEADLINE"]);
   });
 });
 
