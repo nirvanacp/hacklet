@@ -28,6 +28,8 @@ export interface Foreground {
 export interface Context {
   id: string;
   startUrl: string;
+  /** `lazy`: the context's page starts the first time the applet uses it. The first context is always `eager`, the default. */
+  start?: "eager" | "lazy";
 }
 
 /**
@@ -168,13 +170,15 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
     json.contexts.forEach((context, i) => {
       const at = `/contexts/${i}`;
       if (!isObject(context)) return fail(at, "must be an object");
-      allowKeys(context, at, ["id", "startUrl"], fail);
+      allowKeys(context, at, ["id", "startUrl", "start"], fail);
       if (typeof context.id !== "string" || !ID.test(context.id)) fail(`${at}/id`, "must match [a-z0-9-]+, at most 64 characters");
       else if (contextIds.has(context.id)) fail(`${at}/id`, "is declared twice");
       else contextIds.add(context.id);
       if (typeof context.startUrl !== "string" || !origins.includes(originOf(context.startUrl))) {
         fail(`${at}/startUrl`, "must be an https URL on a declared origin");
       }
+      if (context.start !== undefined && context.start !== "eager" && context.start !== "lazy") fail(`${at}/start`, "must be eager or lazy");
+      else if (i === 0 && context.start === "lazy") fail(`${at}/start`, "the first context cannot be lazy");
     });
   }
 

@@ -46,6 +46,8 @@ export interface Limits {
   inputRefillMs?: number;
   /** The user turned this applet's debug log on: the document sends its events with `debug.log`. Absent in an older Genesis. */
   debugLog?: boolean;
+  /** The shell routes a `context.navigate` with `sameDocument` inside the page. Absent in an older Genesis. */
+  inPageNavigation?: boolean;
 }
 
 /**

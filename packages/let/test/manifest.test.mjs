@@ -55,6 +55,15 @@ describe("parseSourceManifest", () => {
     assert.deepEqual(paths(parseSourceManifest(source({ build: { foreground: { command: "", dir: "/dist" } } }), exists)), ["/build/foreground/command", "/build/foreground/dir"]);
     assert.deepEqual(paths(parseSourceManifest(source({ build: { foreground: { entry: "src/main.tsx" }, page: "src/nope.ts", extra: 1 } }), exists)), ["/build/extra", "/build/page"]);
   });
+
+  test("a context may start lazily, except the first", () => {
+    const contexts = [{ id: "primary", startUrl: `${HN}/` }, { id: "account", startUrl: `${HN}/user`, start: "lazy" }];
+    const result = parseSourceManifest(source({ contexts }), exists);
+    assert.equal(result.manifest.contexts[1].start, "lazy");
+    assert.deepEqual(paths(parseSourceManifest(source({ contexts: [{ id: "primary", startUrl: `${HN}/`, start: "eager" }] }), exists)), []);
+    assert.deepEqual(paths(parseSourceManifest(source({ contexts: [{ id: "primary", startUrl: `${HN}/`, start: "lazy" }] }), exists)), ["/contexts/0/start"]);
+    assert.deepEqual(paths(parseSourceManifest(source({ contexts: [contexts[0], { ...contexts[1], start: "later" }] }), exists)), ["/contexts/1/start"]);
+  });
 });
 
 describe("isBundlePath", () => {
