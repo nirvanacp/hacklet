@@ -1,36 +1,80 @@
 # Let
 
-Let is a framework for building phone apps on top of live websites. Your app draws its own screens, while the real website runs underneath in the same session, signed in as the user. Your code reads the website's pages into JSON records and acts on them with clicks and form fills. Pages your app doesn't customize appear as the website itself.
+[![@nirvanacp/let on npm](https://img.shields.io/npm/v/@nirvanacp/let?label=%40nirvanacp%2Flet&logo=npm)](https://www.npmjs.com/package/@nirvanacp/let)
+[![@nirvanacp/sdk on npm](https://img.shields.io/npm/v/@nirvanacp/sdk?label=%40nirvanacp%2Fsdk&logo=npm)](https://www.npmjs.com/package/@nirvanacp/sdk)
+[![@nirvanacp/applet-tools on npm](https://img.shields.io/npm/v/@nirvanacp/applet-tools?label=%40nirvanacp%2Fapplet-tools&logo=npm)](https://www.npmjs.com/package/@nirvanacp/applet-tools)
+[![@nirvanacp/servelet-tools on npm](https://img.shields.io/npm/v/@nirvanacp/servelet-tools?label=%40nirvanacp%2Fservelet-tools&logo=npm)](https://www.npmjs.com/package/@nirvanacp/servelet-tools)
+[![Go reference](https://pkg.go.dev/badge/github.com/nirvanacp/let/go/servelet.svg)](https://pkg.go.dev/github.com/nirvanacp/let/go/servelet)
+<br>
+[![Publish](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml)
+[![Latest release](https://img.shields.io/github/v/release/nirvanacp/let?include_prereleases&label=release)](https://github.com/nirvanacp/let/releases)
+[![Genesis 0.3.0](https://img.shields.io/badge/Genesis-0.3.0-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/genesis/releases)
+[![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
+[![MIT licence](https://img.shields.io/github/license/nirvanacp/let)](LICENSE)
 
-Let apps run in [Genesis](https://github.com/nirvanacp/genesis), an Android app. Let holds everything an app author needs: the SDK, the build tools, the Go library for backends, and the instructions coding agents follow to build an app from a plain description.
+Let is a framework for building phone apps on top of websites you already use. Your app draws its own screens, while the real website runs underneath in the same session, signed in as you. Your code reads the website's pages into records and acts on them with taps and form fills. Any page your app doesn't customize shows as the website itself.
 
-Let is for developers who want a better phone app for a website they use, and for coding agents building one on their behalf. You need no access to the website's code or API: the app works with the pages the website already serves.
+You don't need access to the website's code or API. A Let app works with the pages the website already serves.
 
-## An app has two parts
+Let apps run in [Genesis](https://github.com/nirvanacp/genesis), an Android app. Let gives you everything else: the SDK, the build tools, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
 
-- **An applet** is the UI and the page logic. It is a web app in any framework, plus an optional page module that runs inside the website's pages and turns them into records.
-- **A servelet** is the app's own backend, when it needs one: a small Go service with a SQLite database. Genesis runs it on the phone as WebAssembly, so there is no server to host. Genesis keeps one database per servelet id, shared by the applets that bundle the same build of it, and each of them keeps it through its own updates; `servelet.Caller(r)` names the applet behind each request.
+## How an app is made
 
-Where data lives decides which parts an app needs:
+An app has one or two parts:
+
+- **An applet** is the app's screens and its page logic. It is a web app in any framework, plus an optional page module that runs inside the website's pages and turns them into records.
+- **A servelet** is the app's own backend, when it needs one: a small Go service with a SQLite database. Genesis runs it on the phone as WebAssembly, so there is no server to host.
+
+Where the data lives decides which parts you need:
 
 | Data | Where it goes |
 | --- | --- |
-| Data the website already keeps: posts, votes, its own bookmarks | Stays on the website. The applet reads it from the page |
-| A few small documents the app owns: preferences, read state, a short list of tags | The applet's document storage. No servelet |
-| Data the app owns that needs queries, joins, search, sorting, validation or computed results | A servelet |
+| What the website already keeps: posts, votes, its own bookmarks | Stays on the website. The applet reads it from the page |
+| A few small things your app owns: preferences, read state, a short list of tags | The applet's document storage. No servelet needed |
+| App data that needs queries, search, sorting, validation or computed results | A servelet |
+
+## Quick start
+
+You need:
+
+- Node 24.15.0 or later
+- `adb` from the Android SDK platform tools
+- An Android 8.0 (API 26) or later emulator, or a phone with USB debugging
+- Go 1.24 or later, only if your app has a servelet
+
+The tools are tested on macOS. Linux is expected to work. Windows is untested.
+
+1. Install Genesis Dev. Download `genesis-0.3.0-developer.apk` from the [Genesis releases](https://github.com/nirvanacp/genesis/releases) and run `adb -s <serial> install genesis-0.3.0-developer.apk` (`adb devices` lists the serials). Genesis Dev installs beside the regular Genesis app and accepts development installs; the regular app refuses them.
+
+2. Create an applet, build it and put it on the device:
+
+   ```sh
+   npx @nirvanacp/applet-tools@0.3.0 create my-applet --origin https://news.ycombinator.com
+   cd my-applet
+   npm install
+   npx let-applet check .
+   npx let-applet build .
+   npx let-applet dev install . --device <serial> --application app.nirvana.genesis.dev
+   ```
+
+   Add `--ci` to `create` if you publish on GitHub: it also writes workflows that check and release the applet.
+
+3. Open Genesis Dev on the device. Your applet is in its list. `npx let-applet dev status --device <serial> --application app.nirvana.genesis.dev` shows what is installed.
+
+4. Need a backend? Start a servelet next to the applet with `npx @nirvanacp/servelet-tools create servelets/notes`, then follow the [servelet guide](factory/servelets/README.md).
+
+The [getting started guide](factory/applets/guides/getting-started.md) walks through the same steps in more detail.
 
 ## Build with a coding agent
 
-Let is written to be used by coding agents. Give the agent [AGENTS.md](AGENTS.md) and a request in your own words:
+Let is written so a coding agent can build the app for you. Each new applet has the instructions at `my-applet/let/AGENTS.md`. Point your agent at that file and describe what you want:
 
 > Read let/AGENTS.md. Build an app for https://example.com that keeps my reading list with tags, sorted by date added, and lets me search it.
 
-The agent decides whether the app needs a servelet, inspects the website, writes the page module, the screens and the backend, then installs the app on a device and walks through its journeys. It asks only about choices that change what you get. The instructions, guides and skills it follows are in [`factory/`](factory/):
+The agent decides whether the app needs a servelet, looks at the website, writes the page module, the screens and the backend, then installs the app and checks that it works. It asks only about choices that change what you get.
 
-- [`factory/applets/`](factory/applets/README.md) for applets: native feel, page control, page modules, navigation, interactions, presentation, design, storage and services, verification and publishing;
-- [`factory/servelets/`](factory/servelets/README.md) for servelets: routes and errors, tables and migrations, the Go library, the contract and checks.
-
-`let-applet kit export --out <directory>` copies the applet guidance into a folder you can hand to an agent working outside this repository.
+Run `npx let-applet kit export --out <directory>` to copy the same instructions anywhere else.
 
 ## What the code looks like
 
@@ -55,7 +99,7 @@ export default definePageModule({
 });
 ```
 
-The UI watches a reader. A watch reads the page once and then sends only the records that change. Inputs act on the real page, and find a record's element again when they run:
+Your screens watch a reader. A watch reads the page once and then sends only the records that change. Actions like `click` act on the real page:
 
 ```tsx
 // src/main.tsx
@@ -83,7 +127,7 @@ function Stories() {
 }
 ```
 
-A servelet is an ordinary Go `http.Handler` registered in `init`:
+A servelet is an ordinary Go `http.Handler`:
 
 ```go
 package main
@@ -108,36 +152,64 @@ func init() {
 func main() {}
 ```
 
-The applet declares it as a service and calls it like any HTTP backend. `let-applet build` compiles the servelet and puts the module in the applet's bundle.
+The applet declares the servelet as a service and calls it like any HTTP backend. `let-applet build` compiles the servelet into the applet's bundle.
+
+## Packages
+
+| Package | Version | What it is |
+| --- | --- | --- |
+| [`@nirvanacp/sdk`](packages/sdk/README.md) | 0.3.0 | What your applet imports: the client, page modules (`/page`), the router (`/router`) and React bindings (`/react`) |
+| [`@nirvanacp/applet-tools`](packages/applet-tools/README.md) | 0.3.0 | The `let-applet` command |
+| [`@nirvanacp/servelet-tools`](packages/servelet-tools/README.md) | 0.3.0 | The `let-servelet` command, with the Go library |
+| [`@nirvanacp/let`](packages/let/REFERENCE.md) | 0.0.2 | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
+| [`github.com/nirvanacp/let/go/servelet`](go/servelet/README.md) | | The Go library every servelet imports |
+
+`create` adds the SDK and the tools to your applet for you. The other packages install `@nirvanacp/let` themselves. Install it directly only to use its rules in your own code:
+
+```sh
+npm install @nirvanacp/let@0.0.2 --save-exact
+```
+
+```ts
+import { FRAMEWORK_VERSION, COMPAT } from "@nirvanacp/let";
+```
+
+## Tools
+
+`let-applet` (also installed as `genesis-applet`) works with applets:
+
+| Command | What it does |
+| --- | --- |
+| `create <dir> --origin <https://host>` | Starts an applet from the `react` (default) or `vanilla` template |
+| `check <dir>` | Checks compatibility and the manifest, type-checks, and loads the page module |
+| `build <dir>` | Bundles the screens, the page module and any servelets into `dist/` |
+| `dev install <dir> --device <serial>` | Installs the last build on a device. Add `--application app.nirvana.genesis.dev` for Genesis Dev |
+| `dev status`, `dev cookies` | Lists installed applets; copies a desktop Chrome sign-in to Genesis Dev |
+| `publish <dir>`, `release <dir>` | Writes the published build and tags the version for a GitHub release |
+| `kit export --out <dir>` | Copies the agent instructions and guides |
+
+`let-servelet` works with servelets:
+
+| Command | What it does |
+| --- | --- |
+| `create <dir>` | Starts a servelet, optionally with `--framework chi\|gin\|echo` |
+| `build <dir>` | Compiles it to `dist/servelet.wasm` |
+| `check <dir>` | Builds it and runs its `checks.json` against a throwaway database |
+| `run <dir> --port 8790` | Serves it on `127.0.0.2` so you can try it from your computer |
+
+Every command accepts `--json`. `check` and `build` run your project's code, so run them only on code you trust.
 
 ## What you can build today
 
-| Part | Choice | Status |
+| Part | Available | Not available yet |
 | --- | --- | --- |
-| Applet | Web UI in TypeScript (default) or JavaScript, any web framework | Implemented |
-| Applet | React Native | Not implemented |
-| Applet | Native app in Java or Kotlin | Not implemented |
-| Servelet | Go with the standard library router (default), chi, gin or echo | Implemented |
-| Servelet | JavaScript on Node.js | Not implemented |
-| Runtime | On the phone, as WebAssembly inside the host | Implemented |
-| Runtime | On the phone as a native process, or in the cloud | Not implemented |
+| Applet | Web UI in TypeScript (default) or JavaScript, any web framework | React Native, native Java or Kotlin |
+| Servelet | Go with the standard library router (default), chi, gin or echo | JavaScript on Node.js |
+| Runtime | On the phone, as WebAssembly | On the phone as a native process, in the cloud |
 
-The tools refuse a choice that isn't implemented and name the ones that are. The table comes from [`packages/let/src/choices.ts`](packages/let/src/choices.ts).
+The tools refuse a choice that isn't available and tell you which ones are.
 
-## The parts of Let
-
-Let has three parts: the npm packages, the Go servelet library, and the factory guidance. Each package has its own reference:
-
-| Path | Package | What it is |
-| --- | --- | --- |
-| [`packages/sdk`](packages/sdk/README.md) | `@nirvanacp/sdk` | The applet client (`@nirvanacp/sdk`), the page agent and page modules (`/page`), the router (`/router`) and React bindings (`/react`) |
-| [`packages/let`](packages/let/README.md) | `@nirvanacp/let` | Shared rules with no DOM: manifest and servelet validation, route matching, the presentation coordinator, protocol types, the bundle format, the compatibility table and the choice tree |
-| [`packages/applet-tools`](packages/applet-tools/README.md) | `@nirvanacp/applet-tools` | The `let-applet` command, also installed as `genesis-applet` |
-| [`packages/servelet-tools`](packages/servelet-tools/README.md) | `@nirvanacp/servelet-tools` | The `let-servelet` command |
-| [`go/servelet`](go/servelet/README.md) | `github.com/nirvanacp/let/go/servelet` | The Go library every servelet imports: `Serve`, `Caller`, `OnErase`, `DB`, `Migrate`, `JSON`, `Fail`, `Logf` |
-| [`factory/`](factory/) | | Instructions, guides, skills and templates for building applets and servelets |
-
-The factory guides most people start with:
+## Guides
 
 | Guide | What it covers |
 | --- | --- |
@@ -145,96 +217,27 @@ The factory guides most people start with:
 | [Page modules](factory/applets/guides/page-modules.md) | Readers and commands that run in the website's page |
 | [Navigation](factory/applets/guides/navigation.md) | Routes, contexts, Back and the router |
 | [Services and data](factory/applets/guides/services-and-data.md) | Document storage, services and servelets |
-| [SDK reference](factory/applets/guides/sdk-reference.md) | Every SDK call, in guide form |
+| [SDK reference](factory/applets/guides/sdk-reference.md) | Every SDK call |
 | [Verification](factory/applets/guides/verification.md) | Checking an applet on a device |
 | [Publishing](factory/applets/guides/publishing.md) | Publishing and releasing an applet |
-| [Servelet contract](factory/servelets/guides/contract.md), [data](factory/servelets/guides/data.md), [Go](factory/servelets/guides/go.md) | Routes and errors, tables and migrations, the Go library |
+| [Servelets](factory/servelets/README.md) | Routes and errors, tables and migrations, the Go library |
 
-## Tools
+## Versions and compatibility
 
-`let-applet` (or `genesis-applet`) works with applets:
+The SDK and the tools share a version line with Genesis: SDK and tools 0.3.0 build applets for Genesis 0.3.0. Pin them exactly in your applet; `create` does this for you. `@nirvanacp/let` has its own version, 0.0.2, and the SDK and tools depend on the exact version they need.
 
-| Command | What it does |
-| --- | --- |
-| `create <dir> --origin <https://host>` | Starts an applet from the `react` (default) or `vanilla` template |
-| `check <dir>` | Checks compatibility and the manifest, type-checks, and loads the page module |
-| `build <dir>` | Bundles the UI, the page module and any local servelets into `dist/` |
-| `dev install <dir> --device <serial>` | Sends the last build to a debuggable Genesis over `adb` and waits for its receipt. Add `--application app.nirvana.genesis.dev` for Genesis Dev |
-| `dev status`, `dev cookies` | Lists installed applets; copies a desktop Chrome sign-in into the developer build |
-| `publish <dir>`, `release <dir>` | Writes the published build and tags the version for GitHub release |
-| `kit export --out <dir>` | Writes the applet guidance with its version record |
+If your applet and Genesis don't match, you find out early:
 
-`let-servelet` works with servelets:
+- `let-applet check` and `build` stop with `APPLET_INCOMPATIBLE` before building anything.
+- Genesis lists the applet as needing an update, or a newer Genesis, and doesn't open it. `dev install` and `dev status` show what differs.
 
-| Command | What it does |
-| --- | --- |
-| `create <dir>` | Starts a servelet, optionally with `--framework chi\|gin\|echo` |
-| `build <dir>` | Compiles it for `wasip1` into `dist/servelet.wasm` |
-| `check <dir>` | Builds it, then runs `checks.json` against it over a throwaway database |
-| `run <dir> --port 8790` | Serves it on `127.0.0.1` for testing from a computer |
+Your applet's own version, in its `package.json`, is yours to choose.
 
-Every command accepts `--json`. `check` and `build` run the project's own code, so run them only on code you trust.
-
-## Quick start
-
-You need Node 24.15.0 or later, `adb` from the Android SDK platform tools, an Android emulator or a phone with USB debugging, and Go 1.24 or later if the app needs a servelet. The tools are tested on macOS; Linux is expected to work; Windows is untested.
-
-1. Download `genesis-0.3.0-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/genesis/releases) and install it: `adb -s <serial> install genesis-0.3.0-developer.apk`. `adb devices` lists the serials. This is Genesis Dev (`app.nirvana.genesis.dev`), which installs beside the regular app and accepts development installs; the regular `genesis-0.3.0.apk` refuses them.
-2. Create, check, build and install an applet:
-
-   ```sh
-   npx @nirvanacp/applet-tools@0.3.0 create my-applet --origin https://news.ycombinator.com --ci
-   cd my-applet
-   npm install
-   npx let-applet check .
-   npx let-applet build .
-   npx let-applet dev install . --device <serial> --application app.nirvana.genesis.dev
-   npx let-applet dev status --device <serial> --application app.nirvana.genesis.dev
-   ```
-
-   `--ci` also writes the GitHub workflows that check and release the applet; leave it out if you don't publish on GitHub.
-3. For a backend, start a servelet next to the applet: `npx @nirvanacp/servelet-tools create servelets/notes`, then follow the [servelet factory](factory/servelets/README.md).
-4. Give a coding agent `my-applet/let/AGENTS.md` and a request in your own words.
-
-## Compatibility with Genesis
-
-Genesis and the Let SDK and tools share one version line: SDK and tools 0.3.0 build applets for Genesis 0.3.0. Two checks enforce it:
-
-| Check | Compares | On a difference |
-| --- | --- | --- |
-| `let-applet check` and `build` | `applet.json`'s `schemaVersion` and the `@nirvanacp/sdk` version (declared and installed) with the tools | `APPLET_INCOMPATIBLE`, before anything is built |
-| Genesis, on import and on every launch | The bundle's format (3), manifest schema (6), document protocol (2) and page control API (1) with its own | The applet is listed as needing an update (or a newer Genesis) and does not launch; `dev install` and `dev status` show each mismatch |
-
-An applet's own version in its `package.json` is yours to choose and is independent of both.
-
-## Requirements and install
-
-- Node 24.15.0 or later
-- Go 1.24 or later, to build servelets
-- The Genesis developer build, `genesis-0.3.0-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/genesis/releases), on an Android 8.0 (API 26) or later device or emulator reachable over `adb`, to install and try applets
-
-You don't need this repository or the Genesis repository to build an app. The packages are published to npm; until their first release is there, install tarballs made with `npm pack` from a Let checkout instead; `node scripts/link-framework.mjs <applet directory>` does that for you:
-
-| Package | Install |
-| --- | --- |
-| `@nirvanacp/applet-tools` | `npx @nirvanacp/applet-tools create my-applet --origin https://example.com` starts an applet; the applet's `package.json` then names the tools as a dev dependency |
-| `@nirvanacp/sdk` | `npm install @nirvanacp/sdk --save-exact`; `create` adds it for you |
-| `@nirvanacp/servelet-tools` | `npx @nirvanacp/servelet-tools create servelets/notes` starts a servelet; it comes with the applet tools, and carries the Go library |
-| `@nirvanacp/let` | Installed by the other packages; install it directly only to validate manifests or match routes in your own code |
-
-[Getting started](factory/applets/guides/getting-started.md) goes from an empty directory to an applet on a device, and the [servelet factory](factory/servelets/README.md) covers servelets.
-
-## Releases
-
-A merge to `main` releases Let: [npm-publish.yml](.github/workflows/npm-publish.yml) checks that the SDK and the tools carry `FRAMEWORK_VERSION` and depend on the exact version of `@nirvanacp/let`, runs the type check and tests, publishes each package whose version is not yet on npm with provenance, then creates the tag `v<version>` and its GitHub Release, where `<version>` is the repository version in the root `package.json`. When everything is already released, it does nothing. `@nirvanacp/let` has its own version; the SDK and the tools share `FRAMEWORK_VERSION`, and applet repositories pin it exactly.
-
-## Versions
-
-This release matches manifest schema 6, bundle format 3, document protocol 2 and page control API 1, with the SDK and the tools at `0.3.0` and `@nirvanacp/let` at `0.0.1`. Genesis refuses an applet built for other versions, and `let-applet check` reports the difference before you install. Expect breaking changes until the first stable release.
+Let is in early development. Expect breaking changes until the first stable release.
 
 ## Contributing
 
-Changes to the packages, the tools, the Go library and the factory guidance are Genesis platform work. Follow `AGENTS.md` in the Genesis runtime repository, which holds the rules for the whole workspace. When a change alters what applet or servelet authors can do, update the matching guides in `factory/` in the same change. Pull requests go to `develop`.
+Pull requests go to `develop`. Changes to the packages, the tools, the Go library and the guides follow `AGENTS.md` in the [Genesis repository](https://github.com/nirvanacp/genesis). When a change affects what applet or servelet authors can do, update the matching guide in `factory/` in the same pull request. A merge to `main` publishes to npm the packages whose version isn't there yet, and tags the release.
 
 ## Licence
 

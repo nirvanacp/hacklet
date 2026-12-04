@@ -2,6 +2,7 @@
   "name": "@nirvanacp/sdk",
   "version": "0.3.0",
   "license": "MIT",
+  "homepage": "https://www.nirvana.computer",
   "type": "module",
   "exports": {
     ".": {
@@ -43,7 +44,7 @@
     "dist"
   ],
   "dependencies": {
-    "@nirvanacp/let": "0.0.1"
+    "@nirvanacp/let": "0.0.2"
   },
   "devDependencies": {
     "@types/react": "19.3.0",

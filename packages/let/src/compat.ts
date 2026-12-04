@@ -21,4 +21,4 @@ export type Compat = typeof COMPAT;
 export const FRAMEWORK_VERSION = "0.3.0";
 
 /** The version of the Let repository, in its root package.json; its release tag is `v<LET_VERSION>`. */
-export const LET_VERSION = "0.0.1";
+export const LET_VERSION = "0.0.2";
