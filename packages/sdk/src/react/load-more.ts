@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { loadMoreAfter, type LoadMoreState } from "./lists.js";
+import { loadMoreAfter, loadMoreAllowed, type LoadMoreState } from "./lists.js";
 import { useContextHandle } from "./runtime.js";
 
 export type { LoadMoreState } from "./lists.js";
@@ -22,6 +22,13 @@ export function useLoadMore(command: string, options: {
   args?: unknown;
   /** The command's value that means the end was reached. Default: `value === false` or `value?.done === true`. */
   isDone?(value: unknown): boolean;
+  /**
+   * The key of the list's last row, or null while the list is empty or not read from the page yet
+   * (its screen is not `fresh`). With it, `load()` does nothing while it is null, and after a call
+   * that ended `retry`, such as one that reached its deadline at the end of the list, nothing until
+   * it changes.
+   */
+  after?: string | null;
 } = {}): LoadMore {
   const handle = useContextHandle(options.context);
   const [state, setState] = useState<LoadMoreState>("idle");
@@ -29,6 +36,8 @@ export function useLoadMore(command: string, options: {
   const now = useRef<LoadMoreState>("idle");
   // Grows on every reset and call, so a dropped call's result is ignored.
   const run = useRef(0);
+  // The `after` of the last call that ended `retry`; undefined when none did.
+  const stuckAt = useRef<string | null | undefined>(undefined);
   const latest = useRef(options);
   latest.current = options;
   const move = useCallback((next: LoadMoreState) => {
@@ -39,6 +48,7 @@ export function useLoadMore(command: string, options: {
   useEffect(() => {
     const reset = () => {
       run.current++;
+      stuckAt.current = undefined;
       move("idle");
     };
     reset();
@@ -50,12 +60,14 @@ export function useLoadMore(command: string, options: {
   }, [handle, command, move]);
 
   const load = useCallback(() => {
-    if (now.current === "loading" || now.current === "done") return;
+    const { deadlineMs, args, isDone, after } = latest.current;
+    if (!loadMoreAllowed(now.current, after, stuckAt.current)) return;
     const mine = ++run.current;
     move("loading");
-    const { deadlineMs, args, isDone } = latest.current;
     void handle.command(command, args, { onNavigate: "cancel", ...(deadlineMs !== undefined ? { deadlineMs } : {}) }).then(result => {
-      if (run.current === mine) move(loadMoreAfter(result, isDone));
+      if (run.current !== mine) return;
+      stuckAt.current = result.outcome === "retry" ? after : undefined;
+      move(loadMoreAfter(result, isDone));
     });
   }, [handle, command, move]);
 

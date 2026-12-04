@@ -6,7 +6,7 @@ import { createWatchStore, emptyWatchValue } from "../src/client/watch.ts";
 import { createEntityStore } from "../src/client/entities.ts";
 import { screenPhase, screenWaits } from "../src/react/screen-phase.ts";
 // lists.ts has only type imports.
-import { loadMoreAfter, rowHeights } from "../src/react/lists.ts";
+import { loadMoreAfter, loadMoreAllowed, rowHeights } from "../src/react/lists.ts";
 
 const URL_A = "https://example.com/a";
 const URL_B = "https://example.com/b";
@@ -334,6 +334,19 @@ describe("lists", () => {
     assert.deepEqual(rowHeights(keys, 2, 8, key => measured.get(key), 120), [148, 98, 120]);
     assert.deepEqual(rowHeights(keys, 1, 8, key => measured.get(key), 120), [100, 140, 120, 90, 120]);
     assert.deepEqual(rowHeights(keys, 3, 0, key => measured.get(key), 120), [140, 90]);
+  });
+
+  test("load more waits for a list with rows, and after a retry for a new last row", () => {
+    assert.equal(loadMoreAllowed("idle", undefined, undefined), true);
+    assert.equal(loadMoreAllowed("loading", "7", undefined), false);
+    assert.equal(loadMoreAllowed("done", "7", undefined), false);
+    // An empty or unread list asks for nothing.
+    assert.equal(loadMoreAllowed("idle", null, undefined), false);
+    assert.equal(loadMoreAllowed("idle", "7", undefined), true);
+    // A call that ran to its deadline at row 7 is not repeated until the list grows.
+    assert.equal(loadMoreAllowed("idle", "7", "7"), false);
+    assert.equal(loadMoreAllowed("idle", "9", "7"), true);
+    assert.equal(loadMoreAllowed("failed", "7", undefined), true);
   });
 
   test("a load-more result moves the state", () => {

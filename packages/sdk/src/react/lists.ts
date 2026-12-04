@@ -15,6 +15,17 @@ export function loadMoreAfter(result: CommandResult, isDone: (value: unknown) =>
 }
 
 /**
+ * Whether `load()` may run a load-more command now: not while one runs or after the end, and,
+ * when the list says where it ends (`after`), not while it is empty (`null`) or still ends where
+ * the last call ended `retry` (`stuckAt`).
+ */
+export function loadMoreAllowed(state: LoadMoreState, after: string | null | undefined, stuckAt: string | null | undefined): boolean {
+  if (state === "loading" || state === "done") return false;
+  if (after === undefined) return true;
+  return after !== null && after !== stuckAt;
+}
+
+/**
  * The height of each row of a virtual list: a list row's measured height, or in grid mode the
  * tallest measured cell of the row plus the gap below it (none below the last row). A row with no
  * measured cell counts `estimate`.
