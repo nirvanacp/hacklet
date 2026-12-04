@@ -24,6 +24,7 @@ import { GenesisError } from "../bridge.js";
 import { debug } from "../client/debug.js";
 import type { Watch } from "../client/context.js";
 import type { Genesis } from "../client/session.js";
+import { createBudget } from "./budget.js";
 
 /** A route of the router's table. The first route whose pattern and query keys match a URL on a declared origin wins. */
 export interface RouterRoute {
@@ -218,8 +219,13 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   const contextIds = manifest.contexts.map(context => context.id);
   const listeners = new Set<() => void>();
   const stops: (() => void)[] = [];
-  const timers = new Set<ReturnType<typeof setTimeout>>();
   let destroyed = false;
+  /**
+   * The readiness deadlines (`deadline:<context>`) and pending pushes (`intent:<context>`). Their
+   * clocks run only while the applet is resumed and the context is the active one.
+   */
+  const budget = createBudget(() => Date.now(), globalThis);
+  let resumed = true;
 
   let state = restore(savedSession(genesis.saved?.router), table);
   let confirmLeave: ((message: string, leave: () => void) => void) | null = null;
@@ -324,6 +330,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     const result = reduce(state, event, table, presentationFor);
     const changed = result.state !== state;
     state = result.state;
+    clocks();
     const rest = result.effects.filter(effect => !run(effect));
     if (changed) genesis.save({ router: serialize(state).state });
     if (changed) holdLoading();
@@ -384,18 +391,23 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   }
 
   function schedule(id: string, token: number) {
-    const timer = setTimeout(() => {
-      timers.delete(timer);
-      dispatch({ type: "deadline", id, token });
-    }, limits.documentReadyMs);
-    timers.add(timer);
+    budget.start(`deadline:${id}`, limits.documentReadyMs, () => { dispatch({ type: "deadline", id, token }); });
+  }
+
+  /** Runs the clocks of the active context while the applet is resumed, and pauses every other. */
+  function clocks() {
+    for (const id of contextIds) {
+      const running = resumed && id === state.active;
+      budget.setRunning(`deadline:${id}`, running);
+      budget.setRunning(`intent:${id}`, running);
+    }
   }
 
   /**
    * Marks a navigation to a URL with an applet screen as pending, so that screen shows loading at
    * once: a push as the next history entry, a replace to another page as a new screen in place of
    * the current one. One to a website page, or one the website never starts, ends after the
-   * readiness deadline.
+   * readiness deadline, counted while the context is shown.
    */
   function startPending(id: string, url: string, mode: NavigateMode) {
     endPending(id);
@@ -407,23 +419,21 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     const current = tracked.get(id)?.status;
     if (!route || route.website || !current || !context) return;
     const status: RouteStatus = { ...current, status: "loading", routeId: route.id, params: match.params, stale: false, error: null, url };
-    const timer = setTimeout(() => {
-      timers.delete(timer);
-      if (pending.get(id)?.timer === timer && endPending(id)) notify();
-    }, limits.documentReadyMs);
-    timers.add(timer);
     const index = mode === "push" ? context.index + 1 : context.index;
     const suffix = mode === "replace" ? ++replaces : replaced.get(`${id}:${index}`);
-    pending.set(id, { screen: match.screen, params: match.params, status, timer, index, suffix, replace: mode === "replace" });
+    const entry: Pending = { screen: match.screen, params: match.params, status, index, suffix, replace: mode === "replace" };
+    pending.set(id, entry);
     pendingChanged = true;
+    budget.start(`intent:${id}`, limits.documentReadyMs, () => {
+      if (pending.get(id) === entry && endPending(id)) notify();
+    });
   }
 
   /** Ends the context's pending push. Returns whether one was pending. */
   function endPending(id: string): boolean {
     const entry = pending.get(id);
     if (!entry) return false;
-    clearTimeout(entry.timer);
-    timers.delete(entry.timer);
+    budget.cancel(`intent:${id}`);
     pending.delete(id);
     pendingChanged = true;
     return true;
@@ -724,6 +734,15 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
 
   // ---- Wiring -----------------------------------------------------------------------------------
 
+  clocks();
+  stops.push(genesis.onResume(() => {
+    resumed = true;
+    clocks();
+  }));
+  stops.push(genesis.onSuspend(() => {
+    resumed = false;
+    clocks();
+  }));
   for (const id of contextIds) {
     const context = genesis.context(id);
     const entry: Tracked = { routeId: null, ready: null, stopReady: null, account: null, sent: "", status: null, gone: false, hold: null };
@@ -802,8 +821,10 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       if (destroyed) return;
       destroyed = true;
       for (const stop of stops.splice(0)) stop();
-      for (const timer of timers) clearTimeout(timer);
-      timers.clear();
+      for (const id of contextIds) {
+        budget.cancel(`deadline:${id}`);
+        budget.cancel(`intent:${id}`);
+      }
       for (const entry of tracked.values()) {
         entry.stopReady?.();
         entry.ready?.close();
@@ -825,7 +846,6 @@ interface Pending {
   screen: string;
   params: Readonly<Record<string, string>>;
   status: RouteStatus;
-  timer: ReturnType<typeof setTimeout>;
   /** The history index the page takes. */
   index: number;
   /** The key suffix of that entry; a replace takes a new one. */

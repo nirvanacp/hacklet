@@ -459,7 +459,7 @@ function PlaybackHold() {
 | Message between a document and the host | `messageMaxBytes` | 256 KiB |
 | Request deadline | `rpcDeadlineMs` | 15 s |
 | Input or sequence | `actionTimeoutMs` | 15 s |
-| Route ready deadline | `documentReadyMs` | 15 s, after which a page still loading counts as late: the applet screen shows its error state, or the website with `onError: "website"` |
+| Route ready deadline | `documentReadyMs` | 15 s, counted only while the applet is in the foreground and the context is the active one, after which a page still loading counts as late: the applet screen shows its error state, or the website with `onError: "website"` |
 | Back answer | `backAnswerMs` | 300 ms, after which the shell leaves the applet |
 | Stale copies kept for Back | `historyEntriesMax` | 16 history entries per context |
 | Input calls per context | `inputBurst`, `inputRefillMs` | 20 at once, then one more per second; over it an input is `failed` with `RATE_LIMITED` |

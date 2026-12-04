@@ -4,6 +4,8 @@ import { describe, test } from "node:test";
 import { COMPAT } from "@nirvanacp/let";
 import { connect } from "../dist/index.js";
 import { createRouter } from "../dist/router.js";
+// budget.ts has no imports, so Node runs it directly by stripping the types.
+import { createBudget } from "../src/router/budget.ts";
 
 const ORIGIN = "https://news.example";
 const START = `${ORIGIN}/`;
@@ -114,6 +116,21 @@ describe("router", () => {
     router.destroy();
   });
 
+  test("the deadline does not run while the applet is suspended", async () => {
+    const { host, router } = await start({ onError: "website" });
+    load(host, `${ORIGIN}/item?id=7`);
+    await tick();
+    host.event("suspended", {});
+    await tick(READY_MS + 20);
+    assert.equal(router.state.contexts.primary.page.expired, false);
+    assert.equal(router.presentation(), "custom");
+    host.event("resumed", {});
+    await tick(READY_MS + 20);
+    assert.equal(router.state.contexts.primary.page.expired, true);
+    assert.equal(router.presentation(), "website");
+    router.destroy();
+  });
+
   test("an unrouted URL and a website route show the website at once", async () => {
     const { host, router } = await start();
     load(host, `${ORIGIN}/reply?id=1`);
@@ -204,5 +221,65 @@ describe("router", () => {
     assert.equal(save.params.state.router.overlay[0].id, "saved");
     assert.deepEqual(save.params.state.router.overlay[0].params, { tab: "all" });
     router.destroy();
+  });
+});
+
+describe("budget", () => {
+  /** A clock and timers that move only when the test says so. */
+  function fakeTime() {
+    let time = 0;
+    let next = 1;
+    const due = new Map();
+    return {
+      now: () => time,
+      timers: {
+        setTimeout: (fn, ms) => { const id = next++; due.set(id, { at: time + ms, fn }); return id; },
+        clearTimeout: id => { due.delete(id); },
+      },
+      advance(ms) {
+        time += ms;
+        for (const [id, timer] of [...due].sort((a, b) => a[1].at - b[1].at)) {
+          if (timer.at > time || !due.has(id)) continue;
+          due.delete(id);
+          timer.fn();
+        }
+      },
+    };
+  }
+
+  test("a paused budget keeps what is left", () => {
+    const clock = fakeTime();
+    const budget = createBudget(clock.now, clock.timers);
+    let spent = 0;
+    budget.start("a", 100, () => spent++);
+    clock.advance(60);
+    budget.setRunning("a", false);
+    clock.advance(500);
+    assert.equal(spent, 0);
+    budget.setRunning("a", true);
+    clock.advance(39);
+    assert.equal(spent, 0);
+    clock.advance(1);
+    assert.equal(spent, 1);
+    clock.advance(1000);
+    assert.equal(spent, 1, "done runs once");
+  });
+
+  test("a key paused before its start waits, and a restart or cancel drops the old budget", () => {
+    const clock = fakeTime();
+    const budget = createBudget(clock.now, clock.timers);
+    const spent = [];
+    budget.setRunning("a", false);
+    budget.start("a", 50, () => spent.push("first"));
+    clock.advance(100);
+    assert.deepEqual(spent, []);
+    budget.start("a", 50, () => spent.push("second"));
+    budget.setRunning("a", true);
+    clock.advance(50);
+    assert.deepEqual(spent, ["second"]);
+    budget.start("b", 10, () => spent.push("b"));
+    budget.cancel("b");
+    clock.advance(100);
+    assert.deepEqual(spent, ["second"]);
   });
 });
