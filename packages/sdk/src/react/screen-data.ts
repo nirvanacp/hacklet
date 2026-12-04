@@ -27,6 +27,12 @@ export interface ScreenDataOptions<W extends Record<string, ScreenWatch>, D, S =
   select(values: { [K in keyof W]: WatchValue }, seed: S | undefined): D | undefined;
   /** True when bound values of a ready page mean "this page has nothing". Called only with every required watch bound. */
   emptyWhen?(values: { [K in keyof W]: WatchValue }): boolean;
+  /**
+   * True while the page still owes this screen something although every required watch is bound;
+   * the router holds the page as it does for a required watch. Not called in `empty`, `auth` or
+   * `error`.
+   */
+  waitWhen?(values: { [K in keyof W]: WatchValue }): boolean;
   /** Data known before the page answers, such as an entity. Read once per visit. */
   seed?(): S | undefined;
   /** The context the watches read; the router's active context by default. */
@@ -61,6 +67,8 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
   select.current = options.select;
   const emptyWhen = useRef(options.emptyWhen);
   emptyWhen.current = options.emptyWhen;
+  const waitWhen = useRef(options.waitWhen);
+  waitWhen.current = options.waitWhen;
 
   const json = JSON.stringify(Object.entries(options.watches).map(([name, w]): Parsed =>
     [name, w.id, w.spec, w.when ?? null, w.persist === true, w.entity ?? null, w.required !== false]));
@@ -123,10 +131,11 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
     return out;
   }, [route, values, required, v]);
 
-  // While the screen is in front and a required watch has no bound data, the router holds its page:
-  // an empty read is not proof the page has nothing until `emptyWhen` says so.
+  // While the screen is in front and a required watch has no bound data, or `waitWhen` says the page
+  // still owes the screen something, the router holds its page: an empty read is not proof the page
+  // has nothing until `emptyWhen` says so.
   const active = useScreenActive();
-  const waits = screenWaits(result.phase, values, required);
+  const waits = screenWaits(result.phase, values, required, waitWhen.current ? all => waitWhen.current!(all as { [K in keyof W]: WatchValue }) : undefined);
   const lacking = active && waits;
   const context = handle.id;
   useEffect(() => {

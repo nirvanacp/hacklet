@@ -773,9 +773,16 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     return state.overlay.length > 0 || atRoot ? match.context : state.active;
   }
 
+  /**
+   * Switches to `id`'s tab. Selecting the shown tab while a push or replace of it is open first
+   * takes that navigation back, as Back does; then the committed URL decides between scrolling its
+   * start page to the top and going to the start page.
+   */
   function select(id: string) {
     askVisit("select");
     guarded(() => {
+      const open = intents.get(id);
+      if (id === state.active && state.overlay.length === 0 && open && open.kind !== "back") cancelIntent(id);
       const reselect = id === state.active && state.overlay.length === 0;
       const url = state.contexts[id]?.url ?? null;
       const navigates = reselect && url !== null && entryKey(url) !== entryKey(startUrl(id) ?? "");

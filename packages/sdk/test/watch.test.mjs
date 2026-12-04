@@ -298,6 +298,17 @@ describe("screen phase", () => {
     assert.equal(screenWaits("fresh", { item: emptyWatchValue(), other: ready("a") }, ["other"]), false);
   });
 
+  test("a screen whose required watches are bound still waits while waitWhen says the page owes it more", () => {
+    const required = ["item"];
+    const values = { item: ready("a") };
+    assert.equal(screenWaits("fresh", values, required, () => true), true);
+    assert.equal(screenWaits("fresh", values, required, () => false), false);
+    for (const phase of ["empty", "auth", "error"]) {
+      assert.equal(screenWaits(phase, values, required, () => true), false);
+      assert.equal(screenWaits(phase, values, required, () => false), false);
+    }
+  });
+
   test("kept data is stale, a seed draws before the page answers, and nothing is loading", () => {
     assert.deepEqual(phase({ values: { item: kept("old") }, route: route("loading") }), { phase: "stale", data: "old", refreshing: true, error: null });
     const seeded = phase({ values: { item: emptyWatchValue() }, route: route("loading"), seed: "seed", select: (values, seed) => values.item.value ?? seed });

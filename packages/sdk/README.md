@@ -384,7 +384,7 @@ The `Router`:
 | `presentation(contextId?)` | `custom` or `website` |
 | `revealed()` | The context whose website shows, or null |
 | `navigate(target)` | Below |
-| `select(contextId)` | Switches tabs. Selecting the shown tab returns it to its start page, or, when it is already there, calls the `onScrollToTop` listeners |
+| `select(contextId)` | Switches tabs. Selecting the shown tab first takes back an open push or replace of it, as Back does; then it returns the tab to its start page, or, when it is already there, calls the `onScrollToTop` listeners |
 | `back()` | In-app Back, below |
 | `reload(contextId?)` | Reloads a context |
 | `viewWebsite(contextId?)`, `done(contextId?)` | Shows a context's website until `done` |
@@ -442,7 +442,7 @@ By default a context shows the applet's screen when its URL matches a route and 
 | `useWatchStatus(id, spec, options?)` | The watch's `DataStatus` |
 | `useRecord(watchId, key, contextId?)` | One record of an open list watch; re-renders only when that record changes |
 | `useEntity(kind, key)` | The newest record of an entity filed by a watch with `entity`, from any context; re-renders only when it changes |
-| `useScreenData({ watches, select, emptyWhen?, seed?, context? })` | Opens a screen's watches and returns `{ phase, data, refreshing, error }`: `phase` is `auth`, `fresh`, `empty`, `error`, `stale`, `seed` or `loading`, the first that applies. A visit of the screen that reached `fresh` stays `fresh` while the page reads again. While it is in front and a required watch has no bound data, and `emptyWhen` has not proven the page empty, the router holds the page (so a screen whose required watch is a list must pass `emptyWhen`; without it an empty list is `fresh` and stays held), also past the readiness deadline: awake for at most 30 s per visit, then `running` |
+| `useScreenData({ watches, select, emptyWhen?, waitWhen?, seed?, context? })` | Opens a screen's watches and returns `{ phase, data, refreshing, error }`: `phase` is `auth`, `fresh`, `empty`, `error`, `stale`, `seed` or `loading`, the first that applies. A visit of the screen that reached `fresh` stays `fresh` while the page reads again. While it is in front and a required watch has no bound data, and `emptyWhen` has not proven the page empty, or while `waitWhen(values)` returns true because the page still owes the screen something although every required watch is bound, the router holds the page (so a screen whose required watch is a list must pass `emptyWhen`; without it an empty list is `fresh` and stays held), also past the readiness deadline: awake for at most 30 s per visit, then `running` |
 | `useCommand(name, contextId?)` | `(args, options) => Promise<ActionResult & { value? }>` that runs a page module command. It never rejects |
 | `useBoundedCommand(name, contextId?)` | `(args, options) => Promise<CommandResult>` with `outcome` `done`, `failed` or `retry`, settled within `deadlineMs` (default and maximum `limits.actionTimeoutMs`). `onNavigate: "retry"` runs a command that did not reach the page again on the next bound page |
 | `usePending(target?, contextId?)` | The inputs under way, for a target or all |

@@ -322,6 +322,27 @@ describe("router", () => {
     router.destroy();
   });
 
+  test("selecting the shown tab during an open navigation of it takes the navigation back", async () => {
+    const { host, router } = await start();
+    load(host, START);
+    await tick();
+    const tops = [];
+    router.onScrollToTop(id => tops.push(id));
+    // No navigation open: a reselect on the start page scrolls to the top, as before.
+    router.select("primary");
+    assert.deepEqual(tops, ["primary"]);
+    router.navigate({ url: "/item?id=4" });
+    assert.equal(router.screen().id, "item");
+    router.select("primary");
+    await tick();
+    assert.equal(router.screen().id, "feed");
+    assert.equal(router.status("primary").url, START);
+    assert.deepEqual(tops, ["primary", "primary"]);
+    const navigates = host.requests.filter(r => r.method === "context.navigate").map(r => r.params.url);
+    assert.deepEqual(navigates, [`${ORIGIN}/item?id=4`]);
+    router.destroy();
+  });
+
   test("a second tap on a link whose navigation is open sends nothing", async () => {
     const { host, router } = await start();
     load(host, START);

@@ -67,14 +67,23 @@ export function screenPhase<D, S>(input: PhaseInput<D, S>): ScreenData<D> {
 
 /**
  * Whether a screen in `phase` still waits for its page: a required watch has no bound, current
- * read with data, and the phase is not `empty`, `auth` or `error`. An empty read is not proof the
- * page has nothing until `emptyWhen` says so.
+ * read with data, or `more` returns true, and the phase is not `empty`, `auth` or `error`. An
+ * empty read is not proof the page has nothing until `emptyWhen` says so. `more` is the screen's
+ * `waitWhen`: true while the page still owes the screen something although every required watch
+ * is bound.
  */
-export function screenWaits(phase: ScreenPhase, values: Readonly<Record<string, WatchValue>>, required: readonly string[]): boolean {
+export function screenWaits(
+  phase: ScreenPhase,
+  values: Readonly<Record<string, WatchValue>>,
+  required: readonly string[],
+  more?: (values: Readonly<Record<string, WatchValue>>) => boolean,
+): boolean {
   if (phase === "empty" || phase === "auth" || phase === "error") return false;
-  return required.some(name => {
+  const lacking = required.some(name => {
     const value = values[name];
     if (!value || !value.bound || value.status !== "ready" || value.stale) return true;
     return value.order.length === 0 && (value.value === null || value.value === undefined);
   });
+  if (lacking) return true;
+  return more?.(values) === true;
 }
