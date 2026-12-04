@@ -131,6 +131,58 @@ describe("router", () => {
     router.destroy();
   });
 
+  test("a navigation holds its screen through the steps of the page being left", async () => {
+    const { host, router } = await start();
+    load(host, START);
+    await tick();
+    snapshot(host, "router:ready:feed", START, true);
+    await tick();
+    router.navigate({ url: "/item?id=9" });
+    await tick();
+    assert.deepEqual(router.screen(), { key: "primary:1", id: "item", params: { id: "9" }, context: "primary", overlay: false });
+    assert.equal(router.status().status, "loading");
+
+    // The feed page changes its own URL before the item page starts: the item screen stays.
+    host.event("context.navigated", {
+      id: "primary", url: `${ORIGIN}/?p=2`, generation, index: 0, size: 1, canGoBack: false, canGoForward: false, sameDocument: true, reload: false,
+    });
+    await tick();
+    assert.equal(router.screen().id, "item");
+    assert.equal(router.state.contexts.primary.url, START);
+
+    load(host, `${ORIGIN}/item?id=9`, { index: 1, size: 2 });
+    await tick();
+    assert.equal(router.state.contexts.primary.url, `${ORIGIN}/item?id=9`);
+    assert.deepEqual(router.screen(), { key: "primary:1", id: "item", params: { id: "9" }, context: "primary", overlay: false });
+    assert.equal(router.state.contexts.primary.canGoBack, true);
+
+    // Back shows the entry it returns to at once.
+    router.back();
+    await tick();
+    assert.ok(host.methods().includes("context.back"));
+    assert.equal(router.screen().id, "feed");
+    assert.equal(router.screen().key, "primary:0");
+    assert.equal(router.status().status, "loading");
+    router.destroy();
+  });
+
+  test("a navigation that never lands fails with NOT_READY and keeps its screen", async () => {
+    const { host, router } = await start();
+    load(host, START);
+    await tick();
+    router.navigate({ url: "/item?id=4" });
+    await tick(READY_MS + 20);
+    assert.equal(router.screen().id, "item");
+    assert.equal(router.status().status, "error");
+    assert.equal(router.status().error.code, "NOT_READY");
+    // The next navigation ends the failed intent.
+    load(host, `${ORIGIN}/item?id=5`, { index: 1, size: 2 });
+    await tick();
+    assert.equal(router.status().status, "loading");
+    assert.equal(router.status().params.id, "5");
+    router.destroy();
+  });
+
   test("an unrouted URL and a website route show the website at once", async () => {
     const { host, router } = await start();
     load(host, `${ORIGIN}/reply?id=1`);

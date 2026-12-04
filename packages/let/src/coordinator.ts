@@ -88,6 +88,11 @@ export type CoordinatorEvent =
   | {
     type: "context.navigated"; id: string; url: string; generation: number;
     index: number; size: number; canGoBack: boolean; canGoForward: boolean; sameDocument: boolean; reload: boolean;
+    /**
+     * A step of the page being left while a navigation the router started is open: only the
+     * history position changes, not the view, the URL or the effects.
+     */
+    held?: true;
   }
   | {
     type: "context.page"; id: string; generation: number; view: ViewId; status: PageStatus;
@@ -187,6 +192,10 @@ function apply(state: CoordinatorState, event: CoordinatorEvent, table: RouteTab
     case "context.navigated": {
       const context = state.contexts[event.id];
       if (!context || event.generation < context.generation) return unchanged;
+      if (event.held) {
+        const held = { ...context, index: event.index, size: event.size, canGoBack: event.canGoBack, canGoForward: event.canGoForward };
+        return { state: withContext(state, held), effects };
+      }
       const moved = sameView(context, event.generation, event.url) ? context : newView(context, event.generation, event.url, effects);
       const next = {
         ...moved,

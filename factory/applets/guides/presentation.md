@@ -33,7 +33,7 @@ When the website is shown the router shows it first and then tells the UI, so th
 
 How a screen is opened decides what the user sees while the next page loads:
 
-- `navigate({ url })` with the default `push` mode shows the destination route's screen at once, as a pending entry with status `loading`, its own screen id and params, and the next history key. The screen renders its skeleton until the page arrives. The pending entry ends when the page binds, on any other navigation, or after `limits.documentReadyMs`.
+- `navigate({ url })` with the default `push` mode shows the destination route's screen at once, as a pending entry with status `loading`, its own screen id and params, and the next history key. The screen renders its skeleton until the page arrives. The pending entry ends when the page it waits for arrives; steps the page being left takes first do not end it. When the page never arrives within `limits.documentReadyMs`, counted while the context is shown, the status becomes `error` with code `NOT_READY` until the next navigation. Back to an entry with an applet screen shows that screen at once the same way.
 - `navigate({ url, mode: "replace" })` to another page does the same in place: the screen shows at once as a new screen at the same history index, with a new key, so it mounts fresh instead of reusing the previous screen's state.
 - A click on the website's own link (`context.click(..., { navigates: true })`) starts no pending entry. The previous screen stays until the new page binds, which reads as a dead tap and can show the website in between when the previous entry was the website.
 

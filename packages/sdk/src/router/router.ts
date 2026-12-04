@@ -11,6 +11,7 @@ import {
   type CoordinatorEffect,
   type CoordinatorEvent,
   type CoordinatorState,
+  type ContextNavigated,
   type ErrorBody,
   type NavigateMode,
   type PageStatus,
@@ -221,7 +222,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   const stops: (() => void)[] = [];
   let destroyed = false;
   /**
-   * The readiness deadlines (`deadline:<context>`) and pending pushes (`intent:<context>`). Their
+   * The readiness deadlines (`deadline:<context>`) and navigation intents (`intent:<context>`). Their
    * clocks run only while the applet is resumed and the context is the active one.
    */
   const budget = createBudget(() => Date.now(), globalThis);
@@ -233,12 +234,14 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   const doneListeners = new Set<(contextId: string) => void>();
 
   /**
-   * Pushes the router started that the context has not reported yet, by context: the target URL
-   * and the status its screen shows meanwhile. The new screen shows at once, loading, instead of
-   * the previous page's screen until the website starts the new page.
+   * Navigations the router started that have not landed yet, by context: the target and the
+   * screen and status shown meanwhile. The new screen shows at once, loading, and stays until the
+   * page it waits for arrives, whatever steps the page being left takes first.
    */
-  const pending = new Map<string, Pending>();
+  const intents = new Map<string, Intent>();
   let pendingChanged = false;
+  /** The URL of each history entry the router has seen, by `context:index`, so Back knows its target. */
+  const entryUrls = new Map<string, string>();
   /**
    * History entries the router replaced with another page, by `context:index`: the suffix their
    * screen key takes, so the replacing screen mounts as a new screen.
@@ -367,17 +370,22 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       case "reveal":
       case "cover":
         return true; // `show` follows the rules after each event.
-      case "context.navigate":
-        startPending(effect.id, effect.url, effect.mode);
+      case "context.navigate": {
+        const intent = startIntent(effect.id, effect.mode, effect.url);
         genesis.context(effect.id).navigate(effect.url, { mode: effect.mode, sameDocument: effect.sameDocument }).catch(error => {
-          if (endPending(effect.id)) notify();
+          if (dropIntent(effect.id, intent)) notify();
           failed("navigate")(error);
         });
         return true;
-      case "context.back":
-        endPending(effect.id);
-        genesis.context(effect.id).back(effect.steps).catch(failed("back"));
+      }
+      case "context.back": {
+        const intent = startIntent(effect.id, "back", null, effect.steps ?? 1);
+        genesis.context(effect.id).back(effect.steps).catch(error => {
+          if (dropIntent(effect.id, intent)) notify();
+          failed("back")(error);
+        });
         return true;
+      }
       case "context.reload":
         genesis.context(effect.id).reload().catch(failed("reload"));
         return true;
@@ -404,39 +412,71 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   }
 
   /**
-   * Marks a navigation to a URL with an applet screen as pending, so that screen shows loading at
-   * once: a push as the next history entry, a replace to another page as a new screen in place of
-   * the current one. One to a website page, or one the website never starts, ends after the
+   * Starts the context's navigation intent when its target has an applet screen, so that screen
+   * shows loading at once: a push as the next history entry, a replace to another page as a new
+   * screen in place of the current one, a Back as the entry it returns to. Any earlier intent of
+   * the context is dropped. An intent the website never fulfils fails with `NOT_READY` after the
    * readiness deadline, counted while the context is shown.
    */
-  function startPending(id: string, url: string, mode: NavigateMode) {
-    endPending(id);
+  function startIntent(id: string, kind: Intent["kind"], url: string | null, steps = 1): Intent | null {
+    endIntent(id);
     const context = state.contexts[id];
-    if (mode === "replace" && (!context?.url || entryKey(context.url) === entryKey(url))) return;
-    const match = matchRoute(table, url);
-    if (match.kind !== "route") return;
+    if (!context) return null;
+    const index = kind === "push" ? context.index + 1 : kind === "back" ? context.index - steps : context.index;
+    const target = kind === "back" ? entryUrls.get(`${id}:${index}`) ?? null : url;
+    if (target === null || index < 0) return null;
+    if (kind === "replace" && (!context.url || entryKey(context.url) === entryKey(target))) return null;
+    const match = matchRoute(table, target);
+    if (match.kind !== "route") return null;
     const route = routes.get(match.routeId);
     const current = tracked.get(id)?.status;
-    if (!route || route.website || !current || !context) return;
-    const status: RouteStatus = { ...current, status: "loading", routeId: route.id, params: match.params, stale: false, error: null, url };
-    const index = mode === "push" ? context.index + 1 : context.index;
-    const suffix = mode === "replace" ? ++replaces : replaced.get(`${id}:${index}`);
-    const entry: Pending = { screen: match.screen, params: match.params, status, index, suffix, replace: mode === "replace" };
-    pending.set(id, entry);
+    if (!route || route.website || !current) return null;
+    const status: RouteStatus = { ...current, status: "loading", routeId: route.id, params: match.params, stale: false, error: null, url: target };
+    const suffix = kind === "replace" ? ++replaces : replaced.get(`${id}:${index}`);
+    const intent: Intent = {
+      context: id, kind, key: kind === "back" ? null : entryKey(target), index, generation: context.generation,
+      screen: match.screen, params: match.params, status, suffix, failed: false,
+    };
+    intents.set(id, intent);
     pendingChanged = true;
     budget.start(`intent:${id}`, limits.documentReadyMs, () => {
-      if (pending.get(id) === entry && endPending(id)) notify();
+      if (failIntent(id, intent)) notify();
     });
+    return intent;
   }
 
-  /** Ends the context's pending push. Returns whether one was pending. */
-  function endPending(id: string): boolean {
-    const entry = pending.get(id);
-    if (!entry) return false;
+  /** Ends the context's intent. Returns whether one was there. */
+  function endIntent(id: string): boolean {
+    if (!intents.has(id)) return false;
     budget.cancel(`intent:${id}`);
-    pending.delete(id);
+    intents.delete(id);
     pendingChanged = true;
     return true;
+  }
+
+  /** Ends `intent` when it is still the context's. */
+  function dropIntent(id: string, intent: Intent | null): boolean {
+    return intent !== null && intents.get(id) === intent && endIntent(id);
+  }
+
+  /**
+   * Fails the context's open intent: its screen stays, with status `error` and code `NOT_READY`,
+   * until the next navigation of the context. Returns whether it changed.
+   */
+  function failIntent(id: string, intent = intents.get(id)): boolean {
+    if (!intent || intents.get(id) !== intent || intent.failed) return false;
+    budget.cancel(`intent:${id}`);
+    intent.failed = true;
+    intent.status = { ...intent.status, status: "error", error: { code: "NOT_READY", message: "The page did not arrive" } };
+    pendingChanged = true;
+    return true;
+  }
+
+  /** Whether `navigation` is the page `intent` waits for. */
+  function lands(intent: Intent, navigation: ContextNavigated): boolean {
+    if (intent.key !== null && entryKey(navigation.url) === intent.key) return true;
+    if (navigation.index !== intent.index) return false;
+    return intent.kind !== "replace" || navigation.generation !== intent.generation;
   }
 
   function prompt(message: string, leave: () => void) {
@@ -508,7 +548,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     if (screenCache !== undefined) return screenCache;
     const top = state.overlay[state.overlay.length - 1];
     const active = state.contexts[state.active];
-    const next = pending.get(state.active);
+    const next = intents.get(state.active);
     let screen: CurrentScreen | null = null;
     if (top) {
       screen = screenOf({ key: top.key, id: top.id, params: top.params, context: state.active, overlay: true }, state.overlay.length - 1);
@@ -649,6 +689,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     if (gone && !entry.gone) {
       entry.gone = true;
       entry.sent = "";
+      failIntent(id);
       dispatch({ type: "context.gone", id });
       return;
     }
@@ -757,20 +798,31 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     }
     stops.push(context.subscribe(() => update(id)));
     stops.push(context.onNavigated(navigation => {
-      const started = pending.get(id);
+      const intent = intents.get(id);
       const key = `${id}:${navigation.index}`;
-      // The replacing page arrived: its entry keeps the pending screen's key.
-      if (started?.replace && started.index === navigation.index) replaced.set(key, started.suffix!);
+      // A failed intent waits for nothing any more: the next navigation ends it.
+      const landed = intent !== undefined && (intent.failed || lands(intent, navigation));
+      // The replacing page arrived: its entry keeps the intent screen's key.
+      if (landed && intent.kind === "replace" && intent.index === navigation.index) replaced.set(key, intent.suffix!);
       // A new entry at an index drops the suffix of the entry it took the place of.
       else if (navigation.index === navigation.size - 1 && navigation.index > (state.contexts[id]?.index ?? -1)) replaced.delete(key);
-      // Any navigation ends the pending one, even a step the previous page takes first: at worst
-      // that page's screen shows again until the new page starts, as it did before pending pushes.
-      endPending(id);
-      dispatch({ type: "context.navigated", ...navigation });
+      for (const stale of entryUrls.keys()) {
+        const at = stale.lastIndexOf(":");
+        if (stale.slice(0, at) === id && Number(stale.slice(at + 1)) >= navigation.size) entryUrls.delete(stale);
+      }
+      entryUrls.set(key, navigation.url);
+      if (landed) endIntent(id);
+      // Any other navigation while an intent is open is a step of the page being left: the
+      // context's history position follows it, and the intent's screen stays.
+      if (intent === undefined || landed) dispatch({ type: "context.navigated", ...navigation });
+      else dispatch({ type: "context.navigated", ...navigation, held: true });
       update(id);
     }));
     // The UI may start after the context's first navigation.
-    if (context.navigation) dispatch({ type: "context.navigated", ...context.navigation });
+    if (context.navigation) {
+      entryUrls.set(`${id}:${context.navigation.index}`, context.navigation.url);
+      dispatch({ type: "context.navigated", ...context.navigation });
+    }
     schedule(id, state.contexts[id].deadline);
     update(id);
   }
@@ -795,7 +847,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       return () => { listeners.delete(listener); };
     },
     screen: currentScreen,
-    status: (id = state.active) => pending.get(id)?.status ?? tracked.get(id)?.status ?? missing(id),
+    status: (id = state.active) => intents.get(id)?.status ?? tracked.get(id)?.status ?? missing(id),
     presentation: (id = state.active) => presentationOf(id),
     revealed: revealedNow,
     navigate,
@@ -842,15 +894,23 @@ const failed = (method: string) => (error: unknown) => {
   if (!(error instanceof GenesisError && error.code === "RETIRED")) console.error(`Genesis router: ${method} failed`, error);
 };
 
-interface Pending {
+interface Intent {
+  context: string;
+  kind: "push" | "replace" | "back";
+  /** entryKey of the target; null for back. */
+  key: string | null;
+  /** The history index the target entry will have: start + 1, start, or start - steps. */
+  index: number;
+  /** The context's generation when the intent started. */
+  generation: number;
+  /** What the router shows meanwhile: the target's screen, params and status. */
   screen: string;
   params: Readonly<Record<string, string>>;
   status: RouteStatus;
-  /** The history index the page takes. */
-  index: number;
-  /** The key suffix of that entry; a replace takes a new one. */
+  /** The key suffix of the target entry; a replace takes a new one. */
   suffix: number | undefined;
-  replace: boolean;
+  /** The website did not fulfil it in time, or the context's document went. */
+  failed: boolean;
 }
 
 /** A screen with its `index`, which is not enumerable. */

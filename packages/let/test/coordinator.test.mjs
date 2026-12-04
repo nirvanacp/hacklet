@@ -235,6 +235,24 @@ describe("races and rules", () => {
     assert.deepEqual(s.page("primary", "/item?id=2", "ready"), [{ type: "cover" }], "a late ready page still wins");
   });
 
+  test("a held navigation moves only the history position", () => {
+    const s = session();
+    s.commit("primary", "/");
+    s.page("primary", "/", "ready");
+    const before = s.context();
+    const effects = s.send({
+      type: "context.navigated", id: "primary", url: `${HN}/item?id=1`, generation: 2, index: 1, size: 2,
+      canGoBack: true, canGoForward: false, sameDocument: false, reload: false, held: true,
+    });
+    assert.deepEqual(effects, []);
+    const after = s.context();
+    assert.equal(after.url, before.url);
+    assert.equal(after.generation, before.generation);
+    assert.deepEqual(after.page, before.page);
+    assert.equal(after.deadline, before.deadline);
+    assert.deepEqual([after.index, after.size, after.canGoBack, after.canGoForward], [1, 2, true, false]);
+  });
+
   test("a page before its navigation is applied, and the navigation joins it", () => {
     const s = session();
     s.commit("primary", "/");
