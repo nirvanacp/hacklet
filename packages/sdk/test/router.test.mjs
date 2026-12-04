@@ -67,9 +67,9 @@ function load(host, url, { index = 0, size = index + 1 } = {}) {
   host.event("context.bound", { id: "primary", generation, url });
 }
 
-function snapshot(host, stream, url, value) {
+function snapshot(host, stream, url, value, seq = 1) {
   host.event("page.emit", {
-    context: "primary", generation, stream, kind: "snapshot", seq: 1, view: { generation, n: 0, url }, url,
+    context: "primary", generation, stream, kind: "snapshot", seq, view: { generation, n: 0, url }, url,
     data: { status: "ready", value },
   });
 }
@@ -704,6 +704,57 @@ describe("in-page navigation", () => {
     assert.equal(router.state.contexts.primary.page.expired, true);
     router.destroy();
   });
+
+  test("an in-page page that was ready is not reloaded when it loads again", async () => {
+    const { host, router } = await start({ navigation: "inPage" }, { limits: { inPageNavigation: true } });
+    load(host, START);
+    await tick();
+    snapshot(host, "router:ready:feed", START, true);
+    await tick(READY_MS + 20);
+    router.navigate({ url: ITEM });
+    host.event("context.navigated", {
+      id: "primary", url: ITEM, generation, index: 1, size: 2, canGoBack: true, canGoForward: false, sameDocument: true, reload: false,
+    });
+    await tick();
+    snapshot(host, "router:ready:item", ITEM, true);
+    await tick();
+    assert.equal(router.status().status, "ready");
+    // The website takes the page's content out of the DOM: the page reports loading again.
+    snapshot(host, "router:ready:item", ITEM, false, 2);
+    await tick();
+    assert.equal(router.status().status, "loading");
+    await tick(READY_MS + 20);
+    assert.equal(host.methods().filter(m => m === "context.reload").length, 0);
+    router.destroy();
+  });
+
+  for (const ready of [true, false]) {
+    test(`Back shortly before the deadline of an in-page visit ${ready ? "" : "that was never ready "}does not reload the page being left`, async () => {
+      const { host, router } = await start({ navigation: "inPage" }, { limits: { inPageNavigation: true } });
+      load(host, START);
+      await tick();
+      snapshot(host, "router:ready:feed", START, true);
+      await tick(READY_MS + 20);
+      router.navigate({ url: ITEM });
+      host.event("context.navigated", {
+        id: "primary", url: ITEM, generation, index: 1, size: 2, canGoBack: true, canGoForward: false, sameDocument: true, reload: false,
+      });
+      await tick();
+      if (ready) snapshot(host, "router:ready:item", ITEM, true);
+      await tick(READY_MS - 10);
+      router.back();
+      await tick(READY_MS);
+      assert.equal(host.methods().filter(m => m === "context.reload").length, 0);
+      host.event("context.navigated", {
+        id: "primary", url: START, generation, index: 0, size: 2, canGoBack: false, canGoForward: true, sameDocument: true, reload: false,
+      });
+      await tick();
+      assert.equal(router.screen().key, "primary:0");
+      assert.equal(router.screen().id, "feed");
+      assert.equal(host.methods().filter(m => m === "context.reload").length, 0);
+      router.destroy();
+    });
+  }
 
   test("the first in-page visit to a route becomes ready without a second navigation", async () => {
     const { host, router } = await start({ navigation: "inPage" }, { limits: { inPageNavigation: true } });

@@ -484,11 +484,13 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
 
   /**
    * Reloads the context's page once when it was reached by an in-page navigation the website may
-   * not really have answered. Returns whether it started the reload.
+   * not really have answered and no navigation of the context is open. Returns whether it started
+   * the reload.
    */
   function reloadOnce(id: string): boolean {
     const fallback = fallbacks.get(id);
-    if (!fallback) return false;
+    // While a navigation of the context is open, the status describes its target, not this page.
+    if (!fallback || intents.has(id)) return false;
     const { index, url } = genesis.context(id).state;
     if (fallback.reloaded || index !== fallback.index || entryKey(url) !== fallback.key) return false;
     fallback.reloaded = true;
@@ -844,6 +846,11 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     let params: Readonly<Record<string, string>> = match.kind === "route" ? match.params : NO_PARAMS;
     if (entry.status && JSON.stringify(entry.status.params) === JSON.stringify(params)) params = entry.status.params;
     let status = statusOf(id, entry, route, params);
+    // A page reached in-page that was ready once is answered: it is never reloaded after that.
+    if (status.status === "ready") {
+      const fallback = fallbacks.get(id);
+      if (fallback && fallback.index === context.state.index && fallback.key === entryKey(url)) fallbacks.delete(id);
+    }
     // A page reached in-page that fails is reloaded once before the error shows.
     if (status.status === "error" && (fallbacks.get(id)?.reloading === true || reloadOnce(id))) status = { ...status, status: "loading", error: null };
     if (!entry.status || !sameStatus(entry.status, status)) {
