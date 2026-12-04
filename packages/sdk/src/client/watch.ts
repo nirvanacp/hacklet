@@ -346,27 +346,12 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
 
     navigated(navigation) {
       // The expected page arrived, or another one did: either way the committed page is presented.
+      const wasExpected = expected !== null;
+      const own = held ?? current;
       expected = null;
-      for (const index of [...history.keys()]) {
-        const kept = history.get(index)!;
-        const keptUrl = kept.view?.url ?? null;
-        if (index >= navigation.size || (index === navigation.index && !sameUrl(keptUrl, navigation.url))) history.delete(index);
-      }
-      entry = { index: navigation.index, url: navigation.url, generation: navigation.generation };
-      returned = null;
-      if (navigation.sameDocument) {
-        // The agent sends a snapshot for the new view; until then the data belongs to the old one.
-        if (!sameUrl(url, navigation.url)) restore(navigation);
-        return;
-      }
-      stream = null;
-      if (sameUrl(url, navigation.url)) {
-        // The same URL in a new document, such as a reload: the data stays, stale, until it sends a snapshot.
-        set({ ...current, status: "loading", error: null, stale: hasData(current), bound: false });
-      } else {
-        restore(navigation);
-        returned = history.get(navigation.index) ?? null;
-      }
+      commit(navigation);
+      // The presented value changed even when the commit left the store's own value as it was.
+      if (wasExpected && (held ?? current) === own) announce();
     },
 
     gone(error) {
@@ -453,6 +438,30 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
     if (!expected || expected.url === null || !sameUrl(view.url, expected.url)) return;
     expected = null;
     announce();
+  }
+
+  /** Moves the store to a committed navigation's entry. */
+  function commit(navigation: ContextNavigated) {
+    for (const index of [...history.keys()]) {
+      const kept = history.get(index)!;
+      const keptUrl = kept.view?.url ?? null;
+      if (index >= navigation.size || (index === navigation.index && !sameUrl(keptUrl, navigation.url))) history.delete(index);
+    }
+    entry = { index: navigation.index, url: navigation.url, generation: navigation.generation };
+    returned = null;
+    if (navigation.sameDocument) {
+      // The agent sends a snapshot for the new view; until then the data belongs to the old one.
+      if (!sameUrl(url, navigation.url)) restore(navigation);
+      return;
+    }
+    stream = null;
+    if (sameUrl(url, navigation.url)) {
+      // The same URL in a new document, such as a reload: the data stays, stale, until it sends a snapshot.
+      set({ ...current, status: "loading", error: null, stale: hasData(current), bound: false });
+    } else {
+      restore(navigation);
+      returned = history.get(navigation.index) ?? null;
+    }
   }
 
   /** Shows the history copy of the entry, marked stale, or nothing until the page's snapshot arrives. */

@@ -248,6 +248,16 @@ describe("watch store", () => {
     assert.deepEqual(s.get().order, ["c"]);
   });
 
+  test("a commit that ends the expectation tells the subscribers, even when the store's own value stays", () => {
+    const s = store();
+    s.emit(emit("snapshot", 1, list(["a"])));
+    s.expect(URL_B);
+    let heard = 0;
+    s.subscribe(() => heard++);
+    s.navigated(navigated(1, 0, URL_A, { sameDocument: true }));
+    assert.deepEqual([heard, s.get().order], [1, ["a"]]);
+  });
+
   test("forget drops the kept copy presented for the expected page", () => {
     const s = store();
     s.emit(emit("snapshot", 1, list(["a"])));

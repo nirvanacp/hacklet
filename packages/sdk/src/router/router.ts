@@ -584,6 +584,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     if (!intent || intents.get(id) !== intent || intent.failed) return false;
     budget.cancel(`intent:${id}`);
     intent.failed = true;
+    asked = null;
     intent.status = { ...intent.status, status: "error", error: { code: "NOT_READY", message: "The page did not arrive" } };
     // The watches stop presenting the page that did not arrive; the intent's screen shows the error.
     expectNothing(id);
@@ -896,7 +897,9 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     const value = entry.ready.get();
     if (value.idle) return { ...base, status: "loading" };
     if (value.status === "error") return { ...base, status: "error", stale: value.stale, error: value.error };
-    if (value.status === "ready" && !value.stale && truthy(value)) return { ...base, status: "ready" };
+    // After an in-page commit, a late read of the view being left is not the new route's.
+    const inPage = genesis.context(id).navigation?.sameDocument === true;
+    if (value.status === "ready" && !value.stale && (value.bound || !inPage) && truthy(value)) return { ...base, status: "ready" };
     return { ...base, status: "loading", stale: value.stale && truthy(value) };
   }
 
@@ -996,6 +999,8 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       // context's history position follows it, and the intent's screen stays.
       if (intent === undefined || landed) dispatch({ type: "context.navigated", ...navigation });
       else dispatch({ type: "context.navigated", ...navigation, held: true });
+      // The call's navigation is over: a later screen change the page makes is its own visit.
+      if (landed) asked = null;
       update(id);
     }));
     // The UI may start after the context's first navigation.
