@@ -74,6 +74,9 @@ jobs:
             }
             appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
           '
+      # packages/let/README.md is the npm page of @nirvanacp/let, written from README.md.
+      - name: Check the package README
+        run: node scripts/package-readme.mjs --check
       - name: Find what is missing
         id: state
         env:

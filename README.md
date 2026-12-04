@@ -1,5 +1,18 @@
 # Let
 
+[![@nirvanacp/let on npm](https://img.shields.io/npm/v/@nirvanacp/let?label=%40nirvanacp%2Flet&logo=npm)](https://www.npmjs.com/package/@nirvanacp/let)
+[![@nirvanacp/sdk on npm](https://img.shields.io/npm/v/@nirvanacp/sdk?label=%40nirvanacp%2Fsdk&logo=npm)](https://www.npmjs.com/package/@nirvanacp/sdk)
+[![@nirvanacp/applet-tools on npm](https://img.shields.io/npm/v/@nirvanacp/applet-tools?label=%40nirvanacp%2Fapplet-tools&logo=npm)](https://www.npmjs.com/package/@nirvanacp/applet-tools)
+[![@nirvanacp/servelet-tools on npm](https://img.shields.io/npm/v/@nirvanacp/servelet-tools?label=%40nirvanacp%2Fservelet-tools&logo=npm)](https://www.npmjs.com/package/@nirvanacp/servelet-tools)
+[![Go reference](https://pkg.go.dev/badge/github.com/nirvanacp/let/go/servelet.svg)](https://pkg.go.dev/github.com/nirvanacp/let/go/servelet)
+<br>
+[![Publish](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml)
+[![Latest release](https://img.shields.io/github/v/release/nirvanacp/let?include_prereleases&label=release)](https://github.com/nirvanacp/let/releases)
+[![Genesis 0.3.0](https://img.shields.io/badge/Genesis-0.3.0-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/genesis/releases)
+[![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
+[![MIT licence](https://img.shields.io/github/license/nirvanacp/let)](LICENSE)
+
 Let is a framework for building phone apps on top of websites you already use. Your app draws its own screens, while the real website runs underneath in the same session, signed in as you. Your code reads the website's pages into records and acts on them with taps and form fills. Any page your app doesn't customize shows as the website itself.
 
 You don't need access to the website's code or API. A Let app works with the pages the website already serves.
@@ -148,7 +161,7 @@ The applet declares the servelet as a service and calls it like any HTTP backend
 | [`@nirvanacp/sdk`](packages/sdk/README.md) | 0.3.0 | What your applet imports: the client, page modules (`/page`), the router (`/router`) and React bindings (`/react`) |
 | [`@nirvanacp/applet-tools`](packages/applet-tools/README.md) | 0.3.0 | The `let-applet` command |
 | [`@nirvanacp/servelet-tools`](packages/servelet-tools/README.md) | 0.3.0 | The `let-servelet` command, with the Go library |
-| [`@nirvanacp/let`](packages/let/README.md) | 0.0.1 | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
+| [`@nirvanacp/let`](packages/let/REFERENCE.md) | 0.0.1 | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
 | [`github.com/nirvanacp/let/go/servelet`](go/servelet/README.md) | | The Go library every servelet imports |
 
 `create` adds the SDK and the tools to your applet for you. The other packages install `@nirvanacp/let` themselves. Install it directly only to use its rules in your own code:

@@ -11,13 +11,14 @@
   },
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "REFERENCE.md"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test \"test/*.test.mjs\"",
-    "prepack": "npm run build"
+    "prepack": "node ../../scripts/package-readme.mjs && npm run build"
   },
   "publishConfig": {
     "access": "public"

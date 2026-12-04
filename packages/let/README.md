@@ -1,321 +1,245 @@
-# @nirvanacp/let
+<!-- Written by scripts/package-readme.mjs from the repository README.md. Edit that file instead. -->
+# Let
 
-The shared rules of the Let framework, with no DOM and no Node APIs. Let is the framework for building applets: phone apps that run in the Genesis Android app on top of live websites.
+[![@nirvanacp/let on npm](https://img.shields.io/npm/v/@nirvanacp/let?label=%40nirvanacp%2Flet&logo=npm)](https://www.npmjs.com/package/@nirvanacp/let)
+[![@nirvanacp/sdk on npm](https://img.shields.io/npm/v/@nirvanacp/sdk?label=%40nirvanacp%2Fsdk&logo=npm)](https://www.npmjs.com/package/@nirvanacp/sdk)
+[![@nirvanacp/applet-tools on npm](https://img.shields.io/npm/v/@nirvanacp/applet-tools?label=%40nirvanacp%2Fapplet-tools&logo=npm)](https://www.npmjs.com/package/@nirvanacp/applet-tools)
+[![@nirvanacp/servelet-tools on npm](https://img.shields.io/npm/v/@nirvanacp/servelet-tools?label=%40nirvanacp%2Fservelet-tools&logo=npm)](https://www.npmjs.com/package/@nirvanacp/servelet-tools)
+[![Go reference](https://pkg.go.dev/badge/github.com/nirvanacp/let/go/servelet.svg)](https://pkg.go.dev/github.com/nirvanacp/let/go/servelet)
+<br>
+[![Publish](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml)
+[![Latest release](https://img.shields.io/github/v/release/nirvanacp/let?include_prereleases&label=release)](https://github.com/nirvanacp/let/releases)
+[![Genesis 0.3.0](https://img.shields.io/badge/Genesis-0.3.0-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/genesis/releases)
+[![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
+[![MIT licence](https://img.shields.io/github/license/nirvanacp/let)](https://github.com/nirvanacp/let/blob/main/LICENSE)
 
-This package holds what every other part must agree on:
+Let is a framework for building phone apps on top of websites you already use. Your app draws its own screens, while the real website runs underneath in the same session, signed in as you. Your code reads the website's pages into records and acts on them with taps and form fills. Any page your app doesn't customize shows as the website itself.
 
-- the compatibility table;
-- the error codes;
-- manifest, servelet and service config validation;
-- route matching and the presentation coordinator;
-- read specifications and locators;
-- the bundle and release record formats;
-- the protocol types;
-- the tree of implemented choices.
+You don't need access to the website's code or API. A Let app works with the pages the website already serves.
 
-The SDK, the tools and Genesis itself follow these rules. Genesis's Rust host holds the same constants.
+Let apps run in [Genesis](https://github.com/nirvanacp/genesis), an Android app. Let gives you everything else: the SDK, the build tools, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
 
-Most applets never import it directly. `@nirvanacp/sdk`, `@nirvanacp/applet-tools` and `@nirvanacp/servelet-tools` depend on it. Import it yourself to validate a manifest, match routes or check a release record in your own code.
+## How an app is made
 
-## Install
+An app has one or two parts:
+
+- **An applet** is the app's screens and its page logic. It is a web app in any framework, plus an optional page module that runs inside the website's pages and turns them into records.
+- **A servelet** is the app's own backend, when it needs one: a small Go service with a SQLite database. Genesis runs it on the phone as WebAssembly, so there is no server to host.
+
+Where the data lives decides which parts you need:
+
+| Data | Where it goes |
+| --- | --- |
+| What the website already keeps: posts, votes, its own bookmarks | Stays on the website. The applet reads it from the page |
+| A few small things your app owns: preferences, read state, a short list of tags | The applet's document storage. No servelet needed |
+| App data that needs queries, search, sorting, validation or computed results | A servelet |
+
+## Quick start
+
+You need:
+
+- Node 24.15.0 or later
+- `adb` from the Android SDK platform tools
+- An Android 8.0 (API 26) or later emulator, or a phone with USB debugging
+- Go 1.24 or later, only if your app has a servelet
+
+The tools are tested on macOS. Linux is expected to work. Windows is untested.
+
+1. Install Genesis Dev. Download `genesis-0.3.0-developer.apk` from the [Genesis releases](https://github.com/nirvanacp/genesis/releases) and run `adb -s <serial> install genesis-0.3.0-developer.apk` (`adb devices` lists the serials). Genesis Dev installs beside the regular Genesis app and accepts development installs; the regular app refuses them.
+
+2. Create an applet, build it and put it on the device:
+
+   ```sh
+   npx @nirvanacp/applet-tools@0.3.0 create my-applet --origin https://news.ycombinator.com
+   cd my-applet
+   npm install
+   npx let-applet check .
+   npx let-applet build .
+   npx let-applet dev install . --device <serial> --application app.nirvana.genesis.dev
+   ```
+
+   Add `--ci` to `create` if you publish on GitHub: it also writes workflows that check and release the applet.
+
+3. Open Genesis Dev on the device. Your applet is in its list. `npx let-applet dev status --device <serial> --application app.nirvana.genesis.dev` shows what is installed.
+
+4. Need a backend? Start a servelet next to the applet with `npx @nirvanacp/servelet-tools create servelets/notes`, then follow the [servelet guide](https://github.com/nirvanacp/let/blob/main/factory/servelets/README.md).
+
+The [getting started guide](https://github.com/nirvanacp/let/blob/main/factory/applets/guides/getting-started.md) walks through the same steps in more detail.
+
+## Build with a coding agent
+
+Let is written so a coding agent can build the app for you. Each new applet has the instructions at `my-applet/let/AGENTS.md`. Point your agent at that file and describe what you want:
+
+> Read let/AGENTS.md. Build an app for https://example.com that keeps my reading list with tags, sorted by date added, and lets me search it.
+
+The agent decides whether the app needs a servelet, looks at the website, writes the page module, the screens and the backend, then installs the app and checks that it works. It asks only about choices that change what you get.
+
+Run `npx let-applet kit export --out <directory>` to copy the same instructions anywhere else.
+
+## What the code looks like
+
+A page module runs inside the website's page. Its readers turn the page into keyed records:
+
+```ts
+// src/page.ts
+import { definePageModule, list } from "@nirvanacp/sdk/page";
+
+export default definePageModule({
+  readers: {
+    stories: list<{ title: string; url: string }>({
+      root: "body",
+      items: "tr.athing",
+      key: row => row.id,
+      read: row => {
+        const link = row.querySelector<HTMLAnchorElement>(".titleline > a")!;
+        return { title: link.textContent ?? "", url: link.href };
+      },
+    }),
+  },
+});
+```
+
+Your screens watch a reader. A watch reads the page once and then sends only the records that change. Actions like `click` act on the real page:
+
+```tsx
+// src/main.tsx
+import { record } from "@nirvanacp/sdk";
+import { useGenesis, useWatch } from "@nirvanacp/sdk/react";
+
+function Stories() {
+  const genesis = useGenesis();
+  const stories = useWatch<never, { title: string; url: string }>(
+    "home:stories", { reader: "stories" }, { context: "primary", when: [{ pattern: "/" }] },
+  );
+  if (stories.status === "error") return <p role="alert">This page couldn't be read.</p>;
+  if (stories.status === "loading") return <p role="status">Loading…</p>;
+  return (
+    <ul>
+      {stories.order.map(key => (
+        <li key={key}>
+          <button onClick={() => genesis.context("primary").click(record("home:stories", key), { navigates: true })}>
+            {stories.records[key].title}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+```
+
+A servelet is an ordinary Go `http.Handler`:
+
+```go
+package main
+
+import (
+	"net/http"
+
+	"github.com/nirvanacp/let/go/servelet"
+)
+
+func init() {
+	if err := servelet.Migrate(`CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT NOT NULL)`); err != nil {
+		panic(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		servelet.JSON(w, http.StatusOK, map[string]bool{"ready": true})
+	})
+	servelet.Serve(mux)
+}
+
+func main() {}
+```
+
+The applet declares the servelet as a service and calls it like any HTTP backend. `let-applet build` compiles the servelet into the applet's bundle.
+
+## Packages
+
+| Package | Version | What it is |
+| --- | --- | --- |
+| [`@nirvanacp/sdk`](https://github.com/nirvanacp/let/blob/main/packages/sdk/README.md) | 0.3.0 | What your applet imports: the client, page modules (`/page`), the router (`/router`) and React bindings (`/react`) |
+| [`@nirvanacp/applet-tools`](https://github.com/nirvanacp/let/blob/main/packages/applet-tools/README.md) | 0.3.0 | The `let-applet` command |
+| [`@nirvanacp/servelet-tools`](https://github.com/nirvanacp/let/blob/main/packages/servelet-tools/README.md) | 0.3.0 | The `let-servelet` command, with the Go library |
+| [`@nirvanacp/let`](https://github.com/nirvanacp/let/blob/main/packages/let/REFERENCE.md) | 0.0.1 | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
+| [`github.com/nirvanacp/let/go/servelet`](https://github.com/nirvanacp/let/blob/main/go/servelet/README.md) | | The Go library every servelet imports |
+
+`create` adds the SDK and the tools to your applet for you. The other packages install `@nirvanacp/let` themselves. Install it directly only to use its rules in your own code:
 
 ```sh
 npm install @nirvanacp/let@0.0.1 --save-exact
 ```
 
-It is an ES module with TypeScript types and needs Node 24.15.0 or later, or any modern browser.
-
-## Usage
-
-Validate a source `applet.json` before building:
-
 ```ts
-import { readFileSync, existsSync } from "node:fs";
-import path from "node:path";
-import { parseSourceManifest } from "@nirvanacp/let";
-
-const dir = "my-applet";
-const json = JSON.parse(readFileSync(path.join(dir, "applet.json"), "utf8"));
-const result = parseSourceManifest(json, file => existsSync(path.join(dir, file)));
-if ("errors" in result) {
-  for (const error of result.errors) console.error(`${error.path}: ${error.message}`);
-  process.exit(1);
-}
-console.log(`applet ${result.manifest.id}, ${result.manifest.contexts.length} context(s)`);
+import { FRAMEWORK_VERSION, COMPAT } from "@nirvanacp/let";
 ```
 
-Match a URL against a route table:
+## Tools
 
-```ts
-import { matchRoute } from "@nirvanacp/let";
+`let-applet` (also installed as `genesis-applet`) works with applets:
 
-const table = {
-  origins: ["https://news.ycombinator.com"],
-  routes: [
-    { id: "item", pattern: "/item", query: ["id"], screen: "item" },
-    { id: "user", pattern: "/user/:name", screen: "profile" },
-  ],
-};
-console.log(matchRoute(table, "https://news.ycombinator.com/item?id=1"));
-// { kind: "route", routeId: "item", screen: "item", params: { id: "1" } }
-console.log(matchRoute(table, "https://example.com/"));
-// { kind: "external", url: "https://example.com/" }
-```
+| Command | What it does |
+| --- | --- |
+| `create <dir> --origin <https://host>` | Starts an applet from the `react` (default) or `vanilla` template |
+| `check <dir>` | Checks compatibility and the manifest, type-checks, and loads the page module |
+| `build <dir>` | Bundles the screens, the page module and any servelets into `dist/` |
+| `dev install <dir> --device <serial>` | Installs the last build on a device. Add `--application app.nirvana.genesis.dev` for Genesis Dev |
+| `dev status`, `dev cookies` | Lists installed applets; copies a desktop Chrome sign-in to Genesis Dev |
+| `publish <dir>`, `release <dir>` | Writes the published build and tags the version for a GitHub release |
+| `kit export --out <dir>` | Copies the agent instructions and guides |
 
-Check a servelet declaration:
+`let-servelet` works with servelets:
 
-```ts
-import { validateServelet } from "@nirvanacp/let";
+| Command | What it does |
+| --- | --- |
+| `create <dir>` | Starts a servelet, optionally with `--framework chi\|gin\|echo` |
+| `build <dir>` | Compiles it to `dist/servelet.wasm` |
+| `check <dir>` | Builds it and runs its `checks.json` against a throwaway database |
+| `run <dir> --port 8790` | Serves it on `127.0.0.1` so you can try it from your computer |
 
-const result = validateServelet({
-  servelet: 1, id: "notes", name: "Notes", language: "go", framework: "default",
-  runtime: "local", engine: "wasm", healthPath: "/health",
-});
-console.log("errors" in result ? result.errors : result.value.id);
-```
+Every command accepts `--json`. `check` and `build` run your project's code, so run them only on code you trust.
 
-## API reference
+## What you can build today
 
-### Versions and compatibility
-
-| Export | Value | Meaning |
+| Part | Available | Not available yet |
 | --- | --- | --- |
-| `COMPAT` | object, below | The version of every serialized boundary |
-| `FRAMEWORK_VERSION` | `"0.3.0"` | The version of `@nirvanacp/sdk`, `@nirvanacp/applet-tools`, `@nirvanacp/servelet-tools` and the guidance kit. `@nirvanacp/let` has its own version |
-| `LET_VERSION` | `"0.0.1"` | The Let repository version; its release tag `v0.0.1` holds the reusable workflows applets pin |
-| `MANIFEST_SCHEMA_VERSION` | `6` | `COMPAT.manifestSchema` |
-| `BUNDLE_FORMAT` | `3` | `COMPAT.bundleFormat` |
-| `RELEASE_FORMAT` | `1` | The format of a release record |
-| `SERVELET_FORMAT` | `1` | The `servelet` field of `servelet.json` |
-| `SERVELET_ABI` | `1` | The interface between a servelet module and the host |
+| Applet | Web UI in TypeScript (default) or JavaScript, any web framework | React Native, native Java or Kotlin |
+| Servelet | Go with the standard library router (default), chi, gin or echo | JavaScript on Node.js |
+| Runtime | On the phone, as WebAssembly | On the phone as a native process, in the cloud |
 
-`COMPAT`:
+The tools refuse a choice that isn't available and tell you which ones are.
 
-| Key | Value | What it versions |
-| --- | --- | --- |
-| `manifestSchema` | 6 | The shape of `applet.json` |
-| `bundleFormat` | 3 | The built `bundle.json` |
-| `protocol` | 2 | Messages between a document and the host |
-| `adapterApi` | 1 | The page control API: readers, inputs, the patch stream |
-| `sessionState` | 1 | The payload of `session.save` |
-| `importEnvelope` | 1 | The import file around a bundle |
-| `credentialEnvelope` | 1 | The service credential import file |
-| `cookieEnvelope` | 1 | The development cookie import file |
-| `packagesIndex` | 1 | Genesis's `genesis.packages.json` |
+## Guides
 
-Genesis compares a bundle's bundle format, manifest schema, protocol and page control API with its own. When any of them differs, it refuses the bundle and marks the applet as needing an update.
-
-### Errors
-
-| Export | Kind | Meaning |
-| --- | --- | --- |
-| `ERROR_CODES` | `readonly string[]` | The 37 codes the host and the SDK report |
-| `ErrorCode` | type | One of `ERROR_CODES` |
-| `isErrorCode(value)` | function | True when `value` is one of the codes |
-| `ErrorBody` | type | `{ code, message }`, as errors travel in messages |
-
-| Code | Meaning |
+| Guide | What it covers |
 | --- | --- |
-| `RETIRED` | The document was retired, for example because the applet closed or reloaded |
-| `CONFLICT` | A storage check failed, or a watch id was reused with another specification |
-| `NOT_FOUND` | An unknown context, screen or document |
-| `DOCUMENT_TOO_LARGE` | A stored document is over 32 768 bytes |
-| `STORAGE_FAILURE` | The storage database failed |
-| `ORIGIN_NOT_DECLARED` | A URL is outside the manifest's origins |
-| `MESSAGE_TOO_LARGE` | A message is over 262 144 bytes |
-| `PAGE_TOO_LARGE` | A page read is over 196 608 bytes |
-| `PATCH_TOO_LARGE` | A watch patch is over its limit |
-| `DEADLINE` | A request ran out of time |
-| `INVALID_STEPS` | A `run` list is not valid |
-| `SERVICE_UNREACHABLE` | A remote service did not answer |
-| `SERVICE_FAILURE` | A service or servelet failed |
-| `AUTHENTICATION_FAILED` | A service refused its credential |
-| `CERTIFICATE_FAILED` | A service's certificate did not match its pin |
-| `CONFIGURATION_REQUIRED` | A capability or service is not declared or not set up |
-| `NOT_READY` | The document or page agent is not ready yet |
-| `UNKNOWN_METHOD` | The host does not know the method |
-| `INVALID_ARGUMENT` | A parameter is not valid |
-| `QUOTA_EXCEEDED` | Too many open requests, watches or queued servelet requests |
-| `PROTOCOL_MISMATCH` | The document and the host speak different protocol versions |
-| `APPLET_INCOMPATIBLE` | The applet was built for other versions |
-| `ENVELOPE_INVALID` | An import file is not valid |
-| `CONTEXT_REPLACED` | The page changed while a call was running |
-| `TARGET_NOT_FOUND` | No element matches the locator |
-| `PRECONDITION_FAILED` | An expected state did not hold |
-| `ASYNC_READ` | A reader returned a promise; readers must be synchronous |
-| `AUTH_REQUIRED` | The page needs a signed-in account |
-| `REJECTED` | The website refused an input |
-| `NOT_ACTIONABLE` | The target is hidden, covered or disabled |
-| `AMBIGUOUS_TARGET` | A strict locator matches more than one element |
-| `PROTECTED_FIELD` | The target is a password, one-time code or payment field |
-| `INPUT_UNAVAILABLE` | Trusted input cannot be sent here |
-| `UNKNOWN_OPERATION` | The page agent does not know the operation or command |
-| `USER_ACTION_REQUIRED` | The call needs a fresh tap from the user |
-| `FILE_UNAVAILABLE` | A picked file id is unknown or released |
-| `RATE_LIMITED` | Too many inputs at once |
+| [Getting started](https://github.com/nirvanacp/let/blob/main/factory/applets/guides/getting-started.md) | From an empty folder to an applet on a phone |
+| [Page modules](https://github.com/nirvanacp/let/blob/main/factory/applets/guides/page-modules.md) | Readers and commands that run in the website's page |
+| [Navigation](https://github.com/nirvanacp/let/blob/main/factory/applets/guides/navigation.md) | Routes, contexts, Back and the router |
+| [Services and data](https://github.com/nirvanacp/let/blob/main/factory/applets/guides/services-and-data.md) | Document storage, services and servelets |
+| [SDK reference](https://github.com/nirvanacp/let/blob/main/factory/applets/guides/sdk-reference.md) | Every SDK call |
+| [Verification](https://github.com/nirvanacp/let/blob/main/factory/applets/guides/verification.md) | Checking an applet on a device |
+| [Publishing](https://github.com/nirvanacp/let/blob/main/factory/applets/guides/publishing.md) | Publishing and releasing an applet |
+| [Servelets](https://github.com/nirvanacp/let/blob/main/factory/servelets/README.md) | Routes and errors, tables and migrations, the Go library |
 
-### Manifest
+## Versions and compatibility
 
-| Export | Kind | Meaning |
-| --- | --- | --- |
-| `parseSourceManifest(json, exists)` | function | Validates a source `applet.json`, with its `build` section. Returns `{ manifest, build }` or `{ errors }` |
-| `parseManifest(json, exists)` | function | Validates a bundled manifest, without `build`. Returns `{ manifest }` or `{ errors }` |
-| `MAX_CONTEXTS` | `3` | The most contexts one applet may declare |
-| `Manifest`, `SourceManifest`, `ManifestError`, `ParseResult`, `SourceParseResult` | types | |
+The SDK and the tools share a version line with Genesis: SDK and tools 0.3.0 build applets for Genesis 0.3.0. Pin them exactly in your applet; `create` does this for you. `@nirvanacp/let` has its own version, 0.0.1, and the SDK and tools depend on the exact version they need.
 
-`exists(relativePath)` tells the parser whether a file named in the manifest exists. Each error is `{ path, message }`.
+If your applet and Genesis don't match, you find out early:
 
-Schema 6 rules:
+- `let-applet check` and `build` stop with `APPLET_INCOMPATIBLE` before building anything.
+- Genesis lists the applet as needing an update, or a newer Genesis, and doesn't open it. `dev install` and `dev status` show what differs.
 
-| Field | Rule |
-| --- | --- |
-| `schemaVersion` | `6` |
-| `id` | 1 to 64 characters of `a-z`, `0-9` and `-` |
-| `name` | A non-empty string |
-| `origins` | At least one exact `https://host` origin, with no path and no default port |
-| `foreground` | `{ "kind": "web", "entry": "<file>.html" }` |
-| `contexts` | 1 to 3 `{ id, startUrl }` with unique ids; `startUrl` on a declared origin. The first is active at launch |
-| `capabilities.storage` | Boolean |
-| `capabilities.services` | `[{ id, config }]`; `config` is the path of an existing service config |
-| `capabilities.notifications` | `{}` to post from the UI; add `service` and `path` for a background poll every `intervalMinutes` (15 to 1440, default 60) |
-| `shell.accent` | `#rrggbb` |
-| `shell.icon` | A PNG under `assets/` |
-| `build.foreground` | `{ entry }`, a file the tools bundle with esbuild, or `{ command, dir }`, any framework's build |
-| `build.page` | The page module source |
-| `build.check` | A type check command for a project without `tsconfig.json` |
+Your applet's own version, in its `package.json`, is yours to choose.
 
-An unknown key fails with "is not a schema 6 field". The older keys `routes`, `adapter` and `foreground.screens` are refused: routes now live in code.
+Let is in early development. Expect breaking changes until the first stable release.
 
-### Routes
+## Contributing
 
-| Export | Kind | Meaning |
-| --- | --- | --- |
-| `matchRoute(table, url)` | function | `{ kind: "route", routeId, screen, context?, params }`, `{ kind: "website", url }` for a declared origin without a route, or `{ kind: "external", url }` |
-| `compilePattern(pattern)` | function | The compiled pattern, or null when it is not valid |
-| `normalizeUrl(value)` | function | The `URL` without its fragment, or null for anything but an https URL without credentials |
-| `entryKey(url)` | function | The full URL, with query and fragment, that identifies one view, or null when `value` is not a URL |
-| `unreachableRoutes(table)` | function | The ids of routes that an earlier route always shadows |
-| `RouteSet`, `RouteMatch`, `TableRoute` | types | |
-
-A pattern starts with `/` and is at most 256 characters. It has literal segments, `:name` segments and an optional trailing `*`, whose match becomes `params.rest`. A route's `query` keys must be present, and their values become params. The first matching route wins.
-
-### Read specifications and locators
-
-| Export | Kind | Meaning |
-| --- | --- | --- |
-| `validateReadSpec(value, path?)` | function | Throws `InvalidSpecError` unless `value` is a `ReadSpec` |
-| `validateLocator(value, path?)` | function | Throws unless `value` is a `Locator` |
-| `validateSelector(selector, path)` | function | Throws for a selector that is not valid or that reads the `value` attribute |
-| `validateGuards(value, path?)` | function | Throws unless `value` is a `UrlGuard[]` |
-| `matchesGuard(url, guards)` | function | True when the URL matches one guard |
-| `InvalidSpecError` | class | An `Error` with `code: "INVALID_ARGUMENT"` |
-| `LOCATOR_DEPTH_MAX` | `4` | How deep `within` and `has` nest |
-| `FIELDS_DEPTH_MAX` | `4` | How deep fields nest |
-| `TEXT_MAX` | `2000` | The default and largest `max` of a text field |
-
-A `ReadSpec` is one of:
-
-| Form | Reads |
-| --- | --- |
-| `{ one, fields, measure? }` | One element, `one` being a locator, into an object of fields |
-| `{ list, key, fields, within?, virtualized?, limit? }` | Every element `list` matches, keyed by the `key` field |
-| `{ reader, args? }` | A reader of the applet's page module |
-
-A field is `{ at?, take? | fields?, all?, max? }`. `take` is one of `text`, `ownText`, `exists`, `count`, `number`, `url`, `value`, `checked`, `visible`, `rect` or `{ attr }`.
-
-A `Locator` has these keys: `css`, `text`, `exact`, `role`, `name`, `record: { watch, key }`, `within`, `has`, `nth`, `frame`, `pierce` and `strict`.
-
-A `UrlGuard` is `{ pattern, query? }`, using the same pattern syntax as routes.
-
-### Presentation coordinator
-
-The coordinator is the pure state machine behind the SDK's router. It decides, for each context, whether the applet shows its own screen or the website.
-
-| Export | Meaning |
-| --- | --- |
-| `initialState(table)` | The state at launch |
-| `reduce(state, event, table, present?)` | The next state and its effects |
-| `presentation(context, table)` | The default rule: `"custom"` or `"website"` for one context |
-| `revealed(state, table)` | The id of the context whose website shows, or null |
-| `serialize(state)`, `restore(saved, table)` | Saves the state with `session.save` and restores it |
-| `CoordinatorState`, `CoordinatorEvent`, `ContextState`, `Presentation`, `Screen`, `SavedSession` | types |
-
-By default, a context shows the website when:
-
-- it is pinned to the website or its route says `website`;
-- its URL has no route;
-- its page is loading past its deadline;
-- its page reports an error.
-
-An `error` keeps the applet screen when the route has `onError: "applet"`, or when the screen has a stale value still within its deadline. In every other case a routed page shows the applet's screen.
-
-### Protocol constants
-
-| Export | Value | Meaning |
-| --- | --- | --- |
-| `USER_ACTION_DEADLINE_MS` | 600 000 | The deadline of a call that waits for the user, such as a file picker |
-| `ACCEPT_MAX` | 16 | Entries in `files.pick({ accept })` |
-| `FILES_MAX` | 16 | Files one pick returns |
-| `FILE_BYTES_MAX` | 64 MiB | The largest picked file |
-| `FILES_BYTES_MAX` | 128 MiB | One transfer of files to a page |
-| `SAVE_DATA_URL_MAX` | 245 760 | The longest `data:` URL `downloads.save` takes |
-| `GRANT_MS` | 5 000 | How long a one-time grant lasts unused |
-
-The module also exports the message and operation types the SDK and the host use, among them `Limits`, `PageOp`, `Step`, `Evidence`, `InputOptions`, `ActionResult`, `WatchSnapshot` and `WatchPatch`.
-
-### Bundles and releases
-
-| Export | Meaning |
-| --- | --- |
-| `REQUIRED_BUNDLE_FILES` | `["page.js"]` |
-| `isBundlePath(path)` | True for a relative path a bundle may hold |
-| `parseVersion(text)` | A semantic version, or null |
-| `compareVersions(a, b)` | Negative, 0 or positive |
-| `validateReleaseRecord(value)` | Returns the `ReleaseRecord`, or throws naming the bad field |
-
-### Servelets and services
-
-| Export | Meaning |
-| --- | --- |
-| `validateServelet(json)` | `{ value }` or `{ errors }` for a `servelet.json` |
-| `validateServiceConfig(json)` | `{ value }` or `{ errors }` for a service config |
-| `ServeletDeclaration`, `ServiceConfig`, `Validation` | types |
-
-`servelet.json` has exactly these keys:
-
-```json
-{ "servelet": 1, "id": "notes", "name": "Notes", "language": "go", "framework": "default",
-  "runtime": "local", "engine": "wasm", "healthPath": "/health" }
-```
-
-`id` is 1 to 64 characters of `a-z`, `0-9` and `-`, and `name` is 1 to 80 characters.
-
-A service config is one of:
-
-| Kind | Shape |
-| --- | --- |
-| Local | `{ "serviceId", "runtime": "local", "servelet": "<servelet id>" }` |
-| Remote | `{ "serviceId", "runtime"?: "remote", "entry", "healthPath", "port", "environment": { "token", "database", "port", "certificate", "key" } }`, with `port` from 1024 to 65535 and each environment value a variable name of `A-Z`, `0-9` and `_` |
-
-### Choices
-
-| Export | Meaning |
-| --- | --- |
-| `APPLET_CHOICES` | Web UI in TypeScript or JavaScript (implemented); React Native and native Java or Kotlin (not implemented) |
-| `SERVELET_CHOICES` | Go with the `default`, `chi`, `gin` or `echo` router (implemented); JavaScript on Node.js (not implemented) |
-| `RUNTIME_CHOICES` | `local`, on the phone (implemented); `cloud` (not implemented) |
-| `ENGINE_CHOICES` | `wasm`, inside the host (implemented); `native` process (not implemented) |
-| `requireImplemented(tree, path)` | Throws `ChoiceError` at the first id in `path` that is unknown or not implemented |
-| `ChoiceError` | An `Error` with `code` `UNKNOWN_CHOICE` or `NOT_IMPLEMENTED`; its message names the implemented choices |
-
-## Limits and errors
-
-The validators never throw for bad input. `parseManifest`, `parseSourceManifest`, `validateServelet` and `validateServiceConfig` return a list of errors instead. The other validators throw: `validateReadSpec`, `validateLocator`, `validateSelector` and `validateGuards` throw `InvalidSpecError`, and `validateReleaseRecord` throws an `Error`.
-
-## Compatibility
-
-Version 0.0.1. `@nirvanacp/let` has its own version; the SDK and the tools, at `FRAMEWORK_VERSION` 0.3.0, depend on exactly this version. The package has no dependencies.
+Pull requests go to `develop`. Changes to the packages, the tools, the Go library and the guides follow `AGENTS.md` in the [Genesis repository](https://github.com/nirvanacp/genesis). When a change affects what applet or servelet authors can do, update the matching guide in `factory/` in the same pull request. A merge to `main` publishes to npm the packages whose version isn't there yet, and tags the release.
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/let`.
+MIT, see [LICENSE](https://github.com/nirvanacp/let/blob/main/LICENSE).
