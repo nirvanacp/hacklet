@@ -10,7 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import type { CoordinatorState } from "@nirvanacp/core";
+import type { CoordinatorState } from "@nirvanacp/let";
 import type { CurrentScreen, ScreenTransition, TransitionKind } from "../router/router.js";
 import { createGate, GateContext, requireRouter, setGate, StackScreenContext, useRouterValue, useRuntime, type Gate } from "./runtime.js";
 

@@ -1,4 +1,4 @@
-# @nirvanacp/core
+# @nirvanacp/let reference
 
 The shared rules of the Let framework, with no DOM and no Node APIs. Let is the framework for building applets: phone apps that run in the Genesis Android app on top of live websites.
 
@@ -20,7 +20,7 @@ Most applets never import it directly. `@nirvanacp/sdk`, `@nirvanacp/applet-tool
 ## Install
 
 ```sh
-npm install @nirvanacp/core@0.3.0 --save-exact
+npm install @nirvanacp/let@0.0.2 --save-exact
 ```
 
 It is an ES module with TypeScript types and needs Node 24.15.0 or later, or any modern browser.
@@ -32,7 +32,7 @@ Validate a source `applet.json` before building:
 ```ts
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
-import { parseSourceManifest } from "@nirvanacp/core";
+import { parseSourceManifest } from "@nirvanacp/let";
 
 const dir = "my-applet";
 const json = JSON.parse(readFileSync(path.join(dir, "applet.json"), "utf8"));
@@ -47,7 +47,7 @@ console.log(`applet ${result.manifest.id}, ${result.manifest.contexts.length} co
 Match a URL against a route table:
 
 ```ts
-import { matchRoute } from "@nirvanacp/core";
+import { matchRoute } from "@nirvanacp/let";
 
 const table = {
   origins: ["https://news.ycombinator.com"],
@@ -65,7 +65,7 @@ console.log(matchRoute(table, "https://example.com/"));
 Check a servelet declaration:
 
 ```ts
-import { validateServelet } from "@nirvanacp/core";
+import { validateServelet } from "@nirvanacp/let";
 
 const result = validateServelet({
   servelet: 1, id: "notes", name: "Notes", language: "go", framework: "default",
@@ -81,7 +81,8 @@ console.log("errors" in result ? result.errors : result.value.id);
 | Export | Value | Meaning |
 | --- | --- | --- |
 | `COMPAT` | object, below | The version of every serialized boundary |
-| `FRAMEWORK_VERSION` | `"0.3.0"` | The version of `@nirvanacp/core`, `@nirvanacp/sdk`, `@nirvanacp/applet-tools` and the guidance kit |
+| `FRAMEWORK_VERSION` | `"0.3.0"` | The version of `@nirvanacp/sdk`, `@nirvanacp/applet-tools`, `@nirvanacp/servelet-tools` and the guidance kit. `@nirvanacp/let` has its own version |
+| `LET_VERSION` | `"0.0.2"` | The Let repository version; its release tag `v0.0.2` holds the reusable workflows applets pin |
 | `MANIFEST_SCHEMA_VERSION` | `6` | `COMPAT.manifestSchema` |
 | `BUNDLE_FORMAT` | `3` | `COMPAT.bundleFormat` |
 | `RELEASE_FORMAT` | `1` | The format of a release record |
@@ -313,8 +314,8 @@ The validators never throw for bad input. `parseManifest`, `parseSourceManifest`
 
 ## Compatibility
 
-Version 0.3.0 matches Genesis 0.3.0. Every Let package shares one version, and an applet pins them exactly. The package has no dependencies.
+Version 0.0.2. `@nirvanacp/let` has its own version; the SDK and the tools, at `FRAMEWORK_VERSION` 0.3.0, depend on exactly this version. The package has no dependencies.
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/core`.
+MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/let`.

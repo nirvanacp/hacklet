@@ -1,5 +1,6 @@
 {
   "name": "let",
+  "version": "0.0.2",
   "private": true,
   "license": "MIT",
   "workspaces": [
@@ -11,7 +12,7 @@
   },
   "packageManager": "npm@11.14.1",
   "scripts": {
-    "typecheck": "npm run build -w packages/core && node packages/sdk/build.mjs && npm run typecheck --workspaces"
+    "typecheck": "npm run build -w packages/let && node packages/sdk/build.mjs && npm run typecheck --workspaces"
   },
   "devDependencies": {
     "typescript": "7.0.2",

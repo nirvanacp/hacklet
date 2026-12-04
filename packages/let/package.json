@@ -1,7 +1,8 @@
 {
-  "name": "@nirvanacp/core",
-  "version": "0.3.0",
+  "name": "@nirvanacp/let",
+  "version": "0.0.2",
   "license": "MIT",
+  "homepage": "https://www.nirvana.computer",
   "type": "module",
   "exports": {
     ".": {
@@ -11,13 +12,14 @@
   },
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "REFERENCE.md"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test \"test/*.test.mjs\"",
-    "prepack": "npm run build"
+    "prepack": "node ../../scripts/package-readme.mjs && npm run build"
   },
   "publishConfig": {
     "access": "public"
@@ -25,6 +27,6 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/nirvanacp/let.git",
-    "directory": "packages/core"
+    "directory": "packages/let"
   }
 }

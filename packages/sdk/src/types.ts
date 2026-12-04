@@ -1,9 +1,9 @@
-import type { ErrorCode } from "@nirvanacp/core";
+import type { ErrorCode } from "@nirvanacp/let";
 import { GenesisError } from "./bridge.js";
 
 export { GenesisError };
 
-export type { ActionResult } from "@nirvanacp/core";
+export type { ActionResult } from "@nirvanacp/let";
 
 export interface StoredDocument<T = unknown> {
   key: string;

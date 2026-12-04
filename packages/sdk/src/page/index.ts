@@ -19,4 +19,4 @@ export type {
   ValueReader,
 } from "./module.js";
 export { startAgent } from "./agent.js";
-export type { Evidence, Locator, Step, ReadSpec, UrlGuard } from "@nirvanacp/core";
+export type { Evidence, Locator, Step, ReadSpec, UrlGuard } from "@nirvanacp/let";

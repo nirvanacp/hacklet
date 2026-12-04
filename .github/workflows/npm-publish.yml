@@ -1,8 +1,10 @@
 # Releases Let when a commit lands on `main`: publishes the four framework packages to npm and
-# tags the version `v<version>` with a GitHub Release. The version is the one every package's
-# package.json and FRAMEWORK_VERSION in packages/core/src/compat.ts name; they must agree.
-# A run does nothing when every package is already on npm at that version and its tag and
-# release exist, so merging to `main` without raising the version releases nothing.
+# tags the repository version `v<version>` (the root package.json) with a GitHub Release.
+# @nirvanacp/let has its own version, and the other packages point at it with exactly that version.
+# @nirvanacp/sdk, @nirvanacp/applet-tools and @nirvanacp/servelet-tools share FRAMEWORK_VERSION, and
+# the root version equals LET_VERSION, both in packages/let/src/compat.ts; they must agree.
+# A run does nothing when every package is already on npm at its version and the tag and
+# release exist, so merging to `main` without raising a version releases nothing.
 # A publish is permanent: the job stops at the first failure, and a rerun skips each package
 # whose version is already on npm, then creates the tag and the release that are missing.
 name: Publish npm packages
@@ -45,20 +47,36 @@ jobs:
         run: |
           node --input-type=module -e '
             import { appendFileSync, readFileSync } from "node:fs";
-            const versions = new Map();
-            const compat = "packages/core/src/compat.ts";
-            versions.set(compat, readFileSync(compat, "utf8").match(/export const FRAMEWORK_VERSION = "([^"]+)"/)?.[1]);
-            for (const name of ["core", "sdk", "applet-tools", "servelet-tools"]) {
+            const read = file => JSON.parse(readFileSync(file, "utf8"));
+            const version = read("package.json").version;
+            const let_ = read("packages/let/package.json").version;
+            const compat = "packages/let/src/compat.ts";
+            const source = readFileSync(compat, "utf8");
+            const framework = source.match(/export const FRAMEWORK_VERSION = "([^"]+)"/)?.[1];
+            const repository = source.match(/export const LET_VERSION = "([^"]+)"/)?.[1];
+            const problems = [];
+            if (!version) problems.push("package.json has no version");
+            if (version !== repository) problems.push(`package.json: ${version}, LET_VERSION in ${compat} is ${repository}`);
+            if (!let_) problems.push("packages/let/package.json has no version");
+            if (!framework) problems.push(`${compat} has no FRAMEWORK_VERSION`);
+            for (const name of ["sdk", "applet-tools", "servelet-tools"]) {
               const file = `packages/${name}/package.json`;
-              versions.set(file, JSON.parse(readFileSync(file, "utf8")).version);
+              const json = read(file);
+              if (json.version !== framework) problems.push(`${file}: ${json.version}, FRAMEWORK_VERSION is ${framework}`);
+              for (const [dependency, range] of Object.entries(json.dependencies ?? {})) {
+                const expected = dependency === "@nirvanacp/let" ? let_ : framework;
+                if (dependency.startsWith("@nirvanacp/") && range !== expected) problems.push(`${file}: ${dependency} ${range}, expected ${expected}`);
+              }
             }
-            const version = versions.get("packages/core/package.json");
-            if (!version || [...versions.values()].some(v => v !== version)) {
-              console.error(`The versions differ:\n${[...versions].map(([file, v]) => `${file}: ${v}`).join("\n")}`);
+            if (problems.length) {
+              console.error(`The versions differ:\n${problems.join("\n")}`);
               process.exit(1);
             }
             appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
           '
+      # packages/let/README.md is the npm page of @nirvanacp/let, written from README.md.
+      - name: Check the package README
+        run: node scripts/package-readme.mjs --check
       - name: Find what is missing
         id: state
         env:
@@ -68,12 +86,13 @@ jobs:
         run: |
           set -euo pipefail
           publish=false
-          for name in core servelet-tools sdk applet-tools; do
+          for name in let servelet-tools sdk applet-tools; do
             package="@nirvanacp/$name"
-            if [ "$(npm view "$package@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
-              echo "$package@$VERSION is on npm."
+            version="$(node -p "require('./packages/$name/package.json').version")"
+            if [ "$(npm view "$package@$version" version 2>/dev/null || true)" = "$version" ]; then
+              echo "$package@$version is on npm."
             else
-              echo "$package@$VERSION is not on npm."
+              echo "$package@$version is not on npm."
               publish=true
             fi
           done
@@ -109,18 +128,18 @@ jobs:
       # The repository has no lockfile; its third-party dependencies are pinned exactly.
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
-      - run: npm test -w packages/core -w packages/sdk
-      # Dependency order: core first, then the packages that depend on it.
+      - run: npm test -w packages/let -w packages/sdk
+      # Dependency order: @nirvanacp/let first, then the packages that depend on it.
       - name: Publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
-          for name in core servelet-tools sdk applet-tools; do
+          for name in let servelet-tools sdk applet-tools; do
             package="@nirvanacp/$name"
-            if [ "$(npm view "$package@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
-              echo "$package@$VERSION is already on npm; skipping."
+            version="$(node -p "require('./packages/$name/package.json').version")"
+            if [ "$(npm view "$package@$version" version 2>/dev/null || true)" = "$version" ]; then
+              echo "$package@$version is already on npm; skipping."
               continue
             fi
             npm publish -w "packages/$name" --provenance --access public --tag latest
@@ -139,8 +158,11 @@ jobs:
       REPOSITORY: ${{ github.repository }}
       TAG: v${{ needs.plan.outputs.version }}
       VERSION: ${{ needs.plan.outputs.version }}
-    # Runs no code from the repository: it only calls the GitHub API.
+    # Runs no code from the repository: it only reads the package versions and calls the GitHub API.
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Create the tag
         run: |
           set -euo pipefail
@@ -162,5 +184,5 @@ jobs:
           prerelease=()
           case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "$TAG" --repo "$REPOSITORY" --verify-tag --title "Let $VERSION" \
-            --notes "@nirvanacp/core, @nirvanacp/sdk, @nirvanacp/applet-tools and @nirvanacp/servelet-tools $VERSION on npm, with provenance." \
+            --notes "$(for name in let sdk applet-tools servelet-tools; do echo "- @nirvanacp/$name $(jq -r .version "packages/$name/package.json")"; done; echo; echo "On npm, with provenance.")" \
             "${prerelease[@]}"

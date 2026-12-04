@@ -1,4 +1,4 @@
-import { compareVersions, parseVersion } from '@nirvanacp/core';
+import { compareVersions, parseVersion } from '@nirvanacp/let';
 
 export { compareVersions as compare, parseVersion as parse };
 

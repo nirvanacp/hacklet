@@ -19,7 +19,7 @@ The package has four entry points:
 npm install @nirvanacp/sdk@0.3.0 --save-exact
 ```
 
-React is an optional peer dependency (`react` and `react-dom` 19.3.1 or a later 19.x). Only `@nirvanacp/sdk/react` needs it. The package is an ES module with TypeScript types and depends only on `@nirvanacp/core`.
+React is an optional peer dependency (`react` and `react-dom` 19.3.1 or a later 19.x). Only `@nirvanacp/sdk/react` needs it. The package is an ES module with TypeScript types and depends only on `@nirvanacp/let`.
 
 Most applets start from `npx @nirvanacp/applet-tools create`, which installs the SDK and sets up the build. The SDK runs only inside Genesis: outside it, `connect()` has no bridge to talk to.
 
@@ -471,7 +471,7 @@ Reader and command names match `/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/`.
 
 ## Limits and errors
 
-Calls reject with a `GenesisError` whose `code` is one of the codes listed in `@nirvanacp/core`. The codes an applet most often handles:
+Calls reject with a `GenesisError` whose `code` is one of the codes listed in `@nirvanacp/let`. The codes an applet most often handles:
 
 | Code | When |
 | --- | --- |

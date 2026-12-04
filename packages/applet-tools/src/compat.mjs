@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { COMPAT, FRAMEWORK_VERSION } from '@nirvanacp/core';
+import { COMPAT, FRAMEWORK_VERSION } from '@nirvanacp/let';
 import { toolError } from './manifest.mjs';
 
 const own = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));

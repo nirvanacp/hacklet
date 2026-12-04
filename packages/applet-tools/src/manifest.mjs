@@ -2,7 +2,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { parseSourceManifest, validateServiceConfig } from '@nirvanacp/core';
+import { parseSourceManifest, validateServiceConfig } from '@nirvanacp/let';
 import { locateServelet } from '@nirvanacp/servelet-tools';
 
 export function toolError(code, message) { return Object.assign(new Error(message), { code }); }
@@ -45,7 +45,7 @@ async function readService(base, declaration, options) {
 }
 
 /**
- * Reads and validates `applet.json` with the schema rules in `@nirvanacp/core`, splitting it into
+ * Reads and validates `applet.json` with the schema rules in `@nirvanacp/let`, splitting it into
  * the manifest the bundle carries and the `build` section only the tools use. Also reads every
  * declared service config into `services`. `service` is the one `serviceFile` names, or the first
  * remote service when none is given, for the `service` command. `servelets` overrides the
