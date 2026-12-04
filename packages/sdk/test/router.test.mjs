@@ -154,6 +154,34 @@ describe("router", () => {
     router.destroy();
   });
 
+  test("a visit starts with each screen and names what started it", async () => {
+    const { host, router } = await start();
+    load(host, START);
+    await tick();
+    const first = router.visit();
+    assert.deepEqual([first.key, first.from], ["primary:0", "start"]);
+    snapshot(host, "router:ready:feed", START, true);
+    await tick();
+    assert.equal(router.visit(), first);
+    const before = Date.now();
+    router.navigate({ url: "/item?id=9" });
+    const pushed = router.visit();
+    assert.deepEqual([pushed.key, pushed.from], ["primary:1", "navigate"]);
+    assert.ok(pushed.startedAt >= before);
+    load(host, `${ORIGIN}/item?id=9`, { index: 1, size: 2 });
+    await tick();
+    assert.equal(router.visit(), pushed);
+    router.back();
+    await tick();
+    assert.deepEqual([router.visit().key, router.visit().from], ["primary:0", "back"]);
+    // A page the website moved to on its own, long after the last call.
+    await tick(READY_MS + 10);
+    load(host, `${ORIGIN}/item?id=3`, { index: 1, size: 2 });
+    await tick();
+    assert.equal(router.visit().from, "page");
+    router.destroy();
+  });
+
   test("a navigation holds its screen through the steps of the page being left", async () => {
     const { host, router } = await start();
     load(host, START);

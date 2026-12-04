@@ -1,10 +1,11 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { debug } from "../client/debug.js";
 import type { ReadSpec, UrlGuard } from "@nirvanacp/let";
 import type { Watch } from "../client/context.js";
 import type { EntitySpec } from "../client/entities.js";
 import { emptyWatchValue, type WatchValue } from "../client/watch.js";
 import { screenPhase, type ScreenData } from "./screen-phase.js";
-import { noSubscribe, StackScreenContext, useContextHandle, useGated, useRuntime, useScreenActive } from "./runtime.js";
+import { logFresh, noSubscribe, StackScreenContext, useContextHandle, useGated, useRuntime, useScreenActive, visitLog } from "./runtime.js";
 
 export type { ScreenData, ScreenPhase } from "./screen-phase.js";
 
@@ -52,7 +53,8 @@ const EMPTY = emptyWatchValue();
  * reads again.
  */
 export function useScreenData<W extends Record<string, ScreenWatch>, D, S = undefined>(options: ScreenDataOptions<W, D, S>): ScreenData<D> {
-  const { router, watches: registry, needs } = useRuntime();
+  const runtime = useRuntime();
+  const { router, watches: registry, needs } = runtime;
   const handle = useContextHandle(options.context);
   const own = useContext(StackScreenContext);
   const select = useRef(options.select);
@@ -130,5 +132,18 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
     if (out.phase === "fresh") v.fresh = { data: out.data };
     return out;
   }, [route, values, required, v]);
+
+  // The debug log: the phase this visit shows, for `screen.shown`, and `screen.fresh` once.
+  const phase = result.phase;
+  useLayoutEffect(() => {
+    if (!debug.on || !router) return;
+    const visit = router.visit();
+    const screen = own ?? router.screen();
+    if (!screen || visit.key !== key || screen.key !== key) return;
+    const log = visitLog(runtime, visit);
+    log.phase = phase;
+    if (log.freshAt === null && (phase === "fresh" || phase === "empty")) log.freshAt = Date.now();
+    logFresh(router, screen, visit, log, own !== null);
+  }, [runtime, router, own, key, phase]);
   return result;
 }

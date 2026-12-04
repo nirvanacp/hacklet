@@ -3,7 +3,9 @@ import type { ContextHandle, Watch } from "../client/context.js";
 import type { EntityStore } from "../client/entities.js";
 import type { Needs } from "../router/needs.js";
 import type { Genesis } from "../client/session.js";
-import type { CurrentScreen, Router } from "../router/router.js";
+import type { CurrentScreen, Router, RouterVisit } from "../router/router.js";
+import type { ScreenPhase } from "./screen-phase.js";
+import { debug } from "../client/debug.js";
 
 /** What every hook of `@nirvanacp/sdk/react` reads from the surrounding `GenesisProvider`. */
 export interface Runtime {
@@ -17,6 +19,50 @@ export interface Runtime {
   entities: EntityStore;
   /** Screens waiting for a required watch, by context; the router holds the active page awake for them. */
   needs: Needs;
+  /** For the debug log: what each recent visit showed, by `visitId`. */
+  visits: Map<string, VisitLog>;
+}
+
+/** What one visit of a screen showed, for `screen.shown` and `screen.fresh`. */
+export interface VisitLog {
+  /** The phase its `useScreenData` shows now, or null without one. */
+  phase: ScreenPhase | null;
+  /** The phase `screen.shown` reported, or undefined before it. */
+  shownAs: ScreenPhase | null | undefined;
+  /** When the visit first reached `fresh` or `empty`, or null. */
+  freshAt: number | null;
+  /** `screen.fresh` was written. */
+  freshLogged: boolean;
+}
+
+/** Visits kept in `Runtime.visits`; the oldest goes first. */
+const VISITS_MAX = 16;
+
+export const visitId = (visit: RouterVisit) => `${visit.key}@${visit.startedAt}`;
+
+/** The visit's log entry, created when missing. */
+export function visitLog(runtime: Runtime, visit: RouterVisit): VisitLog {
+  const id = visitId(visit);
+  let log = runtime.visits.get(id);
+  if (!log) {
+    log = { phase: null, shownAs: undefined, freshAt: null, freshLogged: false };
+    runtime.visits.set(id, log);
+    if (runtime.visits.size > VISITS_MAX) runtime.visits.delete(runtime.visits.keys().next().value!);
+  }
+  return log;
+}
+
+/** The ids a visit's events carry: the screen, its context and its route, never params or URLs. */
+export function visitFields(router: Router, screen: CurrentScreen, visit: RouterVisit, at: number) {
+  const route = screen.overlay ? null : router.status(screen.context).routeId;
+  return { screen: screen.id, context: screen.context, route, from: visit.from, ms: at - visit.startedAt };
+}
+
+/** Writes `screen.fresh` once per visit, once `screen.shown` was written, or at once outside a `ScreenStack`. */
+export function logFresh(router: Router, screen: CurrentScreen, visit: RouterVisit, log: VisitLog, inStack: boolean) {
+  if (log.freshLogged || log.freshAt === null || (inStack && log.shownAs === undefined)) return;
+  log.freshLogged = true;
+  debug.add("screen.fresh", { ...visitFields(router, screen, visit, log.freshAt), shownAs: log.shownAs ?? null });
 }
 
 export interface Registry {

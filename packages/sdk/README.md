@@ -388,6 +388,7 @@ The `Router`:
 | `setLeaveGuard(message)` | Asks for confirmation before Back or a navigation leaves the current screen; `null` clears it |
 | `onConfirmLeave(handler)` | Replaces the default `confirm()` prompt with `(message, leave) => void` |
 | `onScrollToTop(listener)`, `onDone(listener)` | Each listener receives the context id |
+| `visit()` | `{ key, startedAt, from }` of the shown screen's visit: `from` is `navigate`, `select`, `back`, `page` (the website moved) or `start` |
 | `destroy()` | Closes the router's watches and handlers |
 
 ### Navigating

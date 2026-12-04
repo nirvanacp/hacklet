@@ -179,8 +179,20 @@ export interface Router {
   onScrollToTop(listener: (contextId: string) => void): () => void;
   /** Runs when the person leaves a website with Done. */
   onDone(listener: (contextId: string) => void): () => void;
+  /**
+   * The visit of the shown screen: its key, when it started (`Date.now()`), and what started it:
+   * `navigate`, `select` or `back` for a call of the router (or Android Back), `page` for a move
+   * the website made, `start` for the first screen, counted from the router's creation.
+   */
+  visit(): RouterVisit;
   /** Stops the router: closes its watches and drops its handlers. */
   destroy(): void;
+}
+
+export interface RouterVisit {
+  key: string;
+  startedAt: number;
+  from: "navigate" | "select" | "back" | "page" | "start";
 }
 
 const READY_WATCH = "router:ready:";
@@ -272,6 +284,27 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   let transitioning = false;
   /** The event being dispatched, which names a tab switch or a Back the screens alone cannot tell. */
   let cause: CoordinatorEvent | null = null;
+  // ---- Visits -----------------------------------------------------------------------------------
+
+  const createdAt = Date.now();
+  /** The last call that may start a visit; a screen change within the readiness deadline after it is its visit. */
+  let asked: { from: "navigate" | "select" | "back"; at: number } | null = null;
+  let visitNow: RouterVisit = { key: "", startedAt: createdAt, from: "start" };
+  let visited = false;
+  function askVisit(from: "navigate" | "select" | "back") {
+    asked = { from, at: Date.now() };
+  }
+  /** Starts a new visit when the shown screen's key changed. */
+  function followVisit(key: string | null) {
+    if (key === null || key === visitNow.key) return;
+    const now = Date.now();
+    const call = asked && now - asked.at <= limits.documentReadyMs ? asked : null;
+    asked = null;
+    visitNow = call ? { key, startedAt: call.at, from: call.from }
+      : visited ? { key, startedAt: now, from: "page" } : { key, startedAt: createdAt, from: "start" };
+    visited = true;
+  }
+
   function notify() {
     version++;
     pendingChanged = false;
@@ -304,6 +337,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   /** Starts a new transition record when the screen or the shown surface changed. */
   function record() {
     const to = currentScreen();
+    followVisit(to?.key ?? null);
     const from = transition.to;
     const shown = revealedNow();
     const wasShown = recordedRevealed;
@@ -533,6 +567,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
    * that start page, replacing the entry; only Android Back leaves the applet.
    */
   function back(fromHost: boolean): boolean {
+    askVisit("back");
     let handled = true;
     for (const effect of dispatch({ type: "back" })) {
       if (effect.type === "leave") handled = !fromHost && backToStart();
@@ -603,6 +638,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   }
 
   function navigate(target: NavigateTarget) {
+    askVisit("navigate");
     const ask = target.skipGuard === true ? (go: () => void) => { go(); } : guarded;
     if ("screen" in target) {
       if (!table.screens.includes(target.screen)) throw new GenesisError("NOT_FOUND", `No screen ${target.screen}`);
@@ -640,6 +676,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   }
 
   function select(id: string) {
+    askVisit("select");
     guarded(() => {
       const reselect = id === state.active && state.overlay.length === 0;
       const url = state.contexts[id]?.url ?? null;
@@ -869,6 +906,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   show();
 
   transition = { seq: 0, kind: "none", from: null, to: currentScreen() };
+  followVisit(transition.to?.key ?? null);
   recordedRevealed = revealedNow();
 
   const router: Router = {
@@ -880,6 +918,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       return () => { listeners.delete(listener); };
     },
     screen: currentScreen,
+    visit: () => visitNow,
     status: (id = state.active) => intents.get(id)?.status ?? tracked.get(id)?.status ?? missing(id),
     presentation: (id = state.active) => presentationOf(id),
     revealed: revealedNow,
