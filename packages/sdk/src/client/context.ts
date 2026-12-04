@@ -1118,11 +1118,12 @@ export function createContext(id: string, startUrl: string, session: Session, en
       goingTo = null;
       for (const entry of watches.values()) entry.store.navigated(data);
       stopLoading();
+      // Before the listeners hear of it: a watch one of them opens is placed at this entry, not the page left.
+      lastNavigation = data;
       set({
         url: data.url, index: data.index, canGoBack: data.canGoBack, canGoForward: data.canGoForward, loading: false,
         ...(newer ? { bound: false, view: null } : {}),
       });
-      lastNavigation = data;
       // The document may have bound before its navigation was reported.
       for (const entry of watches.values()) continueWatch(entry);
       for (const listener of [...navigationListeners]) call(() => listener(data));

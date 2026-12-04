@@ -580,6 +580,29 @@ describe("bound values", () => {
     assert.deepEqual([thread.get().bound, thread.get().value], [true, "post"]);
     thread.close();
   });
+
+  test("a watch a state listener opens during a navigation is placed at the new entry, and the new page's value binds", async () => {
+    const host = fakeHost();
+    const genesis = await connect({ transport: host.transport, url: "https://applet.local/" });
+    const context = genesis.context();
+    load(host, START);
+    await tick();
+    const ITEM = `${ORIGIN}/item?id=1`;
+    let thread = null;
+    const off = context.subscribe(() => {
+      if (!thread && context.state.url === ITEM) thread = context.watch("thread", { reader: "thread" });
+    });
+    host.event("context.navigated", {
+      id: "primary", url: ITEM, generation, index: 1, size: 2, canGoBack: true, canGoForward: false, sameDocument: true, reload: false,
+    });
+    await tick();
+    assert.ok(thread);
+    snapshot(host, "thread", ITEM, "post");
+    await tick(20);
+    assert.deepEqual([thread.get().bound, thread.get().value], [true, "post"]);
+    off();
+    thread.close();
+  });
 });
 
 describe("navigations that never commit", () => {
@@ -679,6 +702,25 @@ describe("in-page navigation", () => {
     await tick(READY_MS + 20);
     assert.equal(reloads(), 1);
     assert.equal(router.state.contexts.primary.page.expired, true);
+    router.destroy();
+  });
+
+  test("the first in-page visit to a route becomes ready without a second navigation", async () => {
+    const { host, router } = await start({ navigation: "inPage" }, { limits: { inPageNavigation: true } });
+    load(host, START);
+    await tick();
+    snapshot(host, "router:ready:feed", START, true);
+    await tick(READY_MS + 20);
+    router.navigate({ url: ITEM });
+    host.event("context.navigated", {
+      id: "primary", url: ITEM, generation, index: 1, size: 2, canGoBack: true, canGoForward: false, sameDocument: true, reload: false,
+    });
+    await tick();
+    snapshot(host, "router:ready:item", ITEM, true);
+    await tick(READY_MS + 20);
+    assert.equal(router.screen().id, "item");
+    assert.equal(router.status().status, "ready");
+    assert.equal(host.methods().filter(m => m === "context.reload" || m === "context.navigate").length, 1);
     router.destroy();
   });
 
