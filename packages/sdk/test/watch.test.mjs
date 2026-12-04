@@ -247,6 +247,17 @@ describe("watch store", () => {
     assert.equal(s.get().bound, true);
     assert.deepEqual(s.get().order, ["c"]);
   });
+
+  test("forget drops the kept copy presented for the expected page", () => {
+    const s = store();
+    s.emit(emit("snapshot", 1, list(["a"])));
+    s.navigated(navigated(2, 1, URL_B));
+    s.emit(emit("snapshot", 1, list(["b"]), { generation: 2, url: URL_B }));
+    s.expect(URL_A, 0);
+    assert.deepEqual(s.get().order, ["a"]);
+    s.forget(false);
+    assert.deepEqual([s.get().status, s.get().order.length], ["loading", 0]);
+  });
 });
 
 describe("screen phase", () => {

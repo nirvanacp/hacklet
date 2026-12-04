@@ -406,6 +406,11 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
     forget(all) {
       history.clear();
       returned = null;
+      // A kept copy presented for the expected page goes too.
+      if (expected?.shown && hasData(expected.shown)) {
+        expected = { ...expected, shown: emptyWatchValue() };
+        announce();
+      }
       if (!all) return;
       url = null;
       set(emptyWatchValue());

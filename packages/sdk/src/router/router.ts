@@ -584,6 +584,8 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     budget.cancel(`intent:${id}`);
     intent.failed = true;
     intent.status = { ...intent.status, status: "error", error: { code: "NOT_READY", message: "The page did not arrive" } };
+    // The watches stop presenting the page that did not arrive; the intent's screen shows the error.
+    expectNothing(id);
     pendingChanged = true;
     holdLoading();
     return true;

@@ -582,6 +582,54 @@ describe("bound values", () => {
   });
 });
 
+describe("navigations that never commit", () => {
+  const ITEM = `${ORIGIN}/item?id=1`;
+  async function watching(hostOptions) {
+    const host = fakeHost(hostOptions);
+    const genesis = await connect({ transport: host.transport, url: "https://applet.local/" });
+    const context = genesis.context();
+    load(host, START);
+    const posts = context.watch("posts", { reader: "posts" });
+    await tick();
+    snapshot(host, "posts", START, [1, 2]);
+    await tick(20);
+    return { host, genesis, context, posts };
+  }
+
+  test("a started load that never commits presents the current page again", async () => {
+    const { host, context, posts } = await watching({ limits: { actionTimeoutMs: 40 } });
+    await context.navigate(ITEM);
+    assert.equal(posts.get().value, null);
+    host.event("context.started", { id: "primary", url: ITEM });
+    await tick(80);
+    assert.deepEqual(posts.get().value, [1, 2]);
+    posts.close();
+  });
+
+  test("a gone document presents its own value, with the error", async () => {
+    const { host, context, posts } = await watching();
+    await context.navigate(ITEM);
+    host.event("context.gone", { id: "primary", code: "NOT_READY", message: "gone" });
+    await tick();
+    assert.deepEqual([posts.get().status, posts.get().value], ["error", [1, 2]]);
+    posts.close();
+  });
+
+  test("a navigation the router fails presents the current page again", async () => {
+    const { host, genesis, posts } = await watching();
+    const router = createRouter(genesis, { routes });
+    snapshot(host, "router:ready:feed", START, true);
+    await tick();
+    router.navigate({ url: ITEM });
+    assert.equal(posts.get().value, null);
+    await tick(READY_MS + 20);
+    assert.equal(router.status().error.code, "NOT_READY");
+    assert.deepEqual(posts.get().value, [1, 2]);
+    posts.close();
+    router.destroy();
+  });
+});
+
 describe("in-page navigation", () => {
   const ITEM = `${ORIGIN}/item?id=1`;
   const navigates = host => host.requests.filter(r => r.method === "context.navigate").map(r => r.params.sameDocument === true);

@@ -1129,13 +1129,20 @@ export function createContext(id: string, startUrl: string, session: Session, en
     },
     started() {
       stopLoading();
-      loadingTimer = setTimeout(() => { loadingTimer = null; set({ loading: false }); }, limits.actionTimeoutMs);
+      loadingTimer = setTimeout(() => {
+        loadingTimer = null;
+        // Nothing committed: the watches present the page that is still there.
+        expectAll(null);
+        set({ loading: false });
+      }, limits.actionTimeoutMs);
       set({ loading: true });
     },
     gone(data) {
       drainEmits();
       const error: ErrorBody = { code: (data.code ?? "NOT_READY") as ErrorCode, message: data.message ?? "The page is gone" };
       leftBy();
+      // No navigation commits from a gone document: each watch presents its own value, with the error.
+      expectAll(null);
       for (const entry of watches.values()) entry.store.gone(error);
       stopLoading();
       set({ bound: false, loading: false, error });
