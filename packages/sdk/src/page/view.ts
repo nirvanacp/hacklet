@@ -1,4 +1,4 @@
-import { entryKey, type ViewId } from "@nirvanacp/core";
+import { entryKey, type ViewId } from "@nirvanacp/let";
 import { watchNavigation } from "./engine/observe.js";
 
 /**

@@ -1,4 +1,4 @@
-import type { Field, Locator, Take } from "@nirvanacp/core";
+import type { Field, Locator, Take } from "@nirvanacp/let";
 
 /**
  * Builders for locators and fields. They return the plain wire objects, so a locator written by

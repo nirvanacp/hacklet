@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateServelet } from '@nirvanacp/core';
+import { validateServelet } from '@nirvanacp/let';
 
 /** An error with a code; the CLI prints `CODE: message` and exits with 1. */
 export function toolError(code, message) { return Object.assign(new Error(message), { code }); }

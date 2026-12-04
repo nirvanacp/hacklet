@@ -4,4 +4,4 @@
  */
 export { createRouter } from "./router.js";
 export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouteStatus, ScreenTransition, TransitionKind } from "./router.js";
-export type { ContextState as RouterContextState, CoordinatorState, Presentation, Screen, TableRoute } from "@nirvanacp/core";
+export type { ContextState as RouterContextState, CoordinatorState, Presentation, Screen, TableRoute } from "@nirvanacp/let";

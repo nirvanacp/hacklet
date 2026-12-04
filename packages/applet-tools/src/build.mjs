@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { BUNDLE_FORMAT, COMPAT, isBundlePath, REQUIRED_BUNDLE_FILES, SERVELET_ABI } from '@nirvanacp/core';
+import { BUNDLE_FORMAT, COMPAT, isBundlePath, REQUIRED_BUNDLE_FILES, SERVELET_ABI } from '@nirvanacp/let';
 import { checkApplet, noReactInPage, PAGE_ENTRY, pageEntry, runCommand, sizeWarnings, uiWarnings } from './check.mjs';
 import { bundleCompat, installedSdk } from './compat.mjs';
 import { containedFile, requireValue, sha256 } from './manifest.mjs';

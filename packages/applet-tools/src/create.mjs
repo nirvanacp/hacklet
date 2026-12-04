@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { transform } from 'esbuild';
-import { APPLET_CHOICES, COMPAT, FRAMEWORK_VERSION, requireImplemented } from '@nirvanacp/core';
+import { APPLET_CHOICES, COMPAT, FRAMEWORK_VERSION, LET_VERSION, requireImplemented } from '@nirvanacp/let';
 import { emptyDirectory, exportKit } from './kit.mjs';
 import { toolError } from './manifest.mjs';
 
@@ -344,7 +344,7 @@ const CI_FILES = {
 
 /**
  * Copies the GitHub templates from the exported kit, with the Let reusable workflows pinned to
- * the tag of these tools (`v<version>`). A tag, never a branch: a release must rebuild the same way.
+ * the Let release these tools come from (`v<LET_VERSION>`). A tag, never a branch: a release must rebuild the same way.
  */
 async function writeWorkflows(output) {
   const templates = path.join(output, 'let', 'factory', 'applets', 'templates', 'github');
@@ -353,7 +353,7 @@ async function writeWorkflows(output) {
     const content = (await readFile(path.join(templates, template), 'utf8'))
       .replace(/^# Copy to .*\n/m, '')
       .replace(/^# Replace <let-sha> .*\n/m, '')
-      .replaceAll('<let-sha>', `v${FRAMEWORK_VERSION}`);
+      .replaceAll('<let-sha>', `v${LET_VERSION}`);
     await mkdir(path.dirname(path.join(output, target)), { recursive: true });
     await writeFile(path.join(output, target), content, { flag: 'wx' });
     written.push(target);

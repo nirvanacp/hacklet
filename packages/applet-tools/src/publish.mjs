@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
-import { RELEASE_FORMAT, validateReleaseRecord } from '@nirvanacp/core';
+import { RELEASE_FORMAT, validateReleaseRecord } from '@nirvanacp/let';
 import { buildApplet } from './build.mjs';
 import { installedSdk, TOOLS_VERSION } from './compat.mjs';
 import { readApplet, requireValue, sha256, toolError } from './manifest.mjs';

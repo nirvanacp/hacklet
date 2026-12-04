@@ -28,7 +28,7 @@ import {
   type TargetPoint,
   type UrlGuard,
   type ViewId,
-} from "@nirvanacp/core";
+} from "@nirvanacp/let";
 import { GenesisError } from "../bridge.js";
 import { AnswerTimeout, type Session } from "./session.js";
 import { debug } from "./debug.js";

@@ -1,4 +1,4 @@
-import { USER_ACTION_DEADLINE_MS, type DownloadSave, type FileHandle, type FilesPick, type FilesPicked, type ShareInput } from "@nirvanacp/core";
+import { USER_ACTION_DEADLINE_MS, type DownloadSave, type FileHandle, type FilesPick, type FilesPicked, type ShareInput } from "@nirvanacp/let";
 import type { Session } from "./session.js";
 
 /** Where the applet UI shows picked files, for an `<img>` or `<video>` source: on its own origin. */

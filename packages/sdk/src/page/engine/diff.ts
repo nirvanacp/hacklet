@@ -1,4 +1,4 @@
-import type { ErrorCode } from "@nirvanacp/core";
+import type { ErrorCode } from "@nirvanacp/let";
 
 /** One item a read produced: JSON only, no nodes, callbacks or HTML. */
 export interface PageRecord {

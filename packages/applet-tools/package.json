@@ -23,7 +23,7 @@
     "prepack": "node prepare-kit.mjs"
   },
   "dependencies": {
-    "@nirvanacp/core": "0.3.0",
+    "@nirvanacp/let": "0.0.1",
     "@nirvanacp/servelet-tools": "0.3.0",
     "esbuild": "0.28.2",
     "typescript": "7.0.2"

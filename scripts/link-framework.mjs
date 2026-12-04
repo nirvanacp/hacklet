@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 // The Let checkout this script belongs to.
 export const letRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FRAMEWORK = ['core', 'sdk', 'applet-tools', 'servelet-tools'];
+const FRAMEWORK = ['let', 'sdk', 'applet-tools', 'servelet-tools'];
 // Written into the target's node_modules: the fingerprint of the framework it installed. npm ci
 // deletes node_modules, and with it this file.
 const FRAMEWORK_STAMP = path.join('node_modules', '.let-framework.json');
