@@ -24,7 +24,7 @@
     "prepack": "node prepare-package.mjs"
   },
   "dependencies": {
-    "@nirvanacp/let": "0.0.1"
+    "@nirvanacp/let": "0.0.2"
   },
   "publishConfig": {
     "access": "public"
