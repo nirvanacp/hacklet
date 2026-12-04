@@ -701,6 +701,32 @@ export function createContext(id: string, startUrl: string, session: Session): C
     }
   }
 
+  /**
+   * Tells every watch that the context is going to `url`, before the request leaves, so no watch
+   * presents the page being left as the one the person asked for.
+   */
+  function expectAll(url: string | null, index?: number) {
+    for (const entry of watches.values()) {
+      entry.store.expect(url, index);
+      if (debug.on && (url !== null || index !== undefined) && entry.subscribed) entry.openedAt = Date.now();
+    }
+  }
+
+  /** Expects the history entry at `index`, at the URL a watch kept for it when one did. */
+  function expectAt(index: number) {
+    let url: string | null = null;
+    for (const entry of watches.values()) url ??= entry.store.keptUrl(index);
+    expectAll(url, index);
+  }
+
+  /** A navigation the host refused commits nothing: the watches present the current page again. */
+  function expecting(request: Promise<void>): Promise<void> {
+    return request.catch(error => {
+      expectAll(null);
+      throw error;
+    });
+  }
+
   /** Applies a page's emit to its watch, when it is for the current document and an open watch. */
   function applyEmit(data: PageEmitEvent) {
     if (data.cached) {
@@ -714,7 +740,8 @@ export function createContext(id: string, startUrl: string, session: Session): C
     const entry = watches.get(data.stream);
     if (!entry || !entry.subscribed) return;
     if (entry.store.emit(data) === "resync") resyncWatch(entry);
-    if (debug.on && entry.openedAt) {
+    // The first value read from the page the context is on or going to, after a subscribe or an `expect`.
+    if (debug.on && entry.openedAt && entry.store.get().bound) {
       debug.add("watch.first", { context: id, watch: entry.id, ms: Date.now() - entry.openedAt });
       entry.openedAt = 0;
     }
@@ -843,10 +870,18 @@ export function createContext(id: string, startUrl: string, session: Session): C
         return Promise.reject(new GenesisError("INVALID_ARGUMENT", "sameDocument must be a boolean"));
       }
       const sameDocument = options.sameDocument ? { sameDocument: true } : {};
-      return navigation("context.navigate", { url: absolute, mode: options.mode ?? "push", ...sameDocument });
+      expectAll(absolute);
+      return expecting(navigation("context.navigate", { url: absolute, mode: options.mode ?? "push", ...sameDocument }));
     },
-    back: steps => navigation("context.back", steps === undefined ? {} : { steps }),
-    forward: () => navigation("context.forward", {}),
+    back: steps => {
+      const index = state.index - (steps ?? 1);
+      if (state.canGoBack && index >= 0) expectAt(index);
+      return expecting(navigation("context.back", steps === undefined ? {} : { steps }));
+    },
+    forward: () => {
+      if (state.canGoForward) expectAt(state.index + 1);
+      return expecting(navigation("context.forward", {}));
+    },
     reload: () => navigation("context.reload", {}),
 
     call: (op, args = {}, options = {}) => send(op, args, options.timeoutMs),

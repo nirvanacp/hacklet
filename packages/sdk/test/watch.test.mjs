@@ -183,4 +183,63 @@ describe("watch store", () => {
     s.emit(emit("snapshot", 2, list(["a"])));
     assert.equal(calls, 1);
   });
+
+  test("a read of the current page is bound; kept copies and values from the phone are not", () => {
+    const s = store();
+    assert.equal(s.get().bound, false);
+    s.emit({ ...emit("snapshot", 1, list(["kept"])), cached: true });
+    assert.equal(s.get().bound, false);
+    s.emit(emit("snapshot", 1, list(["a"])));
+    assert.equal(s.get().bound, true);
+    s.navigated(navigated(2, 0, URL_A));
+    assert.equal(s.get().stale, true);
+    assert.equal(s.get().bound, false, "a reload keeps the data, unbound");
+  });
+
+  test("expect presents an empty value at once, and the expected page's read binds it", () => {
+    const s = store();
+    s.emit(emit("snapshot", 1, list(["a"])));
+    s.expect(URL_B);
+    assert.equal(s.get().status, "loading");
+    assert.equal(s.get().order.length, 0);
+    assert.equal(s.get().bound, false);
+    // The page being left goes on emitting: its own copy changes, the presented value does not.
+    s.emit(emit("snapshot", 2, list(["a", "late"])));
+    assert.equal(s.get().order.length, 0);
+    s.navigated(navigated(1, 1, URL_B, { sameDocument: true }));
+    assert.equal(s.get().bound, false);
+    s.emit(emit("snapshot", 3, list(["b"]), { n: 1, url: URL_B }));
+    assert.equal(s.get().bound, true);
+    assert.deepEqual(s.get().order, ["b"]);
+    // The entry left keeps the copy its page had when it went.
+    assert.equal(s.keptUrl(0), URL_A);
+    s.expect(URL_A, 0);
+    assert.deepEqual(s.get().order, ["a", "late"]);
+  });
+
+  test("expect with an index presents that entry's kept copy, and expect(null) restores the page", () => {
+    const s = store();
+    s.emit(emit("snapshot", 1, list(["a"])));
+    s.navigated(navigated(2, 1, URL_B));
+    s.emit(emit("snapshot", 1, list(["b"]), { generation: 2, url: URL_B }));
+    s.expect(URL_A, 0);
+    assert.deepEqual(s.get().order, ["a"]);
+    assert.equal(s.get().stale, true);
+    assert.equal(s.get().bound, false);
+    s.expect(null);
+    assert.deepEqual(s.get().order, ["b"]);
+    assert.equal(s.get().bound, true);
+    s.expect(URL_B);
+    assert.deepEqual(s.get().order, ["b"], "the page already presented is not expected again");
+  });
+
+  test("a commit of another URL clears the expectation", () => {
+    const s = store();
+    s.emit(emit("snapshot", 1, list(["a"])));
+    s.expect(URL_B);
+    s.navigated(navigated(2, 1, "https://example.com/c"));
+    s.emit(emit("snapshot", 1, list(["c"]), { generation: 2, url: "https://example.com/c" }));
+    assert.equal(s.get().bound, true);
+    assert.deepEqual(s.get().order, ["c"]);
+  });
 });

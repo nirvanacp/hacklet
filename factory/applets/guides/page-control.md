@@ -135,6 +135,9 @@ const stop = stories.subscribe(() => {
 | `truncated` | The list has more items than the read keeps. |
 | `complete` | For a reader with a "more" link: false while the page offers more. |
 | `view` | The page the data was read from. |
+| `bound` | The value was read from the page the context is on, or is going to: false for kept copies, values kept on the phone, and while nothing has been read. |
+
+When the context starts a navigation (`navigate`, `back`, `forward`), every watch of the context shows at once what belongs to the page it goes to: the kept copy of that history entry, `stale`, or an empty `loading` value. Reads that the page being left still sends update only its own kept copy, and the first read of the new page makes the value `bound`. A navigation that commits nowhere new shows the page's own value again.
 
 Records keep their object identity while their data is unchanged, so a UI can compare them by reference.
 

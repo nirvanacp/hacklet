@@ -694,6 +694,9 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       return;
     }
     if (!gone) entry.gone = false;
+    // While a navigation is under way, the watches present the page it goes to, not the one
+    // being left: the coordinator hears of pages again once it lands or fails.
+    if (intents.get(id)?.failed === false) return;
     // Report only a bound page the coordinator already moved to.
     const coordinator = state.contexts[id];
     if (!context.state.bound || !coordinator?.url || entryKey(coordinator.url) !== entryKey(url)) return;
