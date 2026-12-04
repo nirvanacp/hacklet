@@ -228,7 +228,7 @@ A watch keeps a read up to date as the page changes. `context.watch(id, spec, op
 | `stale` | The value comes from an earlier page or from the persisted copy |
 | `idle` | The watch is not reading because the URL does not match `when` |
 | `error`, `view`, `updatedAt` | The last error, the page view, and the time of the last update |
-| `bound` | The value was read from the page the context is on or is going to; false for earlier copies, persisted values and before the first read |
+| `bound` | The value was read from the page the context is on or is going to; false for earlier copies, persisted values and before the first read. A watch opened while a navigation is under way never presents the page being left |
 
 A navigation of the context (`navigate`, `back`, `forward`) makes every watch show what belongs to the page it goes to at once: that history entry's earlier copy, stale, or an empty `loading` value, until the new page's first read.
 

@@ -365,6 +365,11 @@ export function createContext(id: string, startUrl: string, session: Session, en
   let latest = 0;
   const listeners = new Set<() => void>();
   let lastNavigation: ContextNavigated | null = null;
+  /**
+   * The page the context is going to, from the last `expectAll`, until a navigation commits, so a
+   * watch opened meanwhile never presents the page being left as that page.
+   */
+  let goingTo: { url: string | null; index?: number } | null = null;
   /** Clears `loading` when a started navigation never commits, such as a download or a cancelled load. */
   let loadingTimer: ReturnType<typeof setTimeout> | null = null;
   const navigationListeners = new Set<(navigation: ContextNavigated) => void>();
@@ -745,6 +750,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     }
     const store = createWatchStore({ historyEntriesMax: limits.historyEntriesMax, emptyHoldMs: limits.documentReadyMs });
     if (lastNavigation) store.at(lastNavigation);
+    if (goingTo) store.expect(goingTo.url, goingTo.index);
     const entry: WatchEntry = {
       id: watchId, specJson, spec, when: options.when, persist: options.persist === true, store, refs: 1, subscribed: false, lastResync: 0, resyncTimer: null, closing: false, openedAt: 0,
       entity: options.entity ?? null, filed: { value: null, records: null },
@@ -838,6 +844,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
    * presents the page being left as the one the person asked for.
    */
   function expectAll(url: string | null, index?: number) {
+    goingTo = url === null && index === undefined ? null : { url, ...(index === undefined ? {} : { index }) };
     for (const entry of watches.values()) {
       entry.store.expect(url, index);
       if (debug.on && (url !== null || index !== undefined) && entry.subscribed) entry.openedAt = Date.now();
@@ -1102,6 +1109,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
       // A new document: calls wait for its `context.bound`, which brings its generation.
       const newer = data.generation > latest;
       latest = data.generation;
+      goingTo = null;
       for (const entry of watches.values()) entry.store.navigated(data);
       stopLoading();
       set({

@@ -444,6 +444,34 @@ describe("commands", () => {
   });
 });
 
+describe("bound values", () => {
+  test("a watch opened after a navigation started never presents the page being left", async () => {
+    const host = fakeHost();
+    const genesis = await connect({ transport: host.transport, url: "https://applet.local/" });
+    const context = genesis.context();
+    load(host, START);
+    await tick();
+    const ITEM = `${ORIGIN}/item?id=1`;
+    await context.navigate(ITEM, { sameDocument: true });
+    const thread = context.watch("thread", { reader: "thread" });
+    await tick();
+    // The page being left answers first.
+    snapshot(host, "thread", START, "home");
+    await tick(20);
+    assert.deepEqual([thread.get().bound, thread.get().value], [false, null]);
+    host.event("context.navigated", {
+      id: "primary", url: ITEM, generation, index: 1, size: 2, canGoBack: true, canGoForward: false, sameDocument: true, reload: false,
+    });
+    host.event("page.emit", {
+      context: "primary", generation, stream: "thread", kind: "snapshot", seq: 2, view: { generation, n: 1, url: ITEM }, url: ITEM,
+      data: { status: "ready", value: "post" },
+    });
+    await tick(20);
+    assert.deepEqual([thread.get().bound, thread.get().value], [true, "post"]);
+    thread.close();
+  });
+});
+
 describe("in-page navigation", () => {
   const ITEM = `${ORIGIN}/item?id=1`;
   const navigates = host => host.requests.filter(r => r.method === "context.navigate").map(r => r.params.sameDocument === true);
