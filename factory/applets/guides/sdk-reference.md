@@ -224,7 +224,7 @@ A locator's `options` take the other locator fields `within`, `has`, `nth`, `fra
 
 ### Shared types
 
-These come from `@nirvanacp/core` and describe what the calls send and answer.
+These come from `@nirvanacp/let` and describe what the calls send and answer.
 
 | Type | Meaning |
 | --- | --- |

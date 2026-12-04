@@ -2,7 +2,7 @@
 // installed with npm ci in the applet repository.
 import { appendFile, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { validateReleaseRecord } from '@nirvanacp/core';
+import { validateReleaseRecord } from '@nirvanacp/let';
 import { TOOLS_VERSION } from './compat.mjs';
 import { readApplet, requireValue } from './manifest.mjs';
 import { PUBLISHED, bundleName, publishApplet, readPublished, recordName } from './publish.mjs';

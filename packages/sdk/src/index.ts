@@ -63,4 +63,4 @@ export type {
   TargetPoint,
   UrlGuard,
   ViewId,
-} from "@nirvanacp/core";
+} from "@nirvanacp/let";

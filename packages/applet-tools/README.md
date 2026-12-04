@@ -82,7 +82,7 @@ let-applet create <directory> --origin <https://host> [--id <id>] [--name <name>
 | `--template` | `react` | `react` or `vanilla` (no UI framework) |
 | `--kind` | `web` | The UI kind; only `web` is implemented |
 | `--language` | `typescript` | `typescript` or `javascript` (the same sources without types and without `tsconfig.json`) |
-| `--ci` | off | Also writes GitHub workflows that check every push and release tags, pinned to this tools version |
+| `--ci` | off | Also writes GitHub workflows that check every push and release tags, pinned to the Let release these tools come from |
 
 It writes:
 

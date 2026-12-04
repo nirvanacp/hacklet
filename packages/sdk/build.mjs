@@ -15,10 +15,10 @@ async function inputs(directory) {
   }
   return result.sort();
 }
-// The SDK bundles @nirvanacp/core, so its compiled output is an input too.
-const core = path.dirname(require.resolve('@nirvanacp/core'));
+// The SDK bundles @nirvanacp/let, so its compiled output is an input too.
+const framework = path.dirname(require.resolve('@nirvanacp/let'));
 const hash = createHash('sha256');
-for (const name of [...await inputs(path.join(cwd, 'src')), ...await inputs(core), path.join(cwd, 'package.json'), path.join(cwd, 'tsconfig.json'), fileURLToPath(import.meta.url), path.resolve(cwd, '../../tsconfig.base.json'), require.resolve('typescript/package.json'), require.resolve('esbuild/package.json')]) hash.update(await readFile(name));
+for (const name of [...await inputs(path.join(cwd, 'src')), ...await inputs(framework), path.join(cwd, 'package.json'), path.join(cwd, 'tsconfig.json'), fileURLToPath(import.meta.url), path.resolve(cwd, '../../tsconfig.base.json'), require.resolve('typescript/package.json'), require.resolve('esbuild/package.json')]) hash.update(await readFile(name));
 const signature = hash.digest('hex');
 const lock = path.join(cwd, '.build-lock');
 let handle;

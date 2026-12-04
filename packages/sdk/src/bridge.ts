@@ -1,6 +1,6 @@
-import { COMPAT, type Bound, type CallDetails, type ErrorCode, type Hello, type Method } from "@nirvanacp/core";
+import { COMPAT, type Bound, type CallDetails, type ErrorCode, type Hello, type Method } from "@nirvanacp/let";
 
-export type { Bound, Limits } from "@nirvanacp/core";
+export type { Bound, Limits } from "@nirvanacp/let";
 
 /** The object `addWebMessageListener` installs as `window.__genesisBridge`. */
 export interface BridgeObject {

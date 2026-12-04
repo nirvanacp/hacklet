@@ -122,7 +122,7 @@ The applet declares it as a service and calls it like any HTTP backend. `let-app
 | Runtime | On the phone, as WebAssembly inside the host | Implemented |
 | Runtime | On the phone as a native process, or in the cloud | Not implemented |
 
-The tools refuse a choice that isn't implemented and name the ones that are. The table comes from [`packages/core/src/choices.ts`](packages/core/src/choices.ts).
+The tools refuse a choice that isn't implemented and name the ones that are. The table comes from [`packages/let/src/choices.ts`](packages/let/src/choices.ts).
 
 ## The parts of Let
 
@@ -131,7 +131,7 @@ Let has three parts: the npm packages, the Go servelet library, and the factory 
 | Path | Package | What it is |
 | --- | --- | --- |
 | [`packages/sdk`](packages/sdk/README.md) | `@nirvanacp/sdk` | The applet client (`@nirvanacp/sdk`), the page agent and page modules (`/page`), the router (`/router`) and React bindings (`/react`) |
-| [`packages/core`](packages/core/README.md) | `@nirvanacp/core` | Shared rules with no DOM: manifest and servelet validation, route matching, the presentation coordinator, protocol types, the bundle format, the compatibility table and the choice tree |
+| [`packages/let`](packages/let/README.md) | `@nirvanacp/let` | Shared rules with no DOM: manifest and servelet validation, route matching, the presentation coordinator, protocol types, the bundle format, the compatibility table and the choice tree |
 | [`packages/applet-tools`](packages/applet-tools/README.md) | `@nirvanacp/applet-tools` | The `let-applet` command, also installed as `genesis-applet` |
 | [`packages/servelet-tools`](packages/servelet-tools/README.md) | `@nirvanacp/servelet-tools` | The `let-servelet` command |
 | [`go/servelet`](go/servelet/README.md) | `github.com/nirvanacp/let/go/servelet` | The Go library every servelet imports: `Serve`, `Caller`, `OnErase`, `DB`, `Migrate`, `JSON`, `Fail`, `Logf` |
@@ -198,7 +198,7 @@ You need Node 24.15.0 or later, `adb` from the Android SDK platform tools, an An
 
 ## Compatibility with Genesis
 
-Genesis and the Let packages share one version line: Let 0.3.0 builds applets for Genesis 0.3.0. Two checks enforce it:
+Genesis and the Let SDK and tools share one version line: SDK and tools 0.3.0 build applets for Genesis 0.3.0. Two checks enforce it:
 
 | Check | Compares | On a difference |
 | --- | --- | --- |
@@ -220,17 +220,17 @@ You don't need this repository or the Genesis repository to build an app. The pa
 | `@nirvanacp/applet-tools` | `npx @nirvanacp/applet-tools create my-applet --origin https://example.com` starts an applet; the applet's `package.json` then names the tools as a dev dependency |
 | `@nirvanacp/sdk` | `npm install @nirvanacp/sdk --save-exact`; `create` adds it for you |
 | `@nirvanacp/servelet-tools` | `npx @nirvanacp/servelet-tools create servelets/notes` starts a servelet; it comes with the applet tools, and carries the Go library |
-| `@nirvanacp/core` | Installed by the other packages; install it directly only to validate manifests or match routes in your own code |
+| `@nirvanacp/let` | Installed by the other packages; install it directly only to validate manifests or match routes in your own code |
 
 [Getting started](factory/applets/guides/getting-started.md) goes from an empty directory to an applet on a device, and the [servelet factory](factory/servelets/README.md) covers servelets.
 
 ## Releases
 
-A merge to `main` releases Let: [npm-publish.yml](.github/workflows/npm-publish.yml) checks that every package's version and `FRAMEWORK_VERSION` agree, runs the type check and tests, publishes the packages that are not yet on npm with provenance, then creates the tag `v<version>` and its GitHub Release. When the version is already released, it does nothing. Every package shares one version, and applet repositories pin it exactly.
+A merge to `main` releases Let: [npm-publish.yml](.github/workflows/npm-publish.yml) checks that the SDK and the tools carry `FRAMEWORK_VERSION` and depend on the exact version of `@nirvanacp/let`, runs the type check and tests, publishes each package whose version is not yet on npm with provenance, then creates the tag `v<version>` and its GitHub Release, where `<version>` is the repository version in the root `package.json`. When everything is already released, it does nothing. `@nirvanacp/let` has its own version; the SDK and the tools share `FRAMEWORK_VERSION`, and applet repositories pin it exactly.
 
 ## Versions
 
-This release matches manifest schema 6, bundle format 3, document protocol 2 and page control API 1, with every package at `0.3.0`. Genesis refuses an applet built for other versions, and `let-applet check` reports the difference before you install. Expect breaking changes until the first stable release.
+This release matches manifest schema 6, bundle format 3, document protocol 2 and page control API 1, with the SDK and the tools at `0.3.0` and `@nirvanacp/let` at `0.0.1`. Genesis refuses an applet built for other versions, and `let-applet check` reports the difference before you install. Expect breaking changes until the first stable release.
 
 ## Contributing
 
