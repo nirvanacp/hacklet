@@ -581,6 +581,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 - One call writes at most 200 entries and 16 KiB; the rest are counted, not written.
 - The host and the shell add their own events, such as page calls, emits and `service.result` with each service request's duration and status. The host writes everything to JSON lines in the app's files directory, and the user shares the file from the same screen.
 - With the log off, `debug.log` is accepted and ignored.
+- Each website page's agent logs `agent.start` with the page's origin only, and once per document, 20 seconds after it starts, `page.timing`: `responseEnd`, `domContentLoaded` and `load` in milliseconds from the navigation's start (null if not reached), `resources` with the count of resource entries, and `longTaskMs` with the summed long-task time (null where the engine does not report long tasks). Neither carries a path, URL or resource name.
 
 ## Error codes
 
