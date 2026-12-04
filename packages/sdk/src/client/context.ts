@@ -32,6 +32,7 @@ import {
 import { GenesisError } from "../bridge.js";
 import { AnswerTimeout, type Session } from "./session.js";
 import { debug } from "./debug.js";
+import type { EntitySpec, EntityStore } from "./entities.js";
 import { batchNotifications, createWatchStore, SNAPSHOT_SLICE_MIN, type WatchStore, type WatchValue } from "./watch.js";
 
 /** What the UI knows about one context. */
@@ -91,6 +92,11 @@ export interface WatchOptions {
    * `stale`, when the applet starts again, until the page reads. Part of the watch's specification.
    */
   persist?: boolean;
+  /**
+   * Files each record the watch presents or receives, bound or not, as an entity of this kind,
+   * for `useEntity`. A `one` read files its value only when `entity.key` names one of its fields.
+   */
+  entity?: EntitySpec;
 }
 
 /** One open watch: its value follows the page, and survives navigations as described in `watch.ts`. */
@@ -194,8 +200,8 @@ export interface ContextHandle {
   /** Asks every open watch for a fresh snapshot. */
   resync(): void;
   /**
-   * Forgets every copy the watches and Genesis kept of this context's pages, so none shows after
-   * the account changed; with `current`, also the data shown now. Pending inputs settle as `unknown` with
+   * Forgets every copy the watches and Genesis kept of this context's pages, and every entity, so
+   * none shows after the account changed; with `current`, also the data shown now. Pending inputs settle as `unknown` with
    * `CONTEXT_REPLACED`, unless `keepInputs` is set.
    */
   forget(options?: { current?: boolean; keepInputs?: boolean }): void;
@@ -303,9 +309,13 @@ interface WatchEntry {
   closing: boolean;
   /** `Date.now()` when the watch last subscribed while the debug log is on, until its first value; 0 otherwise. */
   openedAt: number;
+  /** Files the watch's records as entities. */
+  entity: EntitySpec | null;
+  /** The value and the records last filed, so unchanged records are not filed again. */
+  filed: { value: WatchValue | null; records: Readonly<Record<string, unknown>> | null };
 }
 
-export function createContext(id: string, startUrl: string, session: Session): ContextControl {
+export function createContext(id: string, startUrl: string, session: Session, entities: EntityStore): ContextControl {
   const { limits } = session.bound;
   let state: ContextState = {
     id, url: startUrl, generation: 0, view: null, bound: false, loading: false,
@@ -632,6 +642,10 @@ export function createContext(id: string, startUrl: string, session: Session): C
     const existing = watches.get(watchId);
     if (existing && (existing.refs > 0 || existing.specJson === specJson)) {
       if (existing.specJson !== specJson) throw new GenesisError("CONFLICT", `The watch ${watchId} is open with another specification`);
+      if (options.entity && !existing.entity) {
+        existing.entity = options.entity;
+        fileEntities(existing);
+      }
       if (existing.refs++ === 0) {
         // Opened again: its kept copy shows at once, marked stale, until the page sends a snapshot.
         // A screen change that closed it in this same task never closed the page's watch, so its data is current.
@@ -645,6 +659,7 @@ export function createContext(id: string, startUrl: string, session: Session): C
     if (lastNavigation) store.at(lastNavigation);
     const entry: WatchEntry = {
       id: watchId, specJson, spec, when: options.when, persist: options.persist === true, store, refs: 1, subscribed: false, lastResync: 0, resyncTimer: null, closing: false, openedAt: 0,
+      entity: options.entity ?? null, filed: { value: null, records: null },
       handle: {
         id: watchId,
         get: store.get,
@@ -659,8 +674,33 @@ export function createContext(id: string, startUrl: string, session: Session): C
       },
     };
     watches.set(watchId, entry);
+    // The store lives as long as the entry, and so does this listener.
+    store.subscribe(() => fileEntities(entry));
     subscribeWatch(entry);
+    fileEntities(entry);
     return entry.handle;
+  }
+
+  /** Files the records of a watch with `entity` that changed since it last filed them, with the value's `updatedAt`. */
+  function fileEntities(entry: WatchEntry) {
+    const spec = entry.entity;
+    if (!spec) return;
+    const value = entry.store.get();
+    if (value === entry.filed.value) return;
+    const before = entry.filed.records;
+    entry.filed = { value, records: value.records };
+    if (value.updatedAt === null) return;
+    if (value.order.length > 0) {
+      if (value.records === before) return;
+      for (const [key, record] of Object.entries(value.records)) {
+        if (before?.[key] === record) continue;
+        const entityKey = spec.key === undefined ? key : keyOf(record, spec.key);
+        if (entityKey !== undefined) entities.put(spec.kind, entityKey, record, value.updatedAt);
+      }
+      return;
+    }
+    const entityKey = spec.key === undefined ? undefined : keyOf(value.value, spec.key);
+    if (entityKey !== undefined) entities.put(spec.kind, entityKey, value.value, value.updatedAt);
   }
 
   /** Closes, in the page too, every watch whose last reference closed and that no one opened again. */
@@ -691,7 +731,11 @@ export function createContext(id: string, startUrl: string, session: Session): C
 
   function forget(options: { current?: boolean; keepInputs?: boolean } = {}) {
     drainEmits();
-    for (const entry of watches.values()) entry.store.forget(options.current === true);
+    for (const entry of watches.values()) {
+      entry.store.forget(options.current === true);
+      entry.filed = { value: null, records: null };
+    }
+    entities.clear();
     // Genesis's own copies of the pages, too, so none shows on the next start.
     session.request("store.forget", { context: id }).catch(fail("store.forget"));
     if (options.keepInputs) return;
@@ -1031,6 +1075,13 @@ function leavesBySteps(op: PageOp, args: Record<string, unknown>) {
 function truthy(value: unknown) {
   if (isObject(value) && Array.isArray(value.order)) return value.order.length > 0;
   return Boolean(value);
+}
+
+/** The entity key a record's `field` holds: a string or a number, else undefined. */
+function keyOf(record: unknown, field: string): string | undefined {
+  if (!isObject(record)) return undefined;
+  const key = record[field];
+  return typeof key === "string" ? key : typeof key === "number" ? String(key) : undefined;
 }
 
 function defined(value: Record<string, unknown>) {

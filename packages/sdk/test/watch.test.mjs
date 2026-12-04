@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 // watch.ts has only type imports, so Node runs it directly by stripping the types.
 import { createWatchStore, emptyWatchValue } from "../src/client/watch.ts";
-// screen-phase.ts has only type imports too.
+// entities.ts has no imports, and screen-phase.ts only type imports.
+import { createEntityStore } from "../src/client/entities.ts";
 import { screenPhase } from "../src/react/screen-phase.ts";
 
 const URL_A = "https://example.com/a";
@@ -281,5 +282,33 @@ describe("screen phase", () => {
     const result = phase({ values: { item: ready("a"), more: kept("b") } });
     assert.equal(result.phase, "fresh");
     assert.equal(result.refreshing, true);
+  });
+});
+
+describe("entity store", () => {
+  test("a newer record wins, an older one is ignored, and only that entity's listeners hear of it", () => {
+    const store = createEntityStore();
+    const heard = [];
+    store.subscribe("post", "1", () => heard.push("1"));
+    store.subscribe("post", "2", () => heard.push("2"));
+    store.put("post", "1", { title: "new" }, 20);
+    store.put("post", "1", { title: "old" }, 10);
+    assert.deepEqual(store.get("post", "1"), { title: "new" });
+    assert.equal(store.get("user", "1"), undefined);
+    assert.deepEqual(heard, ["1"]);
+    store.clear();
+    assert.equal(store.get("post", "1"), undefined);
+    assert.deepEqual(heard, ["1", "1"]);
+  });
+
+  test("past its size the entries put least recently go first", () => {
+    const store = createEntityStore(2);
+    store.put("post", "a", 1, 1);
+    store.put("post", "b", 2, 1);
+    store.put("post", "a", 3, 2);
+    store.put("post", "c", 4, 1);
+    assert.equal(store.get("post", "b"), undefined);
+    assert.equal(store.get("post", "a"), 3);
+    assert.equal(store.get("post", "c"), 4);
   });
 });

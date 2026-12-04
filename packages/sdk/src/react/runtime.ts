@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useRef, useSyncExternalStore } from "react";
 import type { ContextHandle, Watch } from "../client/context.js";
+import type { EntityStore } from "../client/entities.js";
 import type { Genesis } from "../client/session.js";
 import type { CurrentScreen, Router } from "../router/router.js";
 
@@ -11,6 +12,8 @@ export interface Runtime {
   watches: Registry;
   /** Scroll positions by screen key, with the URL of the entry they were recorded on. */
   scroll: Map<string, { url: string; top: number }>;
+  /** The client's entities: `genesis.entities`. */
+  entities: EntityStore;
 }
 
 export interface Registry {

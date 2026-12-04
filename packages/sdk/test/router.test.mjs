@@ -276,6 +276,30 @@ describe("router", () => {
   });
 });
 
+describe("entities", () => {
+  test("a watch with entity files its records by key or by field, and forget clears them", async () => {
+    const host = fakeHost();
+    const genesis = await connect({ transport: host.transport, url: "https://applet.local/" });
+    const context = genesis.context();
+    load(host, START);
+    const posts = context.watch("posts", { reader: "posts" }, { entity: { kind: "post" } });
+    const author = context.watch("author", { reader: "author" }, { entity: { kind: "user", key: "name" } });
+    await tick();
+    host.event("page.emit", {
+      context: "primary", generation, stream: "posts", kind: "snapshot", seq: 1, view: { generation, n: 0, url: START }, url: START, at: 5,
+      data: { status: "ready", order: ["7"], records: { 7: { title: "Seven" } } },
+    });
+    snapshot(host, "author", START, { name: "ada", karma: 3 });
+    await tick(150);
+    assert.deepEqual(genesis.entities.get("post", "7"), { title: "Seven" });
+    assert.deepEqual(genesis.entities.get("user", "ada"), { name: "ada", karma: 3 });
+    context.forget({ keepInputs: true });
+    assert.equal(genesis.entities.get("post", "7"), undefined);
+    posts.close();
+    author.close();
+  });
+});
+
 describe("budget", () => {
   /** A clock and timers that move only when the test says so. */
   function fakeTime() {

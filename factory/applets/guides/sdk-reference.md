@@ -78,6 +78,7 @@ genesis.ready();
 | `contextIds` | The declared context ids, in manifest order. |
 | `context(id?)` | The `ContextHandle` of a context, the first one by default. |
 | `forgetCached(contextId?)` | Forgets the page values Genesis kept to show before a page reads, in memory and on the phone, of one context or every context. `ContextHandle.forget` does it for its context too. |
+| `entities` | `EntityStore` | The records that watches with `entity` filed, from every context: `get(kind, key)`, `subscribe(kind, key, listener)`, `put(kind, key, record, at)` and `clear()`. A newer `at` (the value's `updatedAt`) wins. It is in memory only and keeps `ENTITIES_MAX` (2000) entries, dropping the ones put least recently. `ContextHandle.forget` clears it. |
 | `website` | Shows and hides a context's website (see [Website](#website)). |
 | `onBack(handler)` | Handles Android Back. The newest handler runs first, and the first that returns `true` consumes Back. When none does, Genesis leaves the applet. Handlers answer at once. |
 | `leave()` | Leaves the applet, after a consumed Back that asked the person first. |
@@ -108,7 +109,7 @@ genesis.ready();
 | `Expect` | `{ url?, notUrl?, read? }`, which judges the page an input leads to. |
 | `PendingInput` | `{ op, args }` of an input that has not settled. |
 | `Watch` | `{ id, get(), subscribe(listener), resync(), close() }`. |
-| `WatchOptions` | `{ when?: UrlGuard[]; persist?: boolean }`. The watch reads only on matching URLs. With `persist`, Genesis also keeps its last value on the phone for up to 7 days, to show on the next start. Both are part of the watch's specification. |
+| `WatchOptions` | `{ when?: UrlGuard[]; persist?: boolean; entity?: EntitySpec }`. The watch reads only on matching URLs. With `persist`, Genesis also keeps its last value on the phone for up to 7 days, to show on the next start. Both are part of the watch's specification. With `entity` (`{ kind, key? }`), each record the watch presents or receives, bound or not, is filed in `genesis.entities` under `kind` and its record key, or the value of its field `key`; a `one` read is filed only with `key`. |
 
 | `ContextHandle` member | Signature |
 | --- | --- |
@@ -123,7 +124,7 @@ genesis.ready();
 | Holds | `hold(level?: ActivityLevel): () => void`; see [Holds](#holds) |
 | Raw | `call(op, args?, options?)` sends one page agent operation as is. |
 
-`resync()` asks every open watch of the context for a fresh snapshot. `forget()` drops the copies the watches kept of earlier history entries, so none shows after the account changed; with `current: true` it also clears the data shown now. It settles the context's pending inputs as `unknown` with `CONTEXT_REPLACED`, unless `keepInputs` is true. The router calls both when the account changes.
+`resync()` asks every open watch of the context for a fresh snapshot. `forget()` drops the copies the watches kept of earlier history entries, and every entity, so none shows after the account changed; with `current: true` it also clears the data shown now. It settles the context's pending inputs as `unknown` with `CONTEXT_REPLACED`, unless `keepInputs` is true. The router calls both when the account changes.
 
 A closed watch keeps its copies: the context keeps up to 32 closed watches, dropping the one closed longest ago. Opening the same id with the same specification again shows the kept data at once, marked `stale` with `status: "loading"`, until the page sends a snapshot.
 
@@ -321,6 +322,7 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 | `useWatchStatus` | `useWatchStatus(id, spec, { when?, persist?, context? }): DataStatus` | `useWatch` reduced to its [`DataStatus`](#watch-values), for a component that only picks the state to show. |
 | `useRecord` | `useRecord(watchId, key, contextId?)` | One record of a list watch that a `useWatch` in the same provider has open. It re-renders only when that record changes. |
 | `useScreenData` | `useScreenData({ watches, select, emptyWhen?, seed?, context? }): ScreenData` | The watches of one screen and the one phase it shows. `watches` maps names to `ScreenWatch`es (`{ id, spec, when?, persist?, required? }`, `required` true by default); `select(values, seed)` builds what the screen draws from the values by name, `undefined` meaning nothing yet; `emptyWhen(values)` says that bound values of a ready page mean the page has nothing; `seed()`, read once per visit, gives data known before the page answers. Returns `{ phase, data, refreshing, error }`. A visit is one screen key: once it reached `fresh` it stays `fresh`, with its last data and `refreshing`, while the page reads again. |
+| `useEntity` | `useEntity<R>(kind, key \| undefined): R \| undefined` | The newest record of an entity that any watch with `entity` delivered, from any context, re-rendering only when it changes. A detail screen opened from a list draws the record it was opened from at once, as the `seed` of `useScreenData`. |
 | `ScreenPhase` | `"auth" \| "seed" \| "loading" \| "stale" \| "fresh" \| "empty" \| "error"` | The first that applies: `auth` when the route needs a sign-in; `fresh` when every required watch has a bound, ready, current value; `empty` when it has and `emptyWhen` says so on a ready route; `fresh` again for a visit that was; `error` when the route or a required watch failed, with the data the next two would give; `stale` when `select` draws from kept values; `seed` when it draws from the seed; else `loading`. |
 | `useCommand` | `useCommand(name, contextId?)` | Returns `(args?, options?: CommandOptions) => Promise<ActionResult & { value? }>` for a page module command. The promise never rejects. |
 | `CommandOptions` | `{ target?, expect?, navigates?, timeoutMs? }` | Options of a command call. |
@@ -346,7 +348,7 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 | `VirtualList` | `<VirtualList keys estimateHeight renderItem overscan? className? />` | Renders only the rows near the visible part of a long list. `keys` are the row keys in order (a list watch's `order`), `estimateHeight` the usual row height in pixels, `renderItem(key)` one row, and `overscan` the rows kept beyond each edge (8). It scrolls with its nearest scrolling ancestor, such as a `ScrollMemory`, or the page, and measures each row once drawn. |
 | `useAppResume` | `useAppResume(callback)` | Runs on resume from the background and, with the router, after Done on the website. |
 
-It also re-exports `createRouter`, `watchStatus` and the types `DataStatus`, `ScreenData`, `ScreenDataOptions`, `ScreenWatch`, `CurrentScreen`, `NavigateTarget`, `Router`, `RouterOptions`, `RouterRoute`, `RouteStatus`, `ScreenTransition`, `TransitionKind`, `ContextHandle`, `ContextState`, `Expect`, `PendingInput`, `Watch`, `WatchOptions`, `Genesis` and `WatchValue`. Hooks that take `contextId` use the router's active context by default, or the first context without a router.
+It also re-exports `createRouter`, `watchStatus` and the types `DataStatus`, `EntitySpec`, `ScreenData`, `ScreenDataOptions`, `ScreenWatch`, `CurrentScreen`, `NavigateTarget`, `Router`, `RouterOptions`, `RouterRoute`, `RouteStatus`, `ScreenTransition`, `TransitionKind`, `ContextHandle`, `ContextState`, `Expect`, `PendingInput`, `Watch`, `WatchOptions`, `Genesis` and `WatchValue`. Hooks that take `contextId` use the router's active context by default, or the first context without a router.
 
 ```tsx
 import { mount, useCommand, usePending, useRouter, useWatch } from "@nirvanacp/sdk/react";

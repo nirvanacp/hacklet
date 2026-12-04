@@ -127,6 +127,7 @@ genesis.ready();
 | `contextIds` | The context ids, in manifest order |
 | `context(id?)` | A `ContextHandle`, the first context by default. An unknown id throws `NOT_FOUND` |
 | `forgetCached(contextId?)` | Forgets the page values Genesis keeps to show before a page reads, for one context or all |
+| `entities` | The `EntityStore` of records filed by watches with `entity: { kind, key? }`; the newest record of each entity, up to `ENTITIES_MAX` (2000), in memory only. `forget()` clears it |
 | `website` | `state.shown` (the context whose website shows, or null), `show(contextId)`, `hide()`, `subscribe(listener)`, and `on(event, listener)` for `viewWebsite`, `done` and `showContext` |
 | `onBack(handler)` | Handles Android Back. The latest handler runs first, and the first that returns true consumes Back. When none does, Genesis leaves the applet. Handlers must answer at once |
 | `leave()` | Leaves the applet, after a Back the applet consumed to ask the user first |
@@ -229,7 +230,7 @@ A watch keeps a read up to date as the page changes. `context.watch(id, spec, op
 
 A navigation of the context (`navigate`, `back`, `forward`) makes every watch show what belongs to the page it goes to at once: that history entry's earlier copy, stale, or an empty `loading` value, until the new page's first read.
 
-`when` is a list of URL guards (`{ pattern, query? }`); the watch reads only on matching pages. `persist: true` keeps the last value on the phone for up to 7 days and shows it, marked stale, when the applet starts again. Opening the same id with another specification fails with `CONFLICT`. At most 32 watches may be open.
+`when` is a list of URL guards (`{ pattern, query? }`); the watch reads only on matching pages. `persist: true` keeps the last value on the phone for up to 7 days and shows it, marked stale, when the applet starts again. `entity: { kind, key? }` files each record the watch presents in `genesis.entities`, under its record key or its field `key`; a `one` read is filed only with `key`. Opening the same id with another specification fails with `CONFLICT`. At most 32 watches may be open.
 
 `watchStatus(value)` turns a `WatchValue` into a `DataStatus`: `empty`, `loading`, `fresh`, `stale` or `failed`. `createWatchStore` and `emptyWatchValue` are the store the hooks use.
 
@@ -435,6 +436,7 @@ By default a context shows the applet's screen when its URL matches a route and 
 | `useWatch(id, spec, { when?, persist?, context? })` | Opens a watch and returns its `WatchValue`. Until the watch opens it returns an empty `loading` value |
 | `useWatchStatus(id, spec, options?)` | The watch's `DataStatus` |
 | `useRecord(watchId, key, contextId?)` | One record of an open list watch; re-renders only when that record changes |
+| `useEntity(kind, key)` | The newest record of an entity filed by a watch with `entity`, from any context; re-renders only when it changes |
 | `useScreenData({ watches, select, emptyWhen?, seed?, context? })` | Opens a screen's watches and returns `{ phase, data, refreshing, error }`: `phase` is `auth`, `fresh`, `empty`, `error`, `stale`, `seed` or `loading`, the first that applies. A visit of the screen that reached `fresh` stays `fresh` while the page reads again |
 | `useCommand(name, contextId?)` | `(args, options) => Promise<ActionResult & { value? }>` that runs a page module command. It never rejects |
 | `usePending(target?, contextId?)` | The inputs under way, for a target or all |

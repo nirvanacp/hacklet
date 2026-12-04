@@ -17,6 +17,8 @@ export type {
   WatchOptions,
 } from "./client/context.js";
 export { createWatchStore, emptyWatchValue, watchStatus } from "./client/watch.js";
+export { createEntityStore, ENTITIES_MAX } from "./client/entities.js";
+export type { EntitySpec, EntityStore } from "./client/entities.js";
 export type { DataStatus, EmitResult, WatchStore, WatchValue } from "./client/watch.js";
 export { css, field, record, role, text } from "./client/locator.js";
 export type { Website, WebsiteState } from "./client/presentation.js";

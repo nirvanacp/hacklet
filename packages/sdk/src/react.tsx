@@ -28,7 +28,7 @@ import { handleAt, noSubscribe, requireRouter, RuntimeContext, StackScreenContex
 
 
 export function GenesisProvider({ genesis, router, children }: { genesis: Genesis; router?: Router | null; children?: ReactNode }) {
-  const runtime = useMemo<Runtime>(() => ({ genesis, router: router ?? null, watches: createRegistry(), scroll: new Map() }), [genesis, router]);
+  const runtime = useMemo<Runtime>(() => ({ genesis, router: router ?? null, watches: createRegistry(), scroll: new Map(), entities: genesis.entities }), [genesis, router]);
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
 }
 
@@ -130,11 +130,11 @@ const EMPTY = emptyWatchValue();
 export function useWatch<V = unknown, R = unknown>(id: string, spec: ReadSpec, options: WatchOptions & { context?: string } = {}): WatchValue<V, R> {
   const { watches } = useRuntime();
   const handle = useContextHandle(options.context);
-  const json = JSON.stringify([spec, options.when ?? null, options.persist === true]);
+  const json = JSON.stringify([spec, options.when ?? null, options.persist === true, options.entity ?? null]);
   const [watch, setWatch] = useState<Watch | null>(null);
   useEffect(() => {
-    const [parsedSpec, when, persist] = JSON.parse(json) as [ReadSpec, WatchOptions["when"] | null, boolean];
-    const opened = handle.watch(id, parsedSpec, { ...(when ? { when } : {}), ...(persist ? { persist } : {}) });
+    const [parsedSpec, when, persist, entity] = JSON.parse(json) as [ReadSpec, WatchOptions["when"] | null, boolean, WatchOptions["entity"] | null];
+    const opened = handle.watch(id, parsedSpec, { ...(when ? { when } : {}), ...(persist ? { persist } : {}), ...(entity ? { entity } : {}) });
     const remove = watches.add(handle.id, opened);
     setWatch(opened);
     return () => {
@@ -734,6 +734,8 @@ export { watchStatus } from "./client/watch.js";
 export { useScreenActive } from "./react/runtime.js";
 export { ScreenStack, SheetHost } from "./react/stack.js";
 export { useScreenData } from "./react/screen-data.js";
+export { useEntity } from "./react/entities.js";
+export type { EntitySpec } from "./client/entities.js";
 export type { ScreenData, ScreenDataOptions, ScreenPhase, ScreenWatch } from "./react/screen-data.js";
 export type { ScreenPresentation, ScreenStackProps, SheetHostProps } from "./react/stack.js";
 export type { DataStatus, WatchValue } from "./client/watch.js";

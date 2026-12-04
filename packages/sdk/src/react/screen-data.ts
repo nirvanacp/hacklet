@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReadSpec, UrlGuard } from "@nirvanacp/let";
 import type { Watch } from "../client/context.js";
+import type { EntitySpec } from "../client/entities.js";
 import { emptyWatchValue, type WatchValue } from "../client/watch.js";
 import { screenPhase, type ScreenData } from "./screen-phase.js";
 import { noSubscribe, StackScreenContext, useContextHandle, useGated, useRuntime } from "./runtime.js";
@@ -13,6 +14,8 @@ export interface ScreenWatch {
   spec: ReadSpec;
   when?: UrlGuard[];
   persist?: boolean;
+  /** Files this watch's records as entities, for `useEntity`. */
+  entity?: EntitySpec;
   /** The screen is not `fresh` without a bound value of this watch. Default true. */
   required?: boolean;
 }
@@ -29,8 +32,8 @@ export interface ScreenDataOptions<W extends Record<string, ScreenWatch>, D, S =
   context?: string;
 }
 
-/** A watch as the effect opens it: name, id, spec, when, persist, required. */
-type Parsed = [string, string, ReadSpec, UrlGuard[] | null, boolean, boolean];
+/** A watch as the effect opens it: name, id, spec, when, persist, entity, required. */
+type Parsed = [string, string, ReadSpec, UrlGuard[] | null, boolean, EntitySpec | null, boolean];
 
 interface Visit {
   key: string;
@@ -58,11 +61,12 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
   emptyWhen.current = options.emptyWhen;
 
   const json = JSON.stringify(Object.entries(options.watches).map(([name, w]): Parsed =>
-    [name, w.id, w.spec, w.when ?? null, w.persist === true, w.required !== false]));
+    [name, w.id, w.spec, w.when ?? null, w.persist === true, w.entity ?? null, w.required !== false]));
   const parsed = useMemo(() => JSON.parse(json) as Parsed[], [json]);
   const [opened, setOpened] = useState<{ json: string; context: string; watches: Watch[] } | null>(null);
   useEffect(() => {
-    const list = parsed.map(([, id, spec, when, persist]) => handle.watch(id, spec, { ...(when ? { when } : {}), ...(persist ? { persist } : {}) }));
+    const list = parsed.map(([, id, spec, when, persist, entity]) =>
+      handle.watch(id, spec, { ...(when ? { when } : {}), ...(persist ? { persist } : {}), ...(entity ? { entity } : {}) }));
     const removes = list.map(watch => registry.add(handle.id, watch));
     const current = { json, context: handle.id, watches: list };
     setOpened(current);
@@ -101,7 +105,7 @@ export function useScreenData<W extends Record<string, ScreenWatch>, D, S = unde
     v.seed = options.seed?.();
   }
 
-  const required = useMemo(() => parsed.filter(([, , , , , needed]) => needed).map(([name]) => name), [parsed]);
+  const required = useMemo(() => parsed.filter(([, , , , , , needed]) => needed).map(([name]) => name), [parsed]);
   const result = useMemo(() => {
     const out = screenPhase<D, S>({
       route: route ? { status: route.status, error: route.error } : null,

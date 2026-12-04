@@ -15,6 +15,7 @@ import {
 import { GenesisError } from "../bridge.js";
 import type { Storage } from "../types.js";
 import { createContext, type ContextHandle, type ContextControl } from "./context.js";
+import { createEntityStore, type EntityStore } from "./entities.js";
 import { createPresentation, type Website } from "./presentation.js";
 import { createServices, type Services } from "./services.js";
 import { createNotifications, type Notifications } from "./notifications.js";
@@ -164,6 +165,8 @@ export interface Genesis {
    * phone: those of one context, or of every context. Watches keep the data they show now.
    */
   forgetCached(contextId?: string): Promise<void>;
+  /** The records watches with `entity` filed, from every context. `ContextHandle.forget` clears it. */
+  readonly entities: EntityStore;
   readonly website: Website;
   /**
    * Handles Android Back. The latest handler runs first; the first that returns true consumes
@@ -231,7 +234,8 @@ function createGenesis(session: Session): Genesis {
   startClientDebug(session, () => website.state.shown !== null);
   if (debugLog.on) debugLog.add("bound", { revision, protocol: compat.protocol, contexts: manifest.contexts.length });
   const contexts = new Map<string, ContextControl>();
-  for (const context of manifest.contexts) contexts.set(context.id, createContext(context.id, context.startUrl, session));
+  const entities = createEntityStore();
+  for (const context of manifest.contexts) contexts.set(context.id, createContext(context.id, context.startUrl, session, entities));
   const of = (id: string) => contexts.get(id);
 
   session.on("context.bound", (data: ContextBound) => of(data.id)?.bound(data));
@@ -282,6 +286,7 @@ function createGenesis(session: Session): Genesis {
       if (contextId !== undefined && !contexts.has(contextId)) throw new GenesisError("NOT_FOUND", `No context ${contextId}`);
       await session.request("store.forget", contextId === undefined ? {} : { context: contextId });
     },
+    entities,
     website,
     onBack,
     leave,
