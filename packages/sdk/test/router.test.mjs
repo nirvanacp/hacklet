@@ -563,6 +563,24 @@ describe("in-page navigation", () => {
     assert.equal(router.state.contexts.primary.page.expired, true);
     router.destroy();
   });
+
+  test("a page the shell already loaded in full after an in-page navigation is not reloaded again", async () => {
+    const { host, router } = await start({ navigation: "inPage" }, { limits: { inPageNavigation: true } });
+    load(host, START);
+    await tick();
+    snapshot(host, "router:ready:feed", START, true);
+    await tick(READY_MS + 20);
+    router.navigate({ url: ITEM });
+    host.event("context.navigated", {
+      id: "primary", url: ITEM, generation, index: 1, size: 2, canGoBack: true, canGoForward: false, sameDocument: true, reload: false,
+    });
+    await tick();
+    // The website did not route: the shell loads the same entry as a new document.
+    load(host, ITEM, { index: 1, size: 2 });
+    await tick(READY_MS + 20);
+    assert.equal(host.methods().filter(m => m === "context.reload").length, 0);
+    router.destroy();
+  });
 });
 
 describe("discard", () => {

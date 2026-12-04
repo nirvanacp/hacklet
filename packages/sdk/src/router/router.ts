@@ -942,7 +942,8 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       const fallback = fallbacks.get(id);
       if (landed && intent.inPage === true && !intent.failed && navigation.sameDocument) {
         fallbacks.set(id, { index: navigation.index, key: entryKey(navigation.url), reloaded: false, reloading: false });
-      } else if (fallback && (navigation.index !== fallback.index || entryKey(navigation.url) !== fallback.key)) {
+      } else if (fallback && ((!navigation.sameDocument && !fallback.reloading) || navigation.index !== fallback.index || entryKey(navigation.url) !== fallback.key)) {
+        // Another entry, or a full load of this one the router did not start, such as the shell's own fallback.
         fallbacks.delete(id);
       } else if (fallback) {
         fallback.reloading = false;
