@@ -2,6 +2,7 @@
   "name": "@nirvanacp/applet-tools",
   "version": "0.3.0",
   "license": "MIT",
+  "homepage": "https://www.nirvana.computer",
   "type": "module",
   "engines": {
     "node": ">=24.15.0"

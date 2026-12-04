@@ -2,6 +2,7 @@
   "name": "@nirvanacp/let",
   "version": "0.0.1",
   "license": "MIT",
+  "homepage": "https://www.nirvana.computer",
   "type": "module",
   "exports": {
     ".": {
