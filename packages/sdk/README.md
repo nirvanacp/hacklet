@@ -470,9 +470,10 @@ Hooks that take an optional `contextId` use the router's active context without 
 | `list({ root, items, key, read, extent?, more?, virtualized? })` | A list reader: `items` inside `root`, each keyed by `key(item)` and read by `read(item, args)` |
 | `one({ root, read })` | A reader of one element; no match reads `null` |
 | `value(read, { root? })` | A reader of any JSON value from `read(document, args)` |
+| `textOf(element, { rendered? })` | The element's text without layout, as the `text` take reads it: block elements and `<br>` break lines, white space collapses, and elements hidden by their own `hidden`, `aria-hidden="true"` or inline `display: none` are left out. It cannot see what a stylesheet hides. `{ rendered: true }` reads `innerText` instead, which lays out the page on each call |
 | `startAgent` | Starts the page agent. The build injects it; applets do not call it |
 
-Every reader also takes `dependsOn` (selectors outside the root that the read depends on), `fields` (read again on `input` and `change` events) and `measure` (read again when an element changes size).
+Every reader also takes `dependsOn` (selectors outside the root that the read depends on), `fields` (read again on `input` and `change` events) and `measure` (read again when an element changes size). A watch observes attribute and text changes only under its root, its `dependsOn` nodes and its items' `extent` nodes, so a read must not depend on anything else; added and removed nodes are observed in the whole document.
 
 A command is `(ctx, args) => result`, where `ctx` is `{ document, url, element, args }` and `element` is the element of the call's `target`. It must be synchronous and change nothing itself. It returns one of:
 

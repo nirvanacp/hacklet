@@ -120,24 +120,38 @@ function sameCollection(a: Extract<Region, { kind: "collection" }>, b: Extract<R
  * ones farthest from the records in the DOM go (see `keepNear`).
  */
 export function mergeVirtualized(previous: PageRecord[], dom: PageRecord[], max = Infinity): PageRecord[] {
-  const merged = previous.slice();
-  const position = (key: string) => merged.findIndex(record => record.key === key);
-  let anchor = -1; // Index in `merged` of the last DOM item placed.
-  for (const [i, record] of dom.entries()) {
-    const known = position(record.key);
-    if (known !== -1) {
-      merged[known] = record;
-      anchor = known;
+  // Linear: each known key is found through a map, and each new key joins the run of new keys
+  // that follows the known record placed last. The DOM keys are unique (a read with a repeated
+  // key fails with CONFLICT), so each known record starts at most one run, and runs never mix.
+  const index = new Map<string, number>();
+  for (const [i, record] of previous.entries()) if (!index.has(record.key)) index.set(record.key, i);
+  const slots = previous.slice();
+  /** New records that follow the known record at each index of `previous`. */
+  const after = new Map<number, PageRecord[]>();
+  /** New records before the first known DOM record, which go just before it (or last without one). */
+  const lead: PageRecord[] = [];
+  let leadAt = previous.length;
+  let run = lead;
+  for (const record of dom) {
+    const known = index.get(record.key);
+    if (known === undefined) {
+      run.push(record);
       continue;
     }
-    let at = anchor + 1;
-    if (anchor === -1) {
-      const later = dom.slice(i + 1).map(next => position(next.key)).find(index => index !== -1);
-      at = later ?? merged.length;
-    }
-    merged.splice(at, 0, record);
-    anchor = at;
+    if (after.size === 0) leadAt = known;
+    slots[known] = record;
+    run = [];
+    after.set(known, run);
   }
+  if (lead.length === 0 && after.size === 0) return slots.length > max ? keepNear(slots, new Set(dom.map(record => record.key)), max) : slots;
+  const merged: PageRecord[] = [];
+  for (const [i, record] of slots.entries()) {
+    if (i === leadAt) merged.push(...lead);
+    merged.push(record);
+    const following = after.get(i);
+    if (following) merged.push(...following);
+  }
+  if (leadAt === previous.length) merged.push(...lead);
   return merged.length > max ? keepNear(merged, new Set(dom.map(record => record.key)), max) : merged;
 }
 

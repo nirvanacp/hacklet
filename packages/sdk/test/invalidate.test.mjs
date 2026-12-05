@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 // invalidate.ts has no imports, so Node runs it directly by stripping the types.
 import { invalidate, touches } from "../src/page/engine/invalidate.ts";
+// observe.ts has only type imports; the test gives it a fake document and MutationObserver.
+import { observe } from "../src/page/engine/observe.ts";
 
 // A tree of plain nodes: document > body > list > (a > a-title, b > b-title), body > a-comments, body > header.
 const node = parentNode => ({ parentNode });
@@ -95,5 +97,54 @@ describe("invalidate", () => {
     assert.deepEqual(only(invalidate({ list: region({ fields: true }) }, [{ target: aTitle, kind: "field" }], document)).keys, ["a"]);
     assert.equal(invalidate({ list: region() }, [{ target: a, kind: "resize" }], document).size, 0);
     assert.deepEqual(only(invalidate({ list: region({ measure: true }) }, [{ target: a, kind: "resize" }], document)).keys, ["a"]);
+  });
+});
+
+describe("observer scope", () => {
+  /** Runs `body` with a fake document and MutationObserver that record what is observed. */
+  function withFakeDom(body) {
+    const saved = { document: globalThis.document, MutationObserver: globalThis.MutationObserver };
+    const fakeDocument = { nodeType: 9, addEventListener() {}, removeEventListener() {} };
+    let registrations = [];
+    globalThis.document = fakeDocument;
+    globalThis.MutationObserver = class {
+      observe(node, options) { registrations.push({ node, options }); }
+      disconnect() { registrations = []; }
+      takeRecords() { return []; }
+    };
+    try {
+      return body(fakeDocument, () => registrations);
+    } finally {
+      globalThis.document = saved.document;
+      globalThis.MutationObserver = saved.MutationObserver;
+    }
+  }
+
+  test("scoped to roots, the document reports only child lists and each root every mutation the reads need", () => {
+    withFakeDom((doc, registrations) => {
+      const observer = observe(() => {});
+      assert.deepEqual(registrations(), [{ node: doc, options: { childList: true, subtree: true, attributes: true, characterData: true } }]);
+      const root = { nodeType: 1 };
+      const extent = { nodeType: 1 };
+      observer.configure({ attributes: null, characterData: true }, [root, extent]);
+      const all = { childList: true, subtree: true, characterData: true, attributes: true };
+      assert.deepEqual(registrations(), [
+        { node: doc, options: { childList: true, subtree: true } },
+        { node: root, options: all },
+        { node: extent, options: all },
+      ]);
+      // The same roots observe nothing again; other roots, or none, do.
+      const before = registrations();
+      observer.configure({ attributes: null, characterData: true }, [extent, root]);
+      assert.equal(registrations(), before);
+      observer.configure({ attributes: ["href"], characterData: false }, [root]);
+      assert.deepEqual(registrations(), [
+        { node: doc, options: { childList: true, subtree: true } },
+        { node: root, options: { childList: true, subtree: true, characterData: false, attributeFilter: ["href"] } },
+      ]);
+      observer.configure({ attributes: null, characterData: true });
+      assert.deepEqual(registrations(), [{ node: doc, options: all }]);
+      observer.disconnect();
+    });
   });
 });

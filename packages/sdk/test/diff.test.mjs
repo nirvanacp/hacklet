@@ -89,6 +89,47 @@ describe("mergeVirtualized", () => {
   });
 });
 
+describe("mergeVirtualized, linear", () => {
+  const keys = records => records.map(r => r.key);
+  // The quadratic merge it replaced, kept as the reference for its order.
+  function reference(previous, dom, max = Infinity) {
+    const merged = previous.slice();
+    const position = key => merged.findIndex(record => record.key === key);
+    let anchor = -1;
+    for (const [i, record] of dom.entries()) {
+      const known = position(record.key);
+      if (known !== -1) { merged[known] = record; anchor = known; continue; }
+      let at = anchor + 1;
+      if (anchor === -1) at = dom.slice(i + 1).map(next => position(next.key)).find(index => index !== -1) ?? merged.length;
+      merged.splice(at, 0, record);
+      anchor = at;
+    }
+    return merged.length > max ? keepNear(merged, new Set(dom.map(record => record.key)), max) : merged;
+  }
+  // A small seeded generator, so a failure repeats.
+  const random = seed => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+
+  test("places every record where the earlier merge did, for shuffled, overlapping and new keys", () => {
+    const next = random(7);
+    for (let round = 0; round < 500; round++) {
+      const pool = Array.from({ length: 12 }, (_, i) => `k${i}`);
+      const pick = () => pool.filter(() => next() < 0.5).sort(() => next() - 0.5);
+      const previous = pick().map(key => record(key));
+      const dom = pick().map(key => record(key, { title: `${key}!` }));
+      const max = next() < 0.3 ? Math.floor(next() * 12) + 1 : Infinity;
+      assert.deepEqual(mergeVirtualized(previous, dom, max), reference(previous, dom, max), `round ${round}`);
+    }
+  });
+
+  test("merges long lists without a quadratic cost", () => {
+    const previous = Array.from({ length: 20000 }, (_, i) => record(`p${i}`));
+    const dom = Array.from({ length: 20000 }, (_, i) => record(i % 2 ? `p${i}` : `n${i}`));
+    const merged = mergeVirtualized(previous, dom);
+    assert.equal(merged.length, 30000);
+    assert.deepEqual(keys(merged.slice(0, 4)), ["p0", "n0", "p1", "n2"]);
+  });
+});
+
 describe("keepNear", () => {
   const keys = records => records.map(r => r.key);
   const items = ["a", "b", "c", "d", "e"].map(key => record(key));

@@ -2,6 +2,9 @@ import { TEXT_MAX, type Field, type Fields, type ListValue, type Locator, type R
 import { PageError } from "./errors.js";
 import { locate, locateAll, type RecordLookup } from "./locate.js";
 import type { PageModule, Reader } from "./module.js";
+import { textOf } from "./engine/text.js";
+
+export { textOf };
 
 /**
  * One engine for both kinds of read: a JSON `ReadSpec` and a page module's reader compile to the
@@ -225,11 +228,6 @@ function readTake(element: Element, take: Take, max: number): unknown {
     case "exists": return true;
     default: return null;
   }
-}
-
-/** The rendered text when the element has layout, else its text content. */
-export function textOf(element: Element): string {
-  return (element as HTMLElement).innerText ?? element.textContent ?? "";
 }
 
 export function collapse(text: string): string {

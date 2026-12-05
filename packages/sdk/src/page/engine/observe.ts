@@ -13,10 +13,16 @@ export interface Observer {
   /**
    * Narrows the mutations observed to what the open reads depend on: only the attributes they
    * read, and text changes only when one reads text. Every mutation is observed until then.
+   * With `targets`, attribute and text changes are observed only under those nodes (the roots
+   * the reads work in, and the nodes they depend on outside them); the document still reports
+   * every child list change, so a root that appears, leaves or is replaced is seen.
    */
-  configure(observes: Observes): void;
+  configure(observes: Observes, targets?: Iterable<Node> | null): void;
   disconnect(): void;
 }
+
+/** What the document reports while the reads are scoped to their roots: nodes added and removed. */
+const CHILD_LIST: MutationObserverInit = { childList: true, subtree: true };
 
 export function observe(onChanges: (changes: Change[]) => void): Observer {
   const onMutations = (records: MutationRecord[]) => {
@@ -31,13 +37,21 @@ export function observe(onChanges: (changes: Change[]) => void): Observer {
   const mutations = new MutationObserver(onMutations);
   let options: MutationObserverInit = { childList: true, subtree: true, attributes: true, characterData: true };
   let configured = "*true";
+  /** The nodes observed with `options` instead of the whole document; null observes the document with them. */
+  let targets: Set<Node> | null = null;
   mutations.observe(document, options);
-  /** Observes the document and the scopes again with the current options, delivering what is queued first. */
+  /** Observes the document, the targets and the scopes again with the current options, delivering what is queued first. */
   const reobserve = (scopes: Set<Document | ShadowRoot>) => {
     // MutationObserver cannot stop observing one node: deliver what is queued, then observe the new set.
+    // One observer that observes a node twice, through the document and through a target, still
+    // reports each mutation once, under the options of every registration that matches it.
     const queued = mutations.takeRecords();
     mutations.disconnect();
-    mutations.observe(document, options);
+    if (targets === null) mutations.observe(document, options);
+    else {
+      mutations.observe(document, CHILD_LIST);
+      for (const target of targets) if (target !== document) mutations.observe(target, options);
+    }
     for (const scope of scopes) if (scope !== document) mutations.observe(scope, options);
     if (queued.length) onMutations(queued);
   };
@@ -95,10 +109,13 @@ export function observe(onChanges: (changes: Change[]) => void): Observer {
       observed = new Set(scopes);
       reobserve(observed);
     },
-    configure({ attributes, characterData }) {
+    configure({ attributes, characterData }, scoped = null) {
       const key = attributes === null ? `*${characterData}` : `${[...attributes].sort().join(" ")}\n${characterData}`;
-      if (key === configured) return;
+      const next = scoped === null ? null : new Set(scoped);
+      const sameTargets = next === null ? targets === null : targets !== null && next.size === targets.size && [...next].every(node => targets!.has(node));
+      if (key === configured && sameTargets) return;
       configured = key;
+      targets = next;
       options = { childList: true, subtree: true, characterData };
       if (attributes === null) options.attributes = true;
       else if (attributes.length > 0) options.attributeFilter = [...attributes];
