@@ -9,6 +9,8 @@ import { screenPhase, screenWaits } from "../src/react/screen-phase.ts";
 import { assignSlots, loadMoreAfter, loadMoreAllowed, rowHeights, visibleRange } from "../src/react/lists.ts";
 // text.ts has no imports and reads nodes through a few fields, so plain objects stand in for the DOM.
 import { hiddenByAttributes, layoutFreeText } from "../src/page/engine/text.ts";
+// invalidate.ts has no imports.
+import { observedTargets } from "../src/page/engine/invalidate.ts";
 // debounce.ts has no imports.
 import { debounce, readCompleted, waitingFirst } from "../src/page/engine/debounce.ts";
 
@@ -490,5 +492,25 @@ describe("first value", () => {
     const expired = { id: "e", idle: false, firstUntil: now - 1 };
     assert.deepEqual(waitingFirst([waiting, done, settling, idle, expired], now).map(w => w.id), ["w"]);
     assert.deepEqual(waitingFirst([waiting], now + 15_000), [], "documentReadyMs caps the wait");
+  });
+});
+
+describe("observed targets", () => {
+  const connected = node => node.connected !== false;
+  const watch = (root, extra = {}) => ({ idle: false, root, dependsOn: [], dependsOnMissing: false, outside: new Set(), ...extra });
+
+  test("with every reading watch rooted, only the roots, dependsOn and connected outside nodes are observed", () => {
+    const rootA = { id: "a" }, rootB = { id: "b" }, dep = { id: "dep" }, out = { id: "out" }, gone = { id: "gone", connected: false };
+    const b = watch(rootB, { outside: new Set([out, gone]) });
+    const targets = observedTargets([watch(rootA, { dependsOn: [dep] }), b], connected);
+    assert.deepEqual([...targets].map(node => node.id).sort(), ["a", "b", "dep", "out"]);
+    assert.equal(b.outside.has(gone), false, "a node no longer connected is dropped");
+  });
+
+  test("a reading watch without a root, or missing a dependsOn node, observes the whole document", () => {
+    const rooted = watch({ id: "a" });
+    assert.equal(observedTargets([rooted, watch(null)], connected), null, "an attribute change anywhere may make the root appear");
+    assert.equal(observedTargets([rooted, watch({ id: "b" }, { dependsOnMissing: true })], connected), null);
+    assert.notEqual(observedTargets([rooted, watch(null, { idle: true })], connected), null, "an idle watch reads again when it wakes");
   });
 });
