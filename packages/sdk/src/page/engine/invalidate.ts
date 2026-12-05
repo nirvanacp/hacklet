@@ -127,35 +127,3 @@ function above(node: TreeNode): TreeNode | null {
   if (outer.nodeType === 9) return outer.defaultView?.frameElement ?? null;
   return null;
 }
-
-/** What `observedTargets` needs of an open watch. */
-export interface ObservedWatch<N> {
-  idle: boolean;
-  root: N | null;
-  dependsOn: readonly N[];
-  dependsOnMissing: boolean;
-  /** Extent nodes outside the root; ones no longer connected are dropped from the set. */
-  outside: Set<N>;
-}
-
-/**
- * The nodes whose attribute and text changes can change a record: each reading watch's root,
- * its `dependsOn` nodes and the extent nodes outside its root. Null observes the whole document
- * instead: while a reading watch has no root, or misses a `dependsOn` node, an attribute or text
- * change anywhere (`dialog[open]`, a class that makes a selector match) may be what makes it
- * appear. An idle watch reads everything again when it wakes, so it does not count.
- */
-export function observedTargets<N>(watches: Iterable<ObservedWatch<N>>, connected: (node: N) => boolean): Set<N> | null {
-  const nodes = new Set<N>();
-  for (const watch of watches) {
-    if (watch.idle) continue;
-    if (!watch.root || watch.dependsOnMissing) return null;
-    nodes.add(watch.root);
-    for (const node of watch.dependsOn) nodes.add(node);
-    for (const node of watch.outside) {
-      if (connected(node)) nodes.add(node);
-      else watch.outside.delete(node);
-    }
-  }
-  return nodes;
-}

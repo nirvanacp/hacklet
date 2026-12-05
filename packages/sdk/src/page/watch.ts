@@ -14,7 +14,7 @@ import {
 import { GenesisError } from "../bridge.js";
 import { debounce, readCompleted, waitingFirst } from "./engine/debounce.js";
 import { diffRegion, json, keepNear, mergeVirtualized, type PageRecord, type Region } from "./engine/diff.js";
-import { invalidate, observedTargets, touches, type Change, type Invalidation, type RegionIndex } from "./engine/invalidate.js";
+import { invalidate, touches, type Change, type Invalidation, type RegionIndex } from "./engine/invalidate.js";
 import { observe, type Observer } from "./engine/observe.js";
 import { debug } from "./debug.js";
 import { errorBody, PageError } from "./errors.js";
@@ -555,12 +555,24 @@ export function createWatches(host: WatchHost): Watches {
   }
 
   /**
-   * The nodes whose attribute and text changes are observed (see `observedTargets`); child list
-   * changes are still observed in the whole document, for roots that appear or leave. Null, while
-   * a reading watch has no root, observes every change in the whole document, as before scoping.
+   * The nodes whose attribute and text changes can change a record: each reading watch's root,
+   * its `dependsOn` nodes and the extent nodes outside its root. Invalidation ignores those
+   * changes anywhere else, so the observer does not report them; child list changes are still
+   * observed in the whole document, for roots that appear or leave. A watch without a root has
+   * nothing to read in, and an idle watch reads everything again when it wakes.
    */
-  function targets(): Set<Node> | null {
-    return observedTargets(watches.values(), node => node.isConnected);
+  function targets(): Set<Node> {
+    const nodes = new Set<Node>();
+    for (const watch of watches.values()) {
+      if (watch.idle || !watch.root) continue;
+      nodes.add(watch.root);
+      for (const node of watch.dependsOn) nodes.add(node);
+      for (const node of watch.outside) {
+        if (node.isConnected) nodes.add(node);
+        else watch.outside.delete(node);
+      }
+    }
+    return nodes;
   }
 
   /** What the open watches' reads depend on together; a watch that cannot say makes it every mutation. */
