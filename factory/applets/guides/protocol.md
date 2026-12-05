@@ -26,6 +26,7 @@ A document starts by sending `hello`. The host answers with `bound`, or with `re
 | --- | --- |
 | `protocol` | The protocol version the document speaks, `COMPAT.protocol`. The host reads a missing value as 0. |
 | `url` | The document's URL. |
+| `client` | What the client understands; absent in an older SDK. `client.discard: true`: it follows `context.discarded`, so the host may discard its contexts' idle pages (see [Activity](#activity)). |
 
 ```json
 {
@@ -123,6 +124,7 @@ Params and results use the field names shown.
 | `context.reload` | `{ id }` | `{}` |
 | `context.reveal` | `{ id }` | `{}`. Shows the context's website above the foreground. |
 | `context.cover` | `{}` | `{}`. Covers the revealed website with the foreground again. |
+| `context.active` | `{ id }` | `{}`. The context the applet shows now, or null; the host never discards it, and restores it when it was discarded. Only where `limits.discard` is true. |
 | `session.save` | `{ version, state }` | `{}`. `version` must equal `COMPAT.sessionState`. |
 | `back.handled` | `{ handled }` | `{}`. The answer to a `back` event. |
 | `back.leave` | `{}` | `{}`. Leaves the applet. |
@@ -181,6 +183,7 @@ Events the foreground receives:
 | `context.started` | `{ id, url }`. A navigation started. |
 | `context.bound` | `{ id, generation, url }`. A page agent in the context accepts calls. |
 | `context.gone` | `{ id, code, message }`. The context's document is gone without a replacement, for example `NOT_READY` when a page on a declared origin did not bind within `limits.documentReadyMs`. |
+| `context.discarded` | `{ id }`. The host discarded the context's idle page (see [Activity](#activity)). The context keeps its URL, history and watches; its page binds again when the context is needed. |
 | `user.viewWebsite` | `{ id }`. The user chose View website in the Genesis menu. `id` is the revealed context, or null when none is revealed (the foreground then picks its active context). |
 | `user.done` | `{ id }`. The user tapped Done on the website bar. `id` is the revealed context or null. |
 | `user.showContext` | `{ id }`. A link opened the applet in this context; show it. |
@@ -563,6 +566,7 @@ A covered context's page does not draw, so the host runs it at one of three leve
 - A hold on a context that has not started starts it. Contexts start one after another, and a `page.call` or navigation that names a context starts it at once.
 - A new foreground document starts with no holds.
 - Requests and events are the same at every level. A watch on a resting page delivers its changes up to about a second late.
+- Under memory pressure the host may discard a context's page: one that is not active, not revealed, not held, and has no open call, dialog or navigation. It sends `context.discarded { id }`. The context keeps its URL, history, subscriptions and kept watch copies, and a page call, `context.navigate`, `context.back`, a reveal or `context.active` restores the page; `watch.subscribe` and `context.hold` do not. It discards only where `limits.discard` is true and the foreground's `hello` declared `client.discard`. The client sends `context.active` when its active context changes, marks the discarded context unbound and loading, and keeps its watches' data, `stale`, until the restored page reads.
 - `limits.activity` is true when the host rests covered pages and takes `context.hold`. It is absent in an older Genesis, where a covered page always runs and `context.hold` answers `UNKNOWN_METHOD`.
 
 ## Debug log
@@ -577,6 +581,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 - One call writes at most 200 entries and 16 KiB; the rest are counted, not written.
 - The host and the shell add their own events, such as page calls, emits and `service.result` with each service request's duration and status. The host writes everything to JSON lines in the app's files directory, and the user shares the file from the same screen.
 - With the log off, `debug.log` is accepted and ignored.
+- Each website page's agent logs `agent.start` with the page's origin only, and once per document, 20 seconds after it starts, `page.timing`: `responseEnd`, `domContentLoaded` and `load` in milliseconds from the navigation's start (null if not reached), `resources` with the count of resource entries, and `longTaskMs` with the summed long-task time (null where the engine does not report long tasks). Neither carries a path, URL or resource name.
 
 ## Error codes
 
@@ -648,6 +653,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 | `grants` | True when the foreground can let a hidden page use one website feature once with `context.grant`. Absent in an older Genesis. |
 | `activity` | True when the host rests a covered context's page while it is unused and takes `context.hold`. Absent in an older Genesis. |
 | `inputBurst`, `inputRefillMs` | A context's input budget: input page calls at once (20), and milliseconds for one to come back (1000). Absent in an older Genesis, which has no budget. |
+| `discard` | True when the host may discard a covered, idle context's page and takes `context.active`. It discards only for a foreground whose `hello` declared `client.discard`. Absent in an older Genesis. |
 | `debugLog` | True while the user has the applet's debug log on: the document sends its events with `debug.log`. Absent or false otherwise. |
 
 ## Versions

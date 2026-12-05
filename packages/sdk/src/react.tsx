@@ -14,12 +14,14 @@ import {
 import { createRoot } from "react-dom/client";
 import type { ActionResult, ActivityLevel, FilesPick, GrantKind, GrantResult, Locator, ReadSpec } from "@nirvanacp/let";
 import type { PickedFile } from "./client/actions.js";
-import type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
+import type { CommandOptions, CommandResult, ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 import { connect, type ConnectOptions, type Genesis } from "./client/session.js";
 import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
-import { createRouter, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
+import { createNeeds } from "./router/needs.js";
+import { rowHeights } from "./react/lists.js";
+import { createRouter, needsOf, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
 import type { Storage, StorageBatch, StoredDocument } from "./types.js";
-import { noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useGated, useRouterValue, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
+import { handleAt, noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useContextHandle, useGated, useRouterValue, useRouterVersion, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
 
 /**
  * `@nirvanacp/sdk/react`: React bindings over the client. Every hook reads the client of the
@@ -28,7 +30,7 @@ import { noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useGate
 
 
 export function GenesisProvider({ genesis, router, children }: { genesis: Genesis; router?: Router | null; children?: ReactNode }) {
-  const runtime = useMemo<Runtime>(() => ({ genesis, router: router ?? null, watches: createRegistry(), scroll: new Map() }), [genesis, router]);
+  const runtime = useMemo<Runtime>(() => ({ genesis, router: router ?? null, watches: createRegistry(), scroll: new Map(), entities: genesis.entities, needs: (router && needsOf(router)) ?? createNeeds(), visits: new Map() }), [genesis, router]);
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
 }
 
@@ -76,33 +78,12 @@ export async function mount(element: ReactNode, options: MountOptions = {}): Pro
 
 // ---- Contexts -----------------------------------------------------------------------------------
 
-/** The router's version, so a hook re-renders on its changes; 0 without a router. */
-function useRouterVersion(router: Router | null): number {
-  return useSyncExternalStore(useGated(router ? router.subscribe : noSubscribe), () => router?.version ?? 0);
-}
-
-/**
- * The context a hook reads: the given one, else the router's active context, else the first. It
- * re-renders only when the active context changes, not on every router change.
- */
-function useContextHandle(contextId?: string): ContextHandle {
-  const { genesis, router } = useRuntime();
-  const follows = contextId === undefined && router !== null;
-  const active = useSyncExternalStore(useGated(follows ? router.subscribe : noSubscribe), () => router?.state.active);
-  return genesis.context(contextId ?? active);
-}
-
 function sameScreen(a: CurrentScreen | null, b: CurrentScreen | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   if (a.key !== b.key || a.id !== b.id || a.context !== b.context || a.overlay !== b.overlay || a.index !== b.index) return false;
   const keys = Object.keys(a.params);
   return keys.length === Object.keys(b.params).length && keys.every(key => a.params[key] === b.params[key]);
-}
-
-/** The context handle a call uses: the given one, else the active one at call time. */
-function handleAt(runtime: Runtime, contextId?: string): ContextHandle {
-  return runtime.genesis.context(contextId ?? runtime.router?.state.active);
 }
 
 /** A context's state, the active context by default. */
@@ -151,11 +132,11 @@ const EMPTY = emptyWatchValue();
 export function useWatch<V = unknown, R = unknown>(id: string, spec: ReadSpec, options: WatchOptions & { context?: string } = {}): WatchValue<V, R> {
   const { watches } = useRuntime();
   const handle = useContextHandle(options.context);
-  const json = JSON.stringify([spec, options.when ?? null, options.persist === true]);
+  const json = JSON.stringify([spec, options.when ?? null, options.persist === true, options.entity ?? null]);
   const [watch, setWatch] = useState<Watch | null>(null);
   useEffect(() => {
-    const [parsedSpec, when, persist] = JSON.parse(json) as [ReadSpec, WatchOptions["when"] | null, boolean];
-    const opened = handle.watch(id, parsedSpec, { ...(when ? { when } : {}), ...(persist ? { persist } : {}) });
+    const [parsedSpec, when, persist, entity] = JSON.parse(json) as [ReadSpec, WatchOptions["when"] | null, boolean, WatchOptions["entity"] | null];
+    const opened = handle.watch(id, parsedSpec, { ...(when ? { when } : {}), ...(persist ? { persist } : {}), ...(entity ? { entity } : {}) });
     const remove = watches.add(handle.id, opened);
     setWatch(opened);
     return () => {
@@ -198,21 +179,24 @@ export function useRecord<R = unknown>(watchId: string, key: string, contextId?:
   return useSyncExternalStore(useGated(subscribe), () => watches.get(handle.id, watchId)?.get().records[key] as R | undefined);
 }
 
-export interface CommandOptions {
-  target?: Locator;
-  expect?: Expect;
-  navigates?: boolean;
-  timeoutMs?: number;
-}
-
 /**
  * Runs a page module command in a context, the active one at call time by default. The promise
- * never rejects; identical pending calls share it.
+ * never rejects and settles within the command's deadline. Prefer `useBoundedCommand`.
  */
 export function useCommand<A = unknown, T = unknown>(name: string, contextId?: string) {
   const runtime = useRuntime();
   return useCallback((args?: A, options?: CommandOptions): Promise<ActionResult & { value?: T }> =>
     handleAt(runtime, contextId).invoke<T>(name, args, options), [runtime, name, contextId]);
+}
+
+/**
+ * Runs a page module command in a context, the active one at call time by default, and answers
+ * `done`, `failed` or `retry` within its deadline. The promise never rejects.
+ */
+export function useBoundedCommand<A = unknown, T = unknown>(name: string, contextId?: string) {
+  const runtime = useRuntime();
+  return useCallback((args?: A, options?: CommandOptions): Promise<CommandResult<T>> =>
+    handleAt(runtime, contextId).command<T>(name, args, options), [runtime, name, contextId]);
 }
 
 /** The inputs that have not settled in a context, only those on `target` when given; for optimistic display. */
@@ -585,9 +569,9 @@ function entryUrl(router: Router, screen: CurrentScreen | null): string {
 // ---- Virtual list -------------------------------------------------------------------------------
 
 export interface VirtualListProps {
-  /** The rows' keys in order, such as a list watch's `order`. */
+  /** The rows' keys in order, such as a list watch's `order`; in grid mode, the cells' keys, filling rows left to right. */
   keys: readonly string[];
-  /** A row's expected height in pixels, used until the row has been measured. */
+  /** A row's expected height in pixels, used until the row has been measured; in grid mode, of one row of cells. */
   estimateHeight: number;
   /**
    * Renders one row. Keep it stable (`useCallback`) and let the row read its own record with
@@ -597,6 +581,10 @@ export interface VirtualListProps {
   /** Rows rendered beyond each edge of the visible area; 8 by default. */
   overscan?: number;
   className?: string;
+  /** Grid mode: this many cells per row, equal widths. Default 1 (a list). */
+  columns?: number;
+  /** Grid mode: the gap between cells and between rows, in CSS pixels. Default 0. */
+  gap?: number;
   /**
    * Names the list, such as `"saved"` or `"feed:" + tab`. A named list keeps its measured row
    * heights when it unmounts, so going Back to it restores the same scroll position even when
@@ -624,15 +612,20 @@ function keptHeights(id: string | undefined): Map<string, number> {
  * A long list that renders only the rows near the visible area, with spacers for the rest. It
  * scrolls with its nearest scrolling ancestor, such as a `ScrollMemory` container, or the page.
  * Rows are measured once rendered and skip their painting while off screen
- * (`content-visibility: auto`).
+ * (`content-visibility: auto`). With `columns` above 1 it is a grid: keys fill rows of equal-width
+ * cells left to right, and a row is as tall as its tallest cell.
  */
-export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, className, id }: VirtualListProps) {
+export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, className, id, columns = 1, gap = 0 }: VirtualListProps) {
   const list = useRef<HTMLDivElement>(null);
   // The heights of the list `id` names now: a mounted list given another id reads that list's.
   const heights = useMemo(() => keptHeights(id), [id]);
-  const [range, setRange] = useState(() => ({ start: 0, end: Math.min(keys.length, overscan * 2 + 16) }));
+  const cols = Math.max(1, Math.floor(columns));
+  const space = cols > 1 ? Math.max(0, gap) : 0;
+  const [range, setRange] = useState(() => ({ start: 0, end: Math.min(Math.ceil(keys.length / cols), overscan * 2 + 16) }));
   const [measured, setMeasured] = useState(0);
-  const heightOf = useCallback((key: string) => heights.get(key) ?? estimateHeight, [heights, estimateHeight]);
+  // The height of each row, again whenever a measured height changes (`measured`).
+  const rows = useMemo(() => measured >= 0 ? rowHeights(keys, cols, space, key => heights.get(key), estimateHeight) : [],
+    [keys, cols, space, heights, estimateHeight, measured]);
 
   const update = useCallback(() => {
     const element = list.current;
@@ -643,14 +636,14 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
     const top = viewTop - element.getBoundingClientRect().top;
     let start = 0;
     let offset = 0;
-    while (start < keys.length && offset + heightOf(keys[start]!) < top) offset += heightOf(keys[start++]!);
+    while (start < rows.length && offset + rows[start]! < top) offset += rows[start++]!;
     let end = start;
-    while (end < keys.length && offset < top + viewHeight) offset += heightOf(keys[end++]!);
-    const next = { start: Math.max(0, start - overscan), end: Math.min(keys.length, end + overscan) };
+    while (end < rows.length && offset < top + viewHeight) offset += rows[end++]!;
+    const next = { start: Math.max(0, start - overscan), end: Math.min(rows.length, end + overscan) };
     setRange(current => (current.start === next.start && current.end === next.end ? current : next));
-  }, [keys, heightOf, overscan]);
+  }, [rows, overscan]);
 
-  useLayoutEffect(update, [update, measured]);
+  useLayoutEffect(update, [update]);
 
   useEffect(() => {
     const element = list.current;
@@ -687,15 +680,33 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
   }), [heights]);
   useEffect(() => () => observer?.disconnect(), [observer]);
 
+  const end = Math.min(range.end, rows.length);
   let before = 0;
-  for (let i = 0; i < range.start && i < keys.length; i++) before += heightOf(keys[i]!);
+  for (let i = 0; i < range.start && i < rows.length; i++) before += rows[i]!;
   let after = 0;
-  for (let i = Math.min(range.end, keys.length); i < keys.length; i++) after += heightOf(keys[i]!);
+  for (let i = end; i < rows.length; i++) after += rows[i]!;
+  const shown: ReactNode[] = [];
+  if (cols === 1) {
+    for (const key of keys.slice(range.start, end)) {
+      shown.push(<VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />);
+    }
+  } else {
+    for (let row = range.start; row < end; row++) {
+      shown.push(
+        <div key={`row:${row}`} style={{
+          display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, columnGap: space,
+          alignItems: "start", paddingBottom: row < rows.length - 1 ? space : 0,
+        }}>
+          {keys.slice(row * cols, (row + 1) * cols).map(key =>
+            <VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+        </div>,
+      );
+    }
+  }
   return (
     <div ref={list} className={className}>
       <div style={{ height: before }} aria-hidden="true" />
-      {keys.slice(range.start, range.end).map(key =>
-        <VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+      {shown}
       <div style={{ height: after }} aria-hidden="true" />
     </div>
   );
@@ -748,11 +759,17 @@ export function useAppResume(callback: () => void) {
 }
 
 export { createRouter } from "./router/router.js";
-export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouteStatus, ScreenTransition, TransitionKind } from "./router/router.js";
-export type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
+export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouterVisit, RouteStatus, ScreenTransition, TransitionKind } from "./router/router.js";
+export type { CommandOptions, CommandOutcome, CommandResult, ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 export type { Genesis } from "./client/session.js";
 export { watchStatus } from "./client/watch.js";
 export { useScreenActive } from "./react/runtime.js";
 export { ScreenStack, SheetHost } from "./react/stack.js";
+export { useScreenData } from "./react/screen-data.js";
+export { useEntity } from "./react/entities.js";
+export { useLoadMore } from "./react/load-more.js";
+export type { LoadMore, LoadMoreState } from "./react/load-more.js";
+export type { EntitySpec } from "./client/entities.js";
+export type { ScreenData, ScreenDataOptions, ScreenPhase, ScreenWatch } from "./react/screen-data.js";
 export type { ScreenPresentation, ScreenStackProps, SheetHostProps } from "./react/stack.js";
 export type { DataStatus, WatchValue } from "./client/watch.js";

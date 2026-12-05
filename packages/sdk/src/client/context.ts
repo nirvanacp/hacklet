@@ -32,6 +32,7 @@ import {
 import { GenesisError } from "../bridge.js";
 import { AnswerTimeout, type Session } from "./session.js";
 import { debug } from "./debug.js";
+import type { EntitySpec, EntityStore } from "./entities.js";
 import { batchNotifications, createWatchStore, SNAPSHOT_SLICE_MIN, type WatchStore, type WatchValue } from "./watch.js";
 
 /** What the UI knows about one context. */
@@ -77,6 +78,35 @@ export interface InputCallOptions extends InputOptions {
   navigates?: boolean;
 }
 
+/** Options of a page module command. */
+export interface CommandOptions {
+  target?: Locator;
+  expect?: Expect;
+  navigates?: boolean;
+  /** Deprecated name of `deadlineMs`; still read when `deadlineMs` is absent. */
+  timeoutMs?: number;
+  /** The command settles within this long, whatever the page does. Default and maximum: `limits.actionTimeoutMs`. */
+  deadlineMs?: number;
+  /**
+   * What a navigation or a page that is not ready does to the command. "cancel" (the default)
+   * settles it as `retry` at once; "retry" runs it once more on the next bound document, within
+   * the deadline. A command that reached the page is never sent twice.
+   */
+  onNavigate?: "cancel" | "retry";
+}
+
+/** `done`: the page ran it. `failed`: the page refused it. `retry`: nothing is known to have happened; the user may try again. */
+export type CommandOutcome = "done" | "failed" | "retry";
+
+export interface CommandResult<T = unknown> {
+  outcome: CommandOutcome;
+  value?: T;
+  code?: string;
+  message?: string;
+  /** The underlying result, for callers that need `completedSteps` or `partial`. */
+  action: ActionResult & { value?: T };
+}
+
 /** An input that has not settled yet, for optimistic display. */
 export interface PendingInput {
   op: PageOp;
@@ -91,6 +121,11 @@ export interface WatchOptions {
    * `stale`, when the applet starts again, until the page reads. Part of the watch's specification.
    */
   persist?: boolean;
+  /**
+   * Files each record the watch presents or receives, bound or not, as an entity of this kind,
+   * for `useEntity`. A `one` read files its value only when `entity.key` names one of its fields.
+   */
+  entity?: EntitySpec;
 }
 
 /** One open watch: its value follows the page, and survives navigations as described in `watch.ts`. */
@@ -156,8 +191,13 @@ export interface ContextHandle {
   attachFiles(target: Locator, files: ReadonlyArray<string | { id: string }>, options?: InputCallOptions & { via?: AttachVia }): Promise<ActionResult>;
   /** Steps in order inside the page; `navigate` and `submit` may only be last. */
   run(steps: Step[], options?: { until?: Evidence; navigates?: boolean; expect?: Expect; deadlineMs?: number; timeoutMs?: number }): Promise<ActionResult>;
-  /** A page module command. A command that returns a value answers `observed` with `value`. */
-  invoke<T = unknown>(command: string, args?: unknown, options?: { target?: Locator; expect?: Expect; navigates?: boolean; timeoutMs?: number }): Promise<ActionResult & { value?: T }>;
+  /**
+   * A page module command. A command that returns a value answers `observed` with `value`. It
+   * settles within its deadline (see `CommandOptions`); one cut short answers `unknown` with `DEADLINE`.
+   */
+  invoke<T = unknown>(command: string, args?: unknown, options?: CommandOptions): Promise<ActionResult & { value?: T }>;
+  /** A page module command, as `invoke`, with its result in the outcomes a screen acts on. Never rejects, never outlives its deadline. */
+  command<T = unknown>(command: string, args?: unknown, options?: CommandOptions): Promise<CommandResult<T>>;
 
   /** Inputs that have not settled, in call order; with `target`, only those whose target equals it. Stable until it changes. */
   pending(target?: Locator): readonly PendingInput[];
@@ -194,12 +234,15 @@ export interface ContextHandle {
   /** Asks every open watch for a fresh snapshot. */
   resync(): void;
   /**
-   * Forgets every copy the watches and Genesis kept of this context's pages, so none shows after
-   * the account changed; with `current`, also the data shown now. Pending inputs settle as `unknown` with
+   * Forgets every copy the watches and Genesis kept of this context's pages, and every entity, so
+   * none shows after the account changed; with `current`, also the data shown now. Pending inputs settle as `unknown` with
    * `CONTEXT_REPLACED`, unless `keepInputs` is set.
    */
   forget(options?: { current?: boolean; keepInputs?: boolean }): void;
 }
+
+/** The handle's internal call that ends its watches' expectation; a registered symbol, so the router bundle has it too. */
+const EXPECT_NOTHING = Symbol.for("nirvanacp.sdk.context.expectNothing");
 
 /** The handle and the event entry points the session calls. */
 export interface ContextControl {
@@ -208,6 +251,8 @@ export interface ContextControl {
   navigated(data: ContextNavigated): void;
   started(url: string): void;
   gone(data: { code?: string; message?: string }): void;
+  /** The host discarded the context's idle page; it restores it when the context is needed. */
+  discarded(): void;
   emit(data: PageEmitEvent): void;
   grantEnded(data: GrantEnded): void;
   resumed(): void;
@@ -283,6 +328,8 @@ interface InputRecord {
   abort: (() => void) | null;
   /** `Date.now()` when the call started, for the debug log; 0 while the log is off. */
   started: number;
+  /** The settled result goes to the debug log; a command logs its own. */
+  log: boolean;
 }
 
 interface WatchEntry {
@@ -303,9 +350,13 @@ interface WatchEntry {
   closing: boolean;
   /** `Date.now()` when the watch last subscribed while the debug log is on, until its first value; 0 otherwise. */
   openedAt: number;
+  /** Files the watch's records as entities. */
+  entity: EntitySpec | null;
+  /** The value and the records last filed, so unchanged records are not filed again. */
+  filed: { value: WatchValue | null; records: Readonly<Record<string, unknown>> | null };
 }
 
-export function createContext(id: string, startUrl: string, session: Session): ContextControl {
+export function createContext(id: string, startUrl: string, session: Session, entities: EntityStore): ContextControl {
   const { limits } = session.bound;
   let state: ContextState = {
     id, url: startUrl, generation: 0, view: null, bound: false, loading: false,
@@ -317,6 +368,11 @@ export function createContext(id: string, startUrl: string, session: Session): C
   let latest = 0;
   const listeners = new Set<() => void>();
   let lastNavigation: ContextNavigated | null = null;
+  /**
+   * The page the context is going to, from the last `expectAll`, until a navigation commits, so a
+   * watch opened meanwhile never presents the page being left as that page.
+   */
+  let goingTo: { url: string | null; index?: number } | null = null;
   /** Clears `loading` when a started navigation never commits, such as a download or a cancelled load. */
   let loadingTimer: ReturnType<typeof setTimeout> | null = null;
   const navigationListeners = new Set<(navigation: ContextNavigated) => void>();
@@ -406,7 +462,10 @@ export function createContext(id: string, startUrl: string, session: Session): C
   function settle(record: InputRecord, result: ActionResult) {
     if (inputs.get(record.key) !== record) return;
     inputs.delete(record.key);
-    if (debug.on) debug.add("input", { context: id, op: record.op, ms: record.started ? Date.now() - record.started : null, outcome: result.outcome, code: result.code });
+    if (debug.on && record.log) {
+      const told = commandOutcome(result, "cancel");
+      debug.add("input", { context: id, op: record.op, ms: record.started ? Date.now() - record.started : null, outcome: told.outcome, code: told.code, tries: 1 });
+    }
     record.resolve(result);
     pendingChanged();
   }
@@ -425,7 +484,7 @@ export function createContext(id: string, startUrl: string, session: Session): C
    * Runs an input operation. Identical pending calls share one promise; the promise never
    * rejects. A call that leaves the page is judged by its destination.
    */
-  function input(op: PageOp, args: Record<string, unknown>, options: { expect?: Expect; navigates?: boolean; timeoutMs?: number } = {}): Promise<ActionResult> {
+  function input(op: PageOp, args: Record<string, unknown>, options: { expect?: Expect; navigates?: boolean; timeoutMs?: number; log?: boolean } = {}): Promise<ActionResult> {
     const { expect, navigates, timeoutMs } = options;
     const key = JSON.stringify([op, args, expect ?? null, navigates ?? false]);
     const existing = inputs.get(key);
@@ -442,7 +501,7 @@ export function createContext(id: string, startUrl: string, session: Session): C
     let resolve!: (result: ActionResult) => void;
     const promise = new Promise<ActionResult>(done => { resolve = done; });
     const target = args.target === undefined ? null : JSON.stringify(args.target);
-    const record: InputRecord = { key, op, args, target, promise, resolve, judging: false, abort: null, started: debug.on ? Date.now() : 0 };
+    const record: InputRecord = { key, op, args, target, promise, resolve, judging: false, abort: null, started: debug.on ? Date.now() : 0, log: options.log !== false };
     inputs.set(key, record);
     pendingChanged();
 
@@ -498,6 +557,53 @@ export function createContext(id: string, startUrl: string, session: Session): C
       }
     }
     return { outcome: "observed" };
+  }
+
+  /**
+   * Runs a page module command within its deadline. With `onNavigate: "retry"`, a command that
+   * did not reach the page because it was not ready or was replaced runs again on the next bound
+   * document, as long as the deadline allows. A timer settles it at the deadline and the late answer is ignored.
+   */
+  function command<T>(name: string, args: unknown, options: CommandOptions = {}): Promise<CommandResult<T>> {
+    const { target, expect, navigates, onNavigate = "cancel" } = options;
+    const ms = Math.max(1, Math.min(options.deadlineMs ?? options.timeoutMs ?? limits.actionTimeoutMs, limits.actionTimeoutMs));
+    const started = Date.now();
+    const end = started + ms;
+    const callArgs = defined({ command: name, args, target });
+    let tries = 0;
+    let finished = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopWait: (() => void) | null = null;
+    return new Promise<CommandResult<T>>(resolve => {
+      const finish = (result: CommandResult<T>) => {
+        if (finished) return;
+        finished = true;
+        if (timer) clearTimeout(timer);
+        stopWait?.();
+        if (debug.on) debug.add("input", { context: id, op: "invoke", ms: Date.now() - started, outcome: result.outcome, code: result.code, tries });
+        resolve(result);
+      };
+      timer = setTimeout(() => {
+        const message = "The command did not finish in time";
+        finish({ outcome: "retry", code: "DEADLINE", message, action: { outcome: "unknown", code: "DEADLINE", message } });
+      }, ms);
+      const attempt = async () => {
+        for (;;) {
+          tries++;
+          const seen = boundCount;
+          const action = await input("invoke", callArgs, { expect, navigates, timeoutMs: Math.max(1, end - Date.now()), log: false }) as ActionResult & { value?: T };
+          if (finished) return;
+          const again = onNavigate === "retry" && action.outcome === "failed" && action.code !== undefined && RETRY.has(action.code);
+          if (!again) return finish(commandOutcome(action, onNavigate));
+          const next = action.code === "NOT_READY" && !state.bound ? () => state.bound : () => boundCount > seen && state.bound;
+          const arrived = await until(next, end - Date.now(), abort => { stopWait = abort; });
+          stopWait = null;
+          if (finished) return;
+          if (!arrived) return finish(commandOutcome(action, "retry"));
+        }
+      };
+      void attempt();
+    });
   }
 
   const inputArgs = (target: Locator | undefined, extra: Record<string, unknown>, options: InputCallOptions = {}) => {
@@ -632,6 +738,10 @@ export function createContext(id: string, startUrl: string, session: Session): C
     const existing = watches.get(watchId);
     if (existing && (existing.refs > 0 || existing.specJson === specJson)) {
       if (existing.specJson !== specJson) throw new GenesisError("CONFLICT", `The watch ${watchId} is open with another specification`);
+      if (options.entity && !existing.entity) {
+        existing.entity = options.entity;
+        fileEntities(existing);
+      }
       if (existing.refs++ === 0) {
         // Opened again: its kept copy shows at once, marked stale, until the page sends a snapshot.
         // A screen change that closed it in this same task never closed the page's watch, so its data is current.
@@ -643,8 +753,10 @@ export function createContext(id: string, startUrl: string, session: Session): C
     }
     const store = createWatchStore({ historyEntriesMax: limits.historyEntriesMax, emptyHoldMs: limits.documentReadyMs });
     if (lastNavigation) store.at(lastNavigation);
+    if (goingTo) store.expect(goingTo.url, goingTo.index);
     const entry: WatchEntry = {
       id: watchId, specJson, spec, when: options.when, persist: options.persist === true, store, refs: 1, subscribed: false, lastResync: 0, resyncTimer: null, closing: false, openedAt: 0,
+      entity: options.entity ?? null, filed: { value: null, records: null },
       handle: {
         id: watchId,
         get: store.get,
@@ -659,8 +771,33 @@ export function createContext(id: string, startUrl: string, session: Session): C
       },
     };
     watches.set(watchId, entry);
+    // The store lives as long as the entry, and so does this listener.
+    store.subscribe(() => fileEntities(entry));
     subscribeWatch(entry);
+    fileEntities(entry);
     return entry.handle;
+  }
+
+  /** Files the records of a watch with `entity` that changed since it last filed them, with the value's `updatedAt`. */
+  function fileEntities(entry: WatchEntry) {
+    const spec = entry.entity;
+    if (!spec) return;
+    const value = entry.store.get();
+    if (value === entry.filed.value) return;
+    const before = entry.filed.records;
+    entry.filed = { value, records: value.records };
+    if (value.updatedAt === null) return;
+    if (value.order.length > 0) {
+      if (value.records === before) return;
+      for (const [key, record] of Object.entries(value.records)) {
+        if (before?.[key] === record) continue;
+        const entityKey = spec.key === undefined ? key : keyOf(record, spec.key);
+        if (entityKey !== undefined) entities.put(spec.kind, entityKey, record, value.updatedAt);
+      }
+      return;
+    }
+    const entityKey = spec.key === undefined ? undefined : keyOf(value.value, spec.key);
+    if (entityKey !== undefined) entities.put(spec.kind, entityKey, value.value, value.updatedAt);
   }
 
   /** Closes, in the page too, every watch whose last reference closed and that no one opened again. */
@@ -691,7 +828,11 @@ export function createContext(id: string, startUrl: string, session: Session): C
 
   function forget(options: { current?: boolean; keepInputs?: boolean } = {}) {
     drainEmits();
-    for (const entry of watches.values()) entry.store.forget(options.current === true);
+    for (const entry of watches.values()) {
+      entry.store.forget(options.current === true);
+      entry.filed = { value: null, records: null };
+    }
+    entities.clear();
     // Genesis's own copies of the pages, too, so none shows on the next start.
     session.request("store.forget", { context: id }).catch(fail("store.forget"));
     if (options.keepInputs) return;
@@ -699,6 +840,33 @@ export function createContext(id: string, startUrl: string, session: Session): C
       record.abort?.();
       settle(record, { outcome: "unknown", code: "CONTEXT_REPLACED", message: "The account changed before the input finished" });
     }
+  }
+
+  /**
+   * Tells every watch that the context is going to `url`, before the request leaves, so no watch
+   * presents the page being left as the one the person asked for.
+   */
+  function expectAll(url: string | null, index?: number) {
+    goingTo = url === null && index === undefined ? null : { url, ...(index === undefined ? {} : { index }) };
+    for (const entry of watches.values()) {
+      entry.store.expect(url, index);
+      if (debug.on && (url !== null || index !== undefined) && entry.subscribed) entry.openedAt = Date.now();
+    }
+  }
+
+  /** Expects the history entry at `index`, at the URL a watch kept for it when one did. */
+  function expectAt(index: number) {
+    let url: string | null = null;
+    for (const entry of watches.values()) url ??= entry.store.keptUrl(index);
+    expectAll(url, index);
+  }
+
+  /** A navigation the host refused commits nothing: the watches present the current page again. */
+  function expecting(request: Promise<void>): Promise<void> {
+    return request.catch(error => {
+      expectAll(null);
+      throw error;
+    });
   }
 
   /** Applies a page's emit to its watch, when it is for the current document and an open watch. */
@@ -714,7 +882,8 @@ export function createContext(id: string, startUrl: string, session: Session): C
     const entry = watches.get(data.stream);
     if (!entry || !entry.subscribed) return;
     if (entry.store.emit(data) === "resync") resyncWatch(entry);
-    if (debug.on && entry.openedAt) {
+    // The first value read from the page the context is on or going to, after a subscribe or an `expect`.
+    if (debug.on && entry.openedAt && entry.store.get().bound) {
       debug.add("watch.first", { context: id, watch: entry.id, ms: Date.now() - entry.openedAt });
       entry.openedAt = 0;
     }
@@ -843,10 +1012,18 @@ export function createContext(id: string, startUrl: string, session: Session): C
         return Promise.reject(new GenesisError("INVALID_ARGUMENT", "sameDocument must be a boolean"));
       }
       const sameDocument = options.sameDocument ? { sameDocument: true } : {};
-      return navigation("context.navigate", { url: absolute, mode: options.mode ?? "push", ...sameDocument });
+      expectAll(absolute);
+      return expecting(navigation("context.navigate", { url: absolute, mode: options.mode ?? "push", ...sameDocument }));
     },
-    back: steps => navigation("context.back", steps === undefined ? {} : { steps }),
-    forward: () => navigation("context.forward", {}),
+    back: steps => {
+      const index = state.index - (steps ?? 1);
+      if (state.canGoBack && index >= 0) expectAt(index);
+      return expecting(navigation("context.back", steps === undefined ? {} : { steps }));
+    },
+    forward: () => {
+      if (state.canGoForward) expectAt(state.index + 1);
+      return expecting(navigation("context.forward", {}));
+    },
     reload: () => navigation("context.reload", {}),
 
     call: (op, args = {}, options = {}) => send(op, args, options.timeoutMs),
@@ -893,10 +1070,8 @@ export function createContext(id: string, startUrl: string, session: Session): C
       const { expect, navigates, timeoutMs, until: evidence, deadlineMs } = options;
       return input("run", defined({ steps, until: evidence, navigates, deadlineMs }), { expect, navigates, timeoutMs });
     },
-    invoke: (command, args, options = {}) => {
-      const { target, expect, navigates, timeoutMs } = options;
-      return input("invoke", defined({ command, args, target }), { expect, navigates, timeoutMs }) as Promise<ActionResult & { value?: never }>;
-    },
+    invoke: (name, args, options) => command<never>(name, args, options).then(result => result.action),
+    command: command as ContextHandle["command"],
 
     pending,
     subscribePending(listener) {
@@ -920,6 +1095,9 @@ export function createContext(id: string, startUrl: string, session: Session): C
     forget,
   };
 
+  // For the router: a navigation it started ended without a commit, so the watches present the current page again.
+  Object.defineProperty(handle, EXPECT_NOTHING, { value: () => expectAll(null) });
+
   return {
     handle,
     bound(data) {
@@ -937,29 +1115,46 @@ export function createContext(id: string, startUrl: string, session: Session): C
       // A new document: calls wait for its `context.bound`, which brings its generation.
       const newer = data.generation > latest;
       latest = data.generation;
+      goingTo = null;
       for (const entry of watches.values()) entry.store.navigated(data);
       stopLoading();
+      // Before the listeners hear of it: a watch one of them opens is placed at this entry, not the page left.
+      lastNavigation = data;
       set({
         url: data.url, index: data.index, canGoBack: data.canGoBack, canGoForward: data.canGoForward, loading: false,
         ...(newer ? { bound: false, view: null } : {}),
       });
-      lastNavigation = data;
       // The document may have bound before its navigation was reported.
       for (const entry of watches.values()) continueWatch(entry);
       for (const listener of [...navigationListeners]) call(() => listener(data));
     },
     started() {
       stopLoading();
-      loadingTimer = setTimeout(() => { loadingTimer = null; set({ loading: false }); }, limits.actionTimeoutMs);
+      loadingTimer = setTimeout(() => {
+        loadingTimer = null;
+        // Nothing committed: the watches present the page that is still there.
+        expectAll(null);
+        set({ loading: false });
+      }, limits.actionTimeoutMs);
       set({ loading: true });
     },
     gone(data) {
       drainEmits();
       const error: ErrorBody = { code: (data.code ?? "NOT_READY") as ErrorCode, message: data.message ?? "The page is gone" };
       leftBy();
+      // No navigation commits from a gone document: each watch presents its own value, with the error.
+      expectAll(null);
       for (const entry of watches.values()) entry.store.gone(error);
       stopLoading();
       set({ bound: false, loading: false, error });
+    },
+    discarded() {
+      drainEmits();
+      leftBy();
+      // As `gone`, without an error: the watches keep their data, stale, until the restored page reads.
+      for (const entry of watches.values()) entry.store.discarded();
+      stopLoading();
+      set({ bound: false, loading: true, error: null });
     },
     emit: queueEmit,
     grantEnded(data) {
@@ -976,6 +1171,24 @@ export function createContext(id: string, startUrl: string, session: Session): C
       }
     },
   };
+}
+
+/** The outcome a screen acts on, for an input's result. */
+export function commandOutcome<T>(action: ActionResult & { value?: T }, onNavigate: "cancel" | "retry"): CommandResult<T> {
+  const told = { ...(action.message !== undefined ? { message: action.message } : {}), action };
+  switch (action.outcome) {
+    case "observed":
+      return { outcome: "done", ...(action.value !== undefined ? { value: action.value } : {}), ...told };
+    case "cancelled":
+      return { outcome: "failed", code: "CANCELLED", ...told };
+    case "unknown":
+      return { outcome: "retry", code: action.code === "DEADLINE" ? "DEADLINE" : "UNKNOWN", ...told };
+    default:
+      if (action.code !== undefined && RETRY.has(action.code)) {
+        return { outcome: "retry", code: onNavigate === "retry" ? "DEADLINE" : action.code, ...told };
+      }
+      return { outcome: "failed", ...(action.code !== undefined ? { code: action.code } : {}), ...told };
+  }
 }
 
 /** The value of an input call as an outcome; a command's own value answers `observed` with `value`. */
@@ -996,6 +1209,13 @@ function leavesBySteps(op: PageOp, args: Record<string, unknown>) {
 function truthy(value: unknown) {
   if (isObject(value) && Array.isArray(value.order)) return value.order.length > 0;
   return Boolean(value);
+}
+
+/** The entity key a record's `field` holds: a string or a number, else undefined. */
+function keyOf(record: unknown, field: string): string | undefined {
+  if (!isObject(record)) return undefined;
+  const key = record[field];
+  return typeof key === "string" ? key : typeof key === "number" ? String(key) : undefined;
 }
 
 function defined(value: Record<string, unknown>) {
