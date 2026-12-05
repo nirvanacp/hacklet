@@ -119,13 +119,12 @@ export function layoutFreeText(element: TextSource): string {
 }
 
 /**
- * The text of an element. By default it is the rendered text, `innerText`, which lays out the page
- * on each call; an element without layout support falls back to its `textContent`.
- * `{ rendered: false }` reads it without layout instead (see `layoutFreeText`): it costs the page
- * no layout, but includes text a stylesheet hides and breaks lines by element names and inline
- * styles only.
+ * The text of an element. By default it is read without layout (see `layoutFreeText`), which
+ * costs the page no layout. `{ rendered: true }` reads `innerText` instead, for a reader that
+ * needs what CSS hides or how a stylesheet breaks lines; it lays out the page on each call. An
+ * element without layout support falls back to its `textContent`.
  */
 export function textOf(element: Element, options: { rendered?: boolean } = {}): string {
-  if (options.rendered === false) return layoutFreeText(element as unknown as TextSource);
-  return (element as HTMLElement).innerText ?? element.textContent ?? "";
+  if (options.rendered) return (element as HTMLElement).innerText ?? element.textContent ?? "";
+  return layoutFreeText(element as unknown as TextSource);
 }
