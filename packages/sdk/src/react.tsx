@@ -695,7 +695,9 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
   }, [update]);
 
   // Rows report their real heights, so the spacers and the range follow them. Another list's
-  // heights get their own observer, which measures the rendered rows again.
+  // heights get their own observer, which measures the rendered rows again. The heights of one
+  // frame render once: the next animation frame.
+  const measuredFrame = useRef(0);
   const observer = useMemo(() => typeof ResizeObserver === "undefined" ? null : new ResizeObserver(entries => {
     let changed = false;
     for (const entry of entries) {
@@ -706,9 +708,18 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
       heights.set(key, height);
       changed = true;
     }
-    if (changed) setMeasured(count => count + 1);
+    if (changed && !measuredFrame.current) {
+      measuredFrame.current = requestAnimationFrame(() => {
+        measuredFrame.current = 0;
+        setMeasured(count => count + 1);
+      });
+    }
   }), [heights]);
-  useEffect(() => () => observer?.disconnect(), [observer]);
+  useEffect(() => () => {
+    observer?.disconnect();
+    cancelAnimationFrame(measuredFrame.current);
+    measuredFrame.current = 0;
+  }, [observer]);
 
   const end = Math.min(range.end, rows.length);
   let before = 0;
