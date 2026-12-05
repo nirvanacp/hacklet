@@ -12,7 +12,7 @@ import {
   type WatchStatus,
 } from "@nirvanacp/let";
 import { GenesisError } from "../bridge.js";
-import { debounce, isFirstValue } from "./engine/debounce.js";
+import { debounce } from "./engine/debounce.js";
 import { diffRegion, json, keepNear, mergeVirtualized, type PageRecord, type Region } from "./engine/diff.js";
 import { invalidate, touches, type Change, type Invalidation, type RegionIndex } from "./engine/invalidate.js";
 import { observe, type Observer } from "./engine/observe.js";
@@ -74,12 +74,6 @@ interface Watch {
   kept: PageRecord[] | null;
   /** The watch's region for invalidation; it reads the fields above as they are now. */
   index: RegionIndex;
-  /**
-   * Until when (`Date.now()` time) a batch runs without the quiet window because this watch
-   * still waits for its first value (see `isFirstValue`); 0 once it has one or the wait ran
-   * out. Null while a new view settles: its first batch keeps the quiet window.
-   */
-  firstUntil: number | null;
 }
 
 export interface Watches {
@@ -134,25 +128,6 @@ export function createWatches(host: WatchHost): Watches {
 
   const batch = debounce(flush, limits.publishQuietMs, limits.publishMaxDelayMs);
 
-  /**
-   * Schedules a batch. While a reading watch still waits for its first value, the batch runs
-   * without the quiet window, so the first rows or the first ready value reach the client at
-   * once; later values wait for the page to go quiet, as before. The wait lasts at most
-   * `documentReadyMs`, so a watch whose value stays empty does not keep every batch early.
-   */
-  function schedule() {
-    const now = Date.now();
-    for (const watch of watches.values()) {
-      if (!watch.idle && watch.firstUntil !== null && watch.firstUntil > now) return batch.schedule(0);
-    }
-    batch.schedule();
-  }
-
-  /** Starts a watch's wait for its first value, or ends it when the state it sent is one. */
-  function awaitFirst(watch: Watch) {
-    watch.firstUntil = watch.sent && isFirstValue(watch.sent, watch.compiled.kind === "list") ? 0 : Date.now() + limits.documentReadyMs;
-  }
-
   function startObserving() {
     if (observer || stopped) return;
     observer = observe(changes => {
@@ -164,7 +139,7 @@ export function createWatches(host: WatchHost): Watches {
         if (pending.length >= CHANGES_MAX) { pending = []; overflow = true; break; }
         pending.push(change);
       }
-      schedule();
+      batch.schedule();
     });
     // A reader can depend on `document.readyState`, and parsing can end without another DOM change
     // (a script that blocks the end of the page), so every watch reads again once the page is parsed.
@@ -173,7 +148,7 @@ export function createWatches(host: WatchHost): Watches {
         if (!observer) return;
         pending = [];
         overflow = true;
-        schedule();
+        batch.schedule();
       }, { once: true });
     }
   }
@@ -423,7 +398,6 @@ export function createWatches(host: WatchHost): Watches {
   }
 
   function post(watch: Watch, kind: PageEmitParams["kind"], data: WatchSnapshot | WatchPatch | WatchStatus) {
-    if (kind !== "status" && watch.firstUntil !== 0 && watch.firstUntil !== null && watch.sent && isFirstValue(watch.sent, watch.compiled.kind === "list")) watch.firstUntil = 0;
     send(watch, kind, data).catch((error: unknown) => {
       const code = error instanceof GenesisError ? error.code : null;
       if (code === "RETIRED" || stopped || watches.get(watch.id) !== watch) return;
@@ -434,7 +408,7 @@ export function createWatches(host: WatchHost): Watches {
       // A refused patch leaves the client behind; a snapshot catches it up.
       if (kind === "patch") {
         watch.snapshot = true;
-        schedule();
+        batch.schedule();
         return;
       }
       console.error("Genesis could not send a watch", error);
@@ -489,8 +463,6 @@ export function createWatches(host: WatchHost): Watches {
       }
       isolated(watch, () => update(watch));
     }
-    // A new view's first batch has run: its watches that still have no value wait for it now.
-    for (const watch of watches.values()) if (watch.firstUntil === null) awaitFirst(watch);
     measure();
     observeScopes();
     if (debug.on && emitted > 0) debug.add("publish", { changes: changes.length, emits: emitted, ms: Math.round(performance.now() - started) });
@@ -568,7 +540,7 @@ export function createWatches(host: WatchHost): Watches {
       const watch: Watch = {
         id, spec: JSON.stringify(spec), compiled, when, seq: 0, idle: false, snapshot: true, root: null, items: new WeakMap(), outside: new Set(), elements: new Map(),
         dependsOn: [], dependsOnMissing: false, scopes: new Set(), state: { status: "ready", value: null, records: [] }, sent: null,
-        kept: null, index: null!, firstUntil: 0,
+        kept: null, index: null!,
       };
       watch.index = regionIndex(watch);
       watch.kept = kept.get(keptKey(watch)) ?? null;
@@ -586,13 +558,8 @@ export function createWatches(host: WatchHost): Watches {
       reindex();
       startObserving();
       observeScopes();
-      if (!active(watch)) {
-        // Its first value comes once its guards match; the wait starts now.
-        awaitFirst(watch);
-        return;
-      }
+      if (!active(watch)) return;
       snapshot(watch, checked);
-      awaitFirst(watch);
       measure();
     },
     close(id) {
@@ -649,7 +616,6 @@ export function createWatches(host: WatchHost): Watches {
         watch.elements = new Map();
         watch.state = { status: "ready", value: null, records: [] };
         watch.kept = kept.get(keptKey(watch)) ?? null;
-        watch.firstUntil = null;
       }
       // The website renders the new route after it changes the URL; read once the DOM settles.
       batch.cancel();
