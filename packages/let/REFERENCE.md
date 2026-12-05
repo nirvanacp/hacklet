@@ -180,7 +180,7 @@ Schema 6 rules:
 | `capabilities.notifications` | `{}` to post from the UI; add `service` and `path` for a background poll every `intervalMinutes` (15 to 1440, default 60) |
 | `shell.accent` | `#rrggbb` |
 | `shell.icon` | A PNG under `assets/` |
-| `build.foreground` | `{ entry, split? }`, a file the tools bundle with esbuild (`split: true` makes it an ES module whose dynamic imports become chunk files), or `{ command, dir }`, any framework's build |
+| `build.foreground` | `{ entry }`, a file the tools bundle with esbuild, or `{ command, dir }`, any framework's build |
 | `build.page` | The page module source |
 | `build.check` | A type check command for a project without `tsconfig.json` |
 

@@ -37,12 +37,8 @@ export interface Context {
  * bundled manifest.
  */
 export interface BuildConfig {
-  /**
-   * A source file the tool bundles, or a command that writes the built UI into `dir`. With
-   * `split`, the bundled UI is an ES module and each dynamic `import()` becomes a chunk file
-   * loaded on first use.
-   */
-  foreground: { entry: string; split?: boolean } | { command: string; dir: string };
+  /** A source file the tool bundles, or a command that writes the built UI into `dir`. */
+  foreground: { entry: string } | { command: string; dir: string };
   /** The page module, bundled into `page.js` with the page agent. Without it `page.js` is the agent alone. */
   page?: string;
   /** The type check command, for a project without `tsconfig.json`. */
@@ -123,9 +119,8 @@ export function parseSourceManifest(json: unknown, exists: (relativePath: string
     const foreground = build.foreground;
     if (!isObject(foreground)) fail("/build/foreground", "must be { entry } or { command, dir }");
     else if ("entry" in foreground) {
-      allowKeys(foreground, "/build/foreground", ["entry", "split"], fail);
+      allowKeys(foreground, "/build/foreground", ["entry"], fail);
       filePath(foreground.entry, "/build/foreground/entry", exists, fail);
-      if (foreground.split !== undefined && typeof foreground.split !== "boolean") fail("/build/foreground/split", "must be a boolean");
     } else {
       allowKeys(foreground, "/build/foreground", ["command", "dir"], fail);
       if (typeof foreground.command !== "string" || foreground.command.trim() === "") fail("/build/foreground/command", "must be a non-empty shell command");
