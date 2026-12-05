@@ -81,7 +81,7 @@ const front = await hn.read<{ order: string[]; records: Record<string, Story> }>
 
 | Take | Value |
 | --- | --- |
-| `text` | The element's text, white space collapsed, at most `max` characters (default 2000). It is read without layout: block elements and `<br>` break lines, and elements hidden by their own `hidden`, `aria-hidden="true"` or inline `display: none` are left out, but text a stylesheet hides is included. A page module reader that needs the rendered text calls `textOf(element, { rendered: true })`, which lays out the page on each call. |
+| `text` | Rendered text, white space collapsed, at most `max` characters (default 2000). |
 | `ownText` | The element's own text, without its children's. |
 | `number` | The first number in the text, thousands separators removed, or null. |
 | `url` | `href` or `src` as an absolute URL. |
