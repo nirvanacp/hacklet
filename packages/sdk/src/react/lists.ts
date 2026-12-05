@@ -59,3 +59,27 @@ export function visibleRange(rows: readonly number[], top: number, height: numbe
   while (end < rows.length && offset < top + height) offset += rows[end++]!;
   return { start: Math.max(0, start - overscan), end: Math.min(rows.length, end + overscan) };
 }
+
+/**
+ * The slot of each shown row of a recycling virtual list: a row still shown keeps its slot, and a
+ * newly shown row takes the lowest slot no shown row holds, so a slot that a row left is reused
+ * rather than a new one. A repeated id keeps its first slot.
+ */
+export function assignSlots(previous: ReadonlyMap<string, number>, ids: readonly string[]): Map<string, number> {
+  const next = new Map<string, number>();
+  const taken = new Set<number>();
+  for (const id of ids) {
+    const slot = previous.get(id);
+    if (slot === undefined || next.has(id) || taken.has(slot)) continue;
+    next.set(id, slot);
+    taken.add(slot);
+  }
+  let free = 0;
+  for (const id of ids) {
+    if (next.has(id)) continue;
+    while (taken.has(free)) free++;
+    next.set(id, free);
+    taken.add(free);
+  }
+  return next;
+}

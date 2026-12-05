@@ -18,7 +18,7 @@ import type { CommandOptions, CommandResult, ContextHandle, ContextState, Expect
 import { connect, type ConnectOptions, type Genesis } from "./client/session.js";
 import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
 import { createNeeds } from "./router/needs.js";
-import { rowHeights, visibleRange } from "./react/lists.js";
+import { assignSlots, rowHeights, visibleRange } from "./react/lists.js";
 import { createRouter, needsOf, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
 import type { Storage, StorageBatch, StoredDocument } from "./types.js";
 import { handleAt, noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useContextHandle, useGated, useRouterValue, useRouterVersion, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
@@ -591,6 +591,18 @@ export interface VirtualListProps {
    * rows differ in height. Without an id, heights are measured again on every mount.
    */
   id?: string;
+  /**
+   * Recycles row elements: the rendered rows sit in a pool of slots, and a row scrolled out gives
+   * its slot, with its DOM and its component instances, to the row scrolled in, instead of one
+   * being unmounted and the other mounted. Rows keep their `data-key`. Off by default.
+   *
+   * Only for rows without state of their own: a recycled row's components, and their hooks'
+   * state and effects, carry over to the next key shown in the slot, and its elements may move
+   * within the list. Rows that hold internal state, such as playing media, an open menu, a text
+   * field or a `useState`, should not use it; neither should rows whose `renderItem` result
+   * changes type between keys, which mounts afresh anyway.
+   */
+  recycle?: boolean;
 }
 
 /** Measured row heights of named lists, kept across mounts. The oldest list is dropped first. */
@@ -615,8 +627,10 @@ function keptHeights(id: string | undefined): Map<string, number> {
  * (`content-visibility: auto`). With `columns` above 1 it is a grid: keys fill rows of equal-width
  * cells left to right, and a row is as tall as its tallest cell.
  */
-export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, className, id, columns = 1, gap = 0 }: VirtualListProps) {
+export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, className, id, columns = 1, gap = 0, recycle = false }: VirtualListProps) {
   const list = useRef<HTMLDivElement>(null);
+  // With `recycle`, the slot each shown row (a key, or a grid row's index) holds.
+  const slots = useRef<ReadonlyMap<string, number>>(new Map());
   // The heights of the list `id` names now: a mounted list given another id reads that list's.
   const heights = useMemo(() => keptHeights(id), [id]);
   const cols = Math.max(1, Math.floor(columns));
@@ -727,7 +741,28 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
   let after = 0;
   for (let i = end; i < rows.length; i++) after += rows[i]!;
   const shown: ReactNode[] = [];
-  if (cols === 1) {
+  if (recycle) {
+    const ids = cols === 1 ? keys.slice(range.start, end) : Array.from({ length: Math.max(0, end - range.start) }, (_, i) => String(range.start + i));
+    const held = assignSlots(slots.current, ids);
+    slots.current = held;
+    if (cols === 1) {
+      for (const key of ids) {
+        shown.push(<VirtualRow key={`slot:${held.get(key)}`} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />);
+      }
+    } else {
+      for (let row = range.start; row < end; row++) {
+        shown.push(
+          <div key={`slot:${held.get(String(row))}`} style={{
+            display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, columnGap: space,
+            alignItems: "start", paddingBottom: row < rows.length - 1 ? space : 0,
+          }}>
+            {keys.slice(row * cols, (row + 1) * cols).map((key, cell) =>
+              <VirtualRow key={`cell:${cell}`} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+          </div>,
+        );
+      }
+    }
+  } else if (cols === 1) {
     for (const key of keys.slice(range.start, end)) {
       shown.push(<VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />);
     }
@@ -763,9 +798,11 @@ const VirtualRow = memo(function VirtualRow({ rowKey, render, estimate, observer
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element || !observer) return;
+    // A recycled row shows another key in the same element: observing it again measures that key
+    // even when its height is the last key's. Without recycling a row keeps its key.
     observer.observe(element);
     return () => observer.unobserve(element);
-  }, [observer]);
+  }, [observer, rowKey]);
   return (
     <div ref={ref} data-key={rowKey} style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${estimate}px` }}>
       {render(rowKey)}
