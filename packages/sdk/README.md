@@ -163,7 +163,7 @@ genesis.ready();
 | `historyEntriesMax` | 16 |
 | `watchesMax` | 32 |
 
-A page watch publishes a batch once the page has been quiet for `publishQuietMs`, and at the latest `publishMaxDelayMs` after its first change. Until a watch's first completed read (one that finds the watch's root or fails, whatever its value, including an empty list, `null` or `false`), a change reads that watch alone at once, without the quiet window, so its first rows reach the client as soon as the page renders them; the wait lasts at most `documentReadyMs`. The other watches, and that watch once its read completed, keep the quiet window.
+A page watch publishes a batch once the page has been quiet for `publishQuietMs`, and at the latest `publishMaxDelayMs` after its first change. While a watch still waits for its first value (a list with a record, a value that is neither null nor false, or an error), batches skip the quiet window, so the first rows reach the client at once; the wait lasts at most `documentReadyMs`. Later values keep the quiet window.
 
 The host also sends `inputBurst` and `inputRefillMs`, which limit inputs per second, and the flags `trustedInput`, `userActions`, `grants` and `activity`. A call that the host has not answered after its deadline plus 2 seconds rejects with `DEADLINE`.
 
