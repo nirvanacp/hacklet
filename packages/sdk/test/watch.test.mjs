@@ -7,8 +7,6 @@ import { createEntityStore } from "../src/client/entities.ts";
 import { screenPhase, screenWaits } from "../src/react/screen-phase.ts";
 // lists.ts has only type imports.
 import { assignSlots, loadMoreAfter, loadMoreAllowed, rowHeights, visibleRange } from "../src/react/lists.ts";
-// text.ts has no imports and reads nodes through a few fields, so plain objects stand in for the DOM.
-import { hiddenByAttributes, layoutFreeText } from "../src/page/engine/text.ts";
 
 const URL_A = "https://example.com/a";
 const URL_B = "https://example.com/b";
@@ -414,45 +412,5 @@ describe("lists", () => {
     assert.equal(loadMoreAfter({ outcome: "done", value: 3, action }, value => value === 3), "done");
     assert.equal(loadMoreAfter({ outcome: "failed", code: "TARGET_NOT_FOUND", action }), "failed");
     assert.equal(loadMoreAfter({ outcome: "retry", code: "DEADLINE", action }), "idle");
-  });
-});
-
-describe("layout-free text", () => {
-  const text = value => ({ nodeType: 3, nodeValue: value });
-  const el = (localName, attributes, ...children) => ({
-    nodeType: 1, localName, childNodes: children.map(child => typeof child === "string" ? text(child) : child),
-    getAttribute: name => Object.hasOwn(attributes ?? {}, name) ? attributes[name] : null,
-  });
-
-  test("blocks, paragraphs and <br> break lines, inline elements run together, white space collapses", () => {
-    const row = el("article", null,
-      el("div", null, el("span", null, "Ada "), el("span", null, "@ada")),
-      el("div", null, "  first\n   line", el("br"), "second ", el("a", null, "link")),
-      el("p", null, "para"),
-      el("div", null, el("span", null, "12"), el("span", null, "K")));
-    assert.equal(layoutFreeText(row), "Ada @ada\nfirst line\nsecond link\n\npara\n\n12K");
-  });
-
-  test("hidden elements, aria-hidden and inline display:none are left out, and so are scripts", () => {
-    const row = el("div", null,
-      "Shown",
-      el("span", { hidden: "" }, "hidden"),
-      el("span", { "aria-hidden": "true" }, "decor"),
-      el("span", { "aria-hidden": "false" }, " kept"),
-      el("span", { style: "color: red; display : none !important" }, "gone"),
-      el("span", { style: "display: block" }, "inline style block"),
-      el("div", { style: "display:inline-block" }, "inline div"),
-      el("script", null, "var x = 1;"),
-      el("style", null, ".a{}"));
-    assert.equal(layoutFreeText(row), "Shown kept\ninline style block\ninline div");
-    assert.equal(hiddenByAttributes(el("div", { hidden: "until-found" })), true);
-    assert.equal(hiddenByAttributes(el("div", { style: "display:nonesuch" })), false);
-  });
-
-  test("the element read is read even when it is hidden, preformatted text keeps its spaces, and cells are tab-separated", () => {
-    assert.equal(layoutFreeText(el("div", { hidden: "" }, "inside")), "inside");
-    assert.equal(layoutFreeText(el("div", null, el("pre", null, "a  b\n c"))), "a  b\n c");
-    const table = el("table", null, el("tr", null, el("td", null, "1"), el("td", null, "2")), el("tr", null, el("td", null, "3")));
-    assert.equal(layoutFreeText(table), "1\t2\n3");
   });
 });

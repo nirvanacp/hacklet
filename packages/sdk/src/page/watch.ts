@@ -59,8 +59,6 @@ interface Watch {
   root: Element | null;
   /** Item elements and extent nodes to record keys. */
   items: WeakMap<Node, string>;
-  /** Extent nodes outside the root, observed beside it. */
-  outside: Set<Node>;
   /** Record key to item element, for locators and re-reads by key. */
   elements: Map<string, Element>;
   dependsOn: Element[];
@@ -174,7 +172,6 @@ export function createWatches(host: WatchHost): Watches {
       watch.dependsOn.push(...found);
     }
     watch.items = new WeakMap();
-    watch.outside = new Set();
     watch.scopes = reach(() => guarded(watch, () => {
       watch.root = compiled.root();
       if (compiled.kind === "list") return readList(watch, compiled, "all");
@@ -246,11 +243,7 @@ export function createWatches(host: WatchHost): Watches {
   function readItem(watch: Watch, compiled: CompiledList, element: Element, key: string): PageRecord {
     const data = compiled.read(element);
     watch.items.set(element, key);
-    for (const node of compiled.extent(element)) {
-      if (!node) continue;
-      watch.items.set(node, key);
-      if (!watch.root?.contains(node)) watch.outside.add(node);
-    }
+    for (const node of compiled.extent(element)) if (node) watch.items.set(node, key);
     return { key, data: data === undefined ? null : data };
   }
 
@@ -495,28 +488,7 @@ export function createWatches(host: WatchHost): Watches {
     const scopes = new Set<Document | ShadowRoot>();
     for (const watch of watches.values()) for (const scope of watch.scopes) if (scope.isConnected) scopes.add(scope);
     observer.scopes(scopes);
-    observer.configure(observes(), targets());
-  }
-
-  /**
-   * The nodes whose attribute and text changes can change a record: each reading watch's root,
-   * its `dependsOn` nodes and the extent nodes outside its root. Invalidation ignores those
-   * changes anywhere else, so the observer does not report them; child list changes are still
-   * observed in the whole document, for roots that appear or leave. A watch without a root has
-   * nothing to read in, and an idle watch reads everything again when it wakes.
-   */
-  function targets(): Set<Node> {
-    const nodes = new Set<Node>();
-    for (const watch of watches.values()) {
-      if (watch.idle || !watch.root) continue;
-      nodes.add(watch.root);
-      for (const node of watch.dependsOn) nodes.add(node);
-      for (const node of watch.outside) {
-        if (node.isConnected) nodes.add(node);
-        else watch.outside.delete(node);
-      }
-    }
-    return nodes;
+    observer.configure(observes());
   }
 
   /** What the open watches' reads depend on together; a watch that cannot say makes it every mutation. */
@@ -538,7 +510,7 @@ export function createWatches(host: WatchHost): Watches {
       if (watches.size >= limits.watchesMax) throw new PageError("QUOTA_EXCEEDED", `At most ${limits.watchesMax} watches can be open`);
       const compiled = host.compile(spec);
       const watch: Watch = {
-        id, spec: JSON.stringify(spec), compiled, when, seq: 0, idle: false, snapshot: true, root: null, items: new WeakMap(), outside: new Set(), elements: new Map(),
+        id, spec: JSON.stringify(spec), compiled, when, seq: 0, idle: false, snapshot: true, root: null, items: new WeakMap(), elements: new Map(),
         dependsOn: [], dependsOnMissing: false, scopes: new Set(), state: { status: "ready", value: null, records: [] }, sent: null,
         kept: null, index: null!,
       };
