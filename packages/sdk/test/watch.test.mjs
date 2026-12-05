@@ -10,7 +10,7 @@ import { assignSlots, loadMoreAfter, loadMoreAllowed, rowHeights, visibleRange }
 // text.ts has no imports and reads nodes through a few fields, so plain objects stand in for the DOM.
 import { hiddenByAttributes, layoutFreeText } from "../src/page/engine/text.ts";
 // debounce.ts has no imports.
-import { debounce, isFirstValue } from "../src/page/engine/debounce.ts";
+import { debounce, readCompleted, waitingFirst } from "../src/page/engine/debounce.ts";
 
 const URL_A = "https://example.com/a";
 const URL_B = "https://example.com/b";
@@ -462,28 +462,33 @@ describe("layout-free text", () => {
 describe("first value", () => {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-  test("a batch scheduled for a first value skips the quiet window; later batches keep it", async () => {
+  test("a batch waits for the page to go quiet, and at most the max delay", async () => {
     let flushes = 0;
     const batch = debounce(() => { flushes++; }, 150, 1000);
-    batch.schedule(0);
-    await wait(20);
-    assert.equal(flushes, 1);
     batch.schedule();
     await wait(40);
-    assert.equal(flushes, 1, "a later value waits for the page to go quiet");
+    assert.equal(flushes, 0, "a change waits for the page to go quiet");
     await wait(150);
-    assert.equal(flushes, 2);
+    assert.equal(flushes, 1);
     batch.cancel();
   });
 
-  test("only a list with a record, a set value or an error is a first value", () => {
-    const state = (status, value, records = []) => ({ status, value, records });
-    assert.equal(isFirstValue(state("ready", null), true), false);
-    assert.equal(isFirstValue(state("ready", null, [{ key: "a" }]), true), true);
-    assert.equal(isFirstValue(state("ready", null), false), false);
-    assert.equal(isFirstValue(state("ready", false), false), false);
-    assert.equal(isFirstValue(state("ready", true), false), true);
-    assert.equal(isFirstValue(state("ready", 0), false), true);
-    assert.equal(isFirstValue(state("error", null), true), true);
+  test("a read completes when it finds its root or fails, whatever its value", () => {
+    const root = {};
+    assert.equal(readCompleted({ status: "ready" }, null), false, "no root yet: the page has not rendered the region");
+    assert.equal(readCompleted({ status: "ready", value: null, records: [] }, root), true, "an empty list or null value");
+    assert.equal(readCompleted({ status: "ready", value: false, records: [] }, root), true, "a false value");
+    assert.equal(readCompleted({ status: "error" }, null), true);
+  });
+
+  test("only the watches still waiting for a completed read skip the quiet window, until the cap", () => {
+    const now = 10_000;
+    const waiting = { id: "w", idle: false, firstUntil: now + 15_000 };
+    const done = { id: "d", idle: false, firstUntil: 0 };
+    const settling = { id: "s", idle: false, firstUntil: null };
+    const idle = { id: "i", idle: true, firstUntil: now + 15_000 };
+    const expired = { id: "e", idle: false, firstUntil: now - 1 };
+    assert.deepEqual(waitingFirst([waiting, done, settling, idle, expired], now).map(w => w.id), ["w"]);
+    assert.deepEqual(waitingFirst([waiting], now + 15_000), [], "documentReadyMs caps the wait");
   });
 });

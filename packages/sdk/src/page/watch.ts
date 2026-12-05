@@ -12,7 +12,7 @@ import {
   type WatchStatus,
 } from "@nirvanacp/let";
 import { GenesisError } from "../bridge.js";
-import { debounce, isFirstValue } from "./engine/debounce.js";
+import { debounce, readCompleted, waitingFirst } from "./engine/debounce.js";
 import { diffRegion, json, keepNear, mergeVirtualized, type PageRecord, type Region } from "./engine/diff.js";
 import { invalidate, touches, type Change, type Invalidation, type RegionIndex } from "./engine/invalidate.js";
 import { observe, type Observer } from "./engine/observe.js";
@@ -75,9 +75,9 @@ interface Watch {
   /** The watch's region for invalidation; it reads the fields above as they are now. */
   index: RegionIndex;
   /**
-   * Until when (`Date.now()` time) a batch runs without the quiet window because this watch
-   * still waits for its first value (see `isFirstValue`); 0 once it has one or the wait ran
-   * out. Null while a new view settles: its first batch keeps the quiet window.
+   * Until when (`Date.now()` time) a change reads this watch at once, without the quiet window,
+   * because it still waits for its first completed read (see `readCompleted`); 0 once a read
+   * completed. Null while a new view settles: its first batch keeps the quiet window.
    */
   firstUntil: number | null;
 }
@@ -134,23 +134,46 @@ export function createWatches(host: WatchHost): Watches {
 
   const batch = debounce(flush, limits.publishQuietMs, limits.publishMaxDelayMs);
 
+  /** The timer of `flushFirst`, while one is scheduled. */
+  let firstTimer: ReturnType<typeof setTimeout> | undefined;
+
   /**
-   * Schedules a batch. While a reading watch still waits for its first value, the batch runs
-   * without the quiet window, so the first rows or the first ready value reach the client at
-   * once; later values wait for the page to go quiet, as before. The wait lasts at most
-   * `documentReadyMs`, so a watch whose value stays empty does not keep every batch early.
+   * Schedules a batch, which waits for the page to go quiet. A watch that still waits for its
+   * first completed read is also read at once, alone (see `flushFirst`), so its first rows reach
+   * the client as soon as the page renders them; the other watches keep the quiet window.
    */
   function schedule() {
-    const now = Date.now();
-    for (const watch of watches.values()) {
-      if (!watch.idle && watch.firstUntil !== null && watch.firstUntil > now) return batch.schedule(0);
-    }
     batch.schedule();
+    if (firstTimer === undefined && waitingFirst(watches.values(), Date.now()).length) firstTimer = setTimeout(flushFirst, 0);
   }
 
-  /** Starts a watch's wait for its first value, or ends it when the state it sent is one. */
+  /**
+   * Reads and emits the watches still waiting for their first completed read, and only those.
+   * A watch's wait ends on its first read that finds its root or fails, whatever its value, and
+   * after `documentReadyMs` at the latest. The batch the change scheduled still runs.
+   */
+  function flushFirst() {
+    firstTimer = undefined;
+    if (stopped) return;
+    const waiting = waitingFirst(watches.values(), Date.now());
+    for (const watch of waiting) {
+      if (!active(watch)) continue;
+      isolated(watch, () => readAll(watch));
+      if (watch.compiled.kind === "list" && watch.state.status === "ready") {
+        try { watch.state = { ...watch.state, complete: watch.compiled.complete() }; } catch { /* the next read reports it */ }
+      }
+      isolated(watch, () => update(watch));
+      if (readCompleted(watch.state, watch.root)) watch.firstUntil = 0;
+    }
+    if (waiting.length) {
+      measure();
+      observeScopes();
+    }
+  }
+
+  /** Starts a watch's wait for its first completed read, or ends it when its last read completed. */
   function awaitFirst(watch: Watch) {
-    watch.firstUntil = watch.sent && isFirstValue(watch.sent, watch.compiled.kind === "list") ? 0 : Date.now() + limits.documentReadyMs;
+    watch.firstUntil = readCompleted(watch.state, watch.root) ? 0 : Date.now() + limits.documentReadyMs;
   }
 
   function startObserving() {
@@ -180,6 +203,8 @@ export function createWatches(host: WatchHost): Watches {
 
   function stopObserving() {
     batch.cancel();
+    clearTimeout(firstTimer);
+    firstTimer = undefined;
     observer?.disconnect();
     observer = null;
     pending = [];
@@ -423,7 +448,6 @@ export function createWatches(host: WatchHost): Watches {
   }
 
   function post(watch: Watch, kind: PageEmitParams["kind"], data: WatchSnapshot | WatchPatch | WatchStatus) {
-    if (kind !== "status" && watch.firstUntil !== 0 && watch.firstUntil !== null && watch.sent && isFirstValue(watch.sent, watch.compiled.kind === "list")) watch.firstUntil = 0;
     send(watch, kind, data).catch((error: unknown) => {
       const code = error instanceof GenesisError ? error.code : null;
       if (code === "RETIRED" || stopped || watches.get(watch.id) !== watch) return;
@@ -489,8 +513,12 @@ export function createWatches(host: WatchHost): Watches {
       }
       isolated(watch, () => update(watch));
     }
-    // A new view's first batch has run: its watches that still have no value wait for it now.
-    for (const watch of watches.values()) if (watch.firstUntil === null) awaitFirst(watch);
+    // A new view's first batch has run: its watches whose read did not complete wait for one now.
+    // A watch read in this batch whose read completed stops waiting.
+    for (const watch of watches.values()) {
+      if (watch.firstUntil === null) awaitFirst(watch);
+      else if (watch.firstUntil !== 0 && !watch.idle && readCompleted(watch.state, watch.root)) watch.firstUntil = 0;
+    }
     measure();
     observeScopes();
     if (debug.on && emitted > 0) debug.add("publish", { changes: changes.length, emits: emitted, ms: Math.round(performance.now() - started) });

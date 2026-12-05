@@ -1,7 +1,6 @@
 /**
  * Runs `flush` once changes stop for `quietMs`, and at the latest `maxDelayMs` after the first
- * change it has not flushed yet, however busy the page stays. `schedule(quiet)` waits `quiet`
- * instead of `quietMs` for this change, such as 0 for a change that may bring a first value.
+ * change it has not flushed yet, however busy the page stays.
  */
 export function debounce(flush: () => void, quietMs: number, maxDelayMs: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -13,11 +12,11 @@ export function debounce(flush: () => void, quietMs: number, maxDelayMs: number)
     flush();
   };
   return {
-    schedule(quiet = quietMs) {
+    schedule() {
       const now = Date.now();
       first ??= now;
       clearTimeout(timer);
-      timer = setTimeout(run, Math.min(quiet, Math.max(0, first + maxDelayMs - now)));
+      timer = setTimeout(run, Math.min(quietMs, Math.max(0, first + maxDelayMs - now)));
     },
     /** Runs a scheduled flush now. */
     now() { if (timer !== undefined) run(); },
@@ -29,12 +28,25 @@ export function debounce(flush: () => void, quietMs: number, maxDelayMs: number)
   };
 }
 
+/** What the first-value window needs of a watch. */
+export interface FirstWait {
+  idle: boolean;
+  /** Until when (`Date.now()` time) the window lasts; 0 once it ended, null while a new view settles. */
+  firstUntil: number | null;
+}
+
 /**
- * Whether a published watch state is its first value, which ends the watch's wait: a list with a
- * record, a value that is neither null nor false (a ready reader turns true), or an error. An
- * empty list or a null value is the page still filling.
+ * Whether a read ends a watch's first-value window: it found the watch's root, or it failed.
+ * Its value does not matter, so a list that is empty or a value that is null or false ends the
+ * window too. A read that finds no root has read nothing yet; the page has not rendered the region.
  */
-export function isFirstValue(state: { status: string; value: unknown; records: readonly unknown[] }, list: boolean): boolean {
-  if (state.status === "error") return true;
-  return list ? state.records.length > 0 : state.value !== null && state.value !== undefined && state.value !== false;
+export function readCompleted(state: { status: string }, root: unknown): boolean {
+  return state.status === "error" || (root !== null && root !== undefined);
+}
+
+/** The watches still in their first-value window at `now`, which a change reads at once. */
+export function waitingFirst<T extends FirstWait>(watches: Iterable<T>, now: number): T[] {
+  const waiting: T[] = [];
+  for (const watch of watches) if (!watch.idle && watch.firstUntil !== null && watch.firstUntil > now) waiting.push(watch);
+  return waiting;
 }
