@@ -1,6 +1,6 @@
 import { COMPAT } from "./compat.js";
 import type { Context } from "./manifest.js";
-import type { NavigateMode, PageStatus, SavedSession, ViewId } from "./protocol.js";
+import type { LinkHint, NavigateMode, PageStatus, SavedSession, ViewId } from "./protocol.js";
 import { entryKey, matchRoute, type Route } from "./routes.js";
 
 /**
@@ -107,8 +107,11 @@ export type CoordinatorEvent =
   /** Shows the context the person opened a link in, without pinning its website. */
   | { type: "user.showContext"; id: string }
   | { type: "user.done"; id: string }
-  /** `sameDocument` asks the shell to try routing inside the current document first; see `ContextHandle.navigate`. */
-  | { type: "navigate.url"; url: string; context?: string; mode: NavigateMode; sameDocument?: boolean }
+  /**
+   * `sameDocument` asks the shell to try routing inside the current document first; `linkHint`
+   * says whether the page shows a link to `url`. See `ContextHandle.navigate`.
+   */
+  | { type: "navigate.url"; url: string; context?: string; mode: NavigateMode; sameDocument?: boolean; linkHint?: LinkHint }
   | { type: "navigate.screen"; screen: Screen; mode: "push" | "replace" | "root" }
   | { type: "select"; id: string }
   | { type: "back" }
@@ -118,7 +121,7 @@ export type CoordinatorEvent =
 export type CoordinatorEffect =
   | { type: "reveal"; id: string }
   | { type: "cover" }
-  | { type: "context.navigate"; id: string; url: string; mode: NavigateMode; sameDocument?: boolean }
+  | { type: "context.navigate"; id: string; url: string; mode: NavigateMode; sameDocument?: boolean; linkHint?: LinkHint }
   /** Goes back `steps` entries in the context's history (1 when absent). */
   | { type: "context.back"; id: string; steps?: number }
   | { type: "context.reload"; id: string }
@@ -288,7 +291,11 @@ function apply(state: CoordinatorState, event: CoordinatorEvent, table: RouteTab
     case "navigate.url": {
       const id = event.context ?? state.active;
       if (!state.contexts[id]) return unchanged;
-      effects.push({ type: "context.navigate", id, url: event.url, mode: event.mode, ...(event.sameDocument ? { sameDocument: true } : {}) });
+      effects.push({
+        type: "context.navigate", id, url: event.url, mode: event.mode,
+        ...(event.sameDocument ? { sameDocument: true } : {}),
+        ...(event.linkHint !== undefined ? { linkHint: event.linkHint } : {}),
+      });
       return { state: { ...state, active: id, overlay: [], leaveGuard: null }, effects };
     }
 

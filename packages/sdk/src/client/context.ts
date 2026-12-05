@@ -17,6 +17,7 @@ import {
   type InputOptions,
   type InspectResult,
   type Locator,
+  type LinkHint,
   type NavigateMode,
   type PageEmitEvent,
   type PageInfo,
@@ -154,8 +155,11 @@ export interface ContextHandle {
    * declared origins. `sameDocument: true`, for a URL on the page's own origin, first asks the
    * website's router to show the URL inside the current document, as a single-page website does
    * for Back, and loads the URL when the website does not; playing audio and page state then stay.
+   * `linkHint` says whether the current page shows a link to `url`: `"absent"` lets Genesis skip
+   * looking for one and go straight to its own navigation. Omitted, Genesis looks as before; an
+   * older Genesis ignores it.
    */
-  navigate(url: string, options?: { mode?: NavigateMode; sameDocument?: boolean }): Promise<void>;
+  navigate(url: string, options?: { mode?: NavigateMode; sameDocument?: boolean; linkHint?: LinkHint }): Promise<void>;
   back(steps?: number): Promise<void>;
   forward(): Promise<void>;
   reload(): Promise<void>;
@@ -1011,9 +1015,13 @@ export function createContext(id: string, startUrl: string, session: Session, en
       if (options.sameDocument !== undefined && typeof options.sameDocument !== "boolean") {
         return Promise.reject(new GenesisError("INVALID_ARGUMENT", "sameDocument must be a boolean"));
       }
+      if (options.linkHint !== undefined && options.linkHint !== "absent" && options.linkHint !== "present") {
+        return Promise.reject(new GenesisError("INVALID_ARGUMENT", "linkHint must be \"absent\" or \"present\""));
+      }
       const sameDocument = options.sameDocument ? { sameDocument: true } : {};
+      const linkHint = options.linkHint !== undefined ? { linkHint: options.linkHint } : {};
       expectAll(absolute);
-      return expecting(navigation("context.navigate", { url: absolute, mode: options.mode ?? "push", ...sameDocument }));
+      return expecting(navigation("context.navigate", { url: absolute, mode: options.mode ?? "push", ...sameDocument, ...linkHint }));
     },
     back: steps => {
       const index = state.index - (steps ?? 1);

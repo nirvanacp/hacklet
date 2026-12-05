@@ -18,7 +18,7 @@ The command is `let-applet`, also installed as `genesis-applet`. Both names run 
 Create a new applet without installing anything first:
 
 ```sh
-npx @nirvanacp/applet-tools@0.3.0 create hn-reader --origin https://news.ycombinator.com
+npx @nirvanacp/applet-tools@0.3.1 create hn-reader --origin https://news.ycombinator.com
 ```
 
 A created applet lists the tools as an exact dev dependency. Inside its folder, run them through npm:
@@ -34,7 +34,7 @@ npx let-applet dev install . --device <serial>
 To add the tools to an existing project:
 
 ```sh
-npm install --save-dev --save-exact @nirvanacp/applet-tools@0.3.0
+npm install --save-dev --save-exact @nirvanacp/applet-tools@0.3.1
 ```
 
 Requirements:
@@ -46,7 +46,7 @@ Requirements:
 ## Quick start
 
 ```sh
-npx @nirvanacp/applet-tools@0.3.0 create hn-reader --origin https://news.ycombinator.com
+npx @nirvanacp/applet-tools@0.3.1 create hn-reader --origin https://news.ycombinator.com
 cd hn-reader && npm install
 npm run check
 npm run build
@@ -258,7 +258,7 @@ The steps of the workflows that `create --ci` writes. `--source` defaults to the
 
 On a difference they fail with `APPLET_INCOMPATIBLE` and say what to change. Genesis makes its own check when it imports or loads a bundle. It compares the bundle's format, manifest schema, protocol and page control API versions with its own.
 
-The tools, the SDK and the guidance kit share one version. Version 0.3.0 builds bundles for Genesis 0.3.0.
+The tools, the SDK and the guidance kit share one version. Version 0.3.1 builds bundles for Genesis 0.3.1.
 
 ## Errors and exit codes
 

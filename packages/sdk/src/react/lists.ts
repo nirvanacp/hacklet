@@ -46,3 +46,40 @@ export function rowHeights(keys: readonly string[], columns: number, gap: number
   }
   return out;
 }
+
+/**
+ * The rows a virtual list renders: those that overlap the view, which starts `top` pixels below
+ * the list's top and is `height` pixels tall, plus `overscan` rows beyond each edge.
+ */
+export function visibleRange(rows: readonly number[], top: number, height: number, overscan: number): { start: number; end: number } {
+  let start = 0;
+  let offset = 0;
+  while (start < rows.length && offset + rows[start]! < top) offset += rows[start++]!;
+  let end = start;
+  while (end < rows.length && offset < top + height) offset += rows[end++]!;
+  return { start: Math.max(0, start - overscan), end: Math.min(rows.length, end + overscan) };
+}
+
+/**
+ * The slot of each shown row of a recycling virtual list: a row still shown keeps its slot, and a
+ * newly shown row takes the lowest slot no shown row holds, so a slot that a row left is reused
+ * rather than a new one. A repeated id keeps its first slot.
+ */
+export function assignSlots(previous: ReadonlyMap<string, number>, ids: readonly string[]): Map<string, number> {
+  const next = new Map<string, number>();
+  const taken = new Set<number>();
+  for (const id of ids) {
+    const slot = previous.get(id);
+    if (slot === undefined || next.has(id) || taken.has(slot)) continue;
+    next.set(id, slot);
+    taken.add(slot);
+  }
+  let free = 0;
+  for (const id of ids) {
+    if (next.has(id)) continue;
+    while (taken.has(free)) free++;
+    next.set(id, free);
+    taken.add(free);
+  }
+  return next;
+}

@@ -52,6 +52,7 @@ export type {
   GrantResult,
   InspectResult,
   Limits,
+  LinkHint,
   ListValue,
   Locator,
   Manifest,

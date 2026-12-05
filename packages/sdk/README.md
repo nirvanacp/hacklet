@@ -16,7 +16,7 @@ The package has four entry points:
 ## Install
 
 ```sh
-npm install @nirvanacp/sdk@0.3.0 --save-exact
+npm install @nirvanacp/sdk@0.3.1 --save-exact
 ```
 
 React is an optional peer dependency (`react` and `react-dom` 19.3.1 or a later 19.x). Only `@nirvanacp/sdk/react` needs it. The package is an ES module with TypeScript types and depends only on `@nirvanacp/let`.
@@ -173,7 +173,7 @@ The host also sends `inputBurst` and `inputRefillMs`, which limit inputs per sec
 | --- | --- |
 | `id`, `state`, `subscribe(listener)` | `state` is `{ id, url, generation, view, bound, loading, index, canGoBack, canGoForward, error }` |
 | `navigation`, `onNavigated(listener)` | The last navigation |
-| `navigate(url, { mode?, sameDocument? })` | Loads a URL on a declared origin. `mode` is `push` (default) or `replace` |
+| `navigate(url, { mode?, sameDocument?, linkHint? })` | Loads a URL on a declared origin. `mode` is `push` (default) or `replace`. `linkHint: "absent"` tells Genesis the page shows no link to the URL, so it skips looking for one; `"present"` says it does; omitted, Genesis looks as before. An older Genesis ignores it |
 | `back(steps?)`, `forward()`, `reload()` | History |
 | `info()` | The page's `url`, `title`, `readyState`, `view`, `scroll` and `viewport` |
 | `read(spec)` | Reads a `ReadSpec` once |
@@ -400,7 +400,7 @@ The `Router`:
 
 | Target | Meaning |
 | --- | --- |
-| `{ url, context?, mode?, sameDocument?, skipGuard? }` | Loads a URL, resolved against the active context's URL. Without `context`, a route's `context` applies from a tab's start page or an overlay screen; elsewhere the active context keeps the navigation in its own history |
+| `{ url, context?, mode?, sameDocument?, linkHint?, skipGuard? }` | Loads a URL, resolved against the active context's URL. `linkHint` is passed to `ContextHandle.navigate`. Without `context`, a route's `context` applies from a tab's start page or an overlay screen; elsewhere the active context keeps the navigation in its own history |
 | `{ screen, params?, mode?, skipGuard? }` | Opens an overlay screen. `mode` is `push` (default), `replace` or `root` |
 
 When the target context already shows that URL and `mode` is `push`, the router selects that context instead of adding a history entry.
@@ -455,7 +455,7 @@ By default a context shows the applet's screen when its URL matches a route and 
 | `useFilePicker()` | `{ files, pick(options), remove(id), clear() }`; releases the files on unmount |
 | `useScrollMemory()` | A ref callback that saves an element's scroll position per screen and restores it, trying for up to 10 s. It keeps 64 positions |
 | `ScrollMemory` | A `div` that uses `useScrollMemory` |
-| `VirtualList({ keys, estimateHeight, renderItem, overscan?, className?, id?, columns?, gap? })` | Renders only the rows near the viewport; `overscan` is 8 by default. `columns` above 1 lays the keys out as a grid whose rows are as tall as their tallest cell, `gap` pixels apart |
+| `VirtualList({ keys, estimateHeight, renderItem, overscan?, className?, id?, columns?, gap?, recycle? })` | Renders only the rows near the viewport; `overscan` is 8 by default. `columns` above 1 lays the keys out as a grid whose rows are as tall as their tallest cell, `gap` pixels apart. `recycle` (off by default) reuses a scrolled-out row's elements and component instances for the row scrolled in; only for rows without state of their own, such as playing media or a `useState` |
 | `useLoadMore(command, { deadlineMs?, context?, args?, isDone?, after? }?)` | `{ state, load }` for a command that loads a list's next page: `state` is `idle`, `loading`, `failed` or `done`; `load()` runs one bounded call at a time; with `after` (the list's last key, or `null` while it is empty or not `fresh`) it skips an empty list and does not repeat a `retry` until the last row changes; a navigation or the screen leaving resets it |
 | `useAppResume(callback)` | Runs `callback` when the applet resumes and when the user leaves a website with Done |
 | `createRouter`, `watchStatus` | Re-exported |
@@ -497,7 +497,7 @@ Calls reject with a `GenesisError` whose `code` is one of the codes listed in `@
 
 ## Compatibility
 
-Version 0.3.0 works with Genesis 0.3.0. An applet must depend on exactly the version its tools check, and `let-applet check` fails with `APPLET_INCOMPATIBLE` when the installed SDK differs. Genesis refuses a bundle built for another protocol or page control API version.
+Version 0.3.1 works with Genesis 0.3.1. An applet must depend on exactly the version its tools check, and `let-applet check` fails with `APPLET_INCOMPATIBLE` when the installed SDK differs. Genesis refuses a bundle built for another protocol or page control API version.
 
 ## Licence
 

@@ -703,6 +703,22 @@ describe("in-page navigation", () => {
     byRoute.router.destroy();
   });
 
+  test("navigate passes the link hint as linkHint on context.navigate, and omits it when not given", async () => {
+    const { host, router } = await start();
+    load(host, START);
+    await tick();
+    router.navigate({ url: ITEM, linkHint: "absent" });
+    router.navigate({ url: `${ORIGIN}/item?id=2`, linkHint: "present" });
+    router.navigate({ url: `${ORIGIN}/item?id=3` });
+    const params = host.requests.filter(r => r.method === "context.navigate").map(r => r.params);
+    assert.deepEqual(params.map(p => p.linkHint), ["absent", "present", undefined]);
+    assert.equal("linkHint" in params[2], false);
+    router.destroy();
+
+    const genesis = await connect({ transport: fakeHost().transport, url: "https://applet.local/" });
+    await assert.rejects(genesis.context().navigate(ITEM, { linkHint: "maybe" }), { code: "INVALID_ARGUMENT", message: /linkHint/ });
+  });
+
   test("a page reached in-page that stays loading past its deadline is reloaded once, then expires", async () => {
     const { host, router } = await start({ navigation: "inPage" }, { limits: { inPageNavigation: true } });
     load(host, START);

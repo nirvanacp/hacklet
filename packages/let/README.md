@@ -9,7 +9,7 @@
 <br>
 [![Publish](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml)
 [![Latest release](https://img.shields.io/github/v/release/nirvanacp/let?include_prereleases&label=release)](https://github.com/nirvanacp/let/releases)
-[![Genesis 0.3.0](https://img.shields.io/badge/Genesis-0.3.0-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/genesis/releases)
+[![Genesis 0.3.1](https://img.shields.io/badge/Genesis-0.3.1-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/genesis/releases)
 [![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![MIT licence](https://img.shields.io/github/license/nirvanacp/let)](https://github.com/nirvanacp/let/blob/main/LICENSE)
@@ -46,12 +46,12 @@ You need:
 
 The tools are tested on macOS. Linux is expected to work. Windows is untested.
 
-1. Install Genesis Dev. Download `genesis-0.3.0-developer.apk` from the [Genesis releases](https://github.com/nirvanacp/genesis/releases) and run `adb -s <serial> install genesis-0.3.0-developer.apk` (`adb devices` lists the serials). Genesis Dev installs beside the regular Genesis app and accepts development installs; the regular app refuses them.
+1. Install Genesis Dev. Download `genesis-0.3.1-developer.apk` from the [Genesis releases](https://github.com/nirvanacp/genesis/releases) and run `adb -s <serial> install genesis-0.3.1-developer.apk` (`adb devices` lists the serials). Genesis Dev installs beside the regular Genesis app and accepts development installs; the regular app refuses them.
 
 2. Create an applet, build it and put it on the device:
 
    ```sh
-   npx @nirvanacp/applet-tools@0.3.0 create my-applet --origin https://news.ycombinator.com
+   npx @nirvanacp/applet-tools@0.3.1 create my-applet --origin https://news.ycombinator.com
    cd my-applet
    npm install
    npx let-applet check .
@@ -159,9 +159,9 @@ The applet declares the servelet as a service and calls it like any HTTP backend
 
 | Package | Version | What it is |
 | --- | --- | --- |
-| [`@nirvanacp/sdk`](https://github.com/nirvanacp/let/blob/main/packages/sdk/README.md) | 0.3.0 | What your applet imports: the client, page modules (`/page`), the router (`/router`) and React bindings (`/react`) |
-| [`@nirvanacp/applet-tools`](https://github.com/nirvanacp/let/blob/main/packages/applet-tools/README.md) | 0.3.0 | The `let-applet` command |
-| [`@nirvanacp/servelet-tools`](https://github.com/nirvanacp/let/blob/main/packages/servelet-tools/README.md) | 0.3.0 | The `let-servelet` command, with the Go library |
+| [`@nirvanacp/sdk`](https://github.com/nirvanacp/let/blob/main/packages/sdk/README.md) | 0.3.1 | What your applet imports: the client, page modules (`/page`), the router (`/router`) and React bindings (`/react`) |
+| [`@nirvanacp/applet-tools`](https://github.com/nirvanacp/let/blob/main/packages/applet-tools/README.md) | 0.3.1 | The `let-applet` command |
+| [`@nirvanacp/servelet-tools`](https://github.com/nirvanacp/let/blob/main/packages/servelet-tools/README.md) | 0.3.1 | The `let-servelet` command, with the Go library |
 | [`@nirvanacp/let`](https://github.com/nirvanacp/let/blob/main/packages/let/REFERENCE.md) | 0.0.2 | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
 | [`github.com/nirvanacp/let/go/servelet`](https://github.com/nirvanacp/let/blob/main/go/servelet/README.md) | | The Go library every servelet imports |
 
@@ -225,7 +225,7 @@ The tools refuse a choice that isn't available and tell you which ones are.
 
 ## Versions and compatibility
 
-The SDK and the tools share a version line with Genesis: SDK and tools 0.3.0 build applets for Genesis 0.3.0. Pin them exactly in your applet; `create` does this for you. `@nirvanacp/let` has its own version, 0.0.2, and the SDK and tools depend on the exact version they need.
+The SDK and the tools share a version line with Genesis: SDK and tools 0.3.1 build applets for Genesis 0.3.1. Pin them exactly in your applet; `create` does this for you. `@nirvanacp/let` has its own version, 0.0.2, and the SDK and tools depend on the exact version they need.
 
 If your applet and Genesis don't match, you find out early:
 

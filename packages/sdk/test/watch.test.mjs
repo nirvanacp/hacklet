@@ -6,7 +6,7 @@ import { createWatchStore, emptyWatchValue } from "../src/client/watch.ts";
 import { createEntityStore } from "../src/client/entities.ts";
 import { screenPhase, screenWaits } from "../src/react/screen-phase.ts";
 // lists.ts has only type imports.
-import { loadMoreAfter, loadMoreAllowed, rowHeights } from "../src/react/lists.ts";
+import { assignSlots, loadMoreAfter, loadMoreAllowed, rowHeights, visibleRange } from "../src/react/lists.ts";
 
 const URL_A = "https://example.com/a";
 const URL_B = "https://example.com/b";
@@ -366,6 +366,29 @@ describe("lists", () => {
     assert.deepEqual(rowHeights(keys, 2, 8, key => measured.get(key), 120), [148, 98, 120]);
     assert.deepEqual(rowHeights(keys, 1, 8, key => measured.get(key), 120), [100, 140, 120, 90, 120]);
     assert.deepEqual(rowHeights(keys, 3, 0, key => measured.get(key), 120), [140, 90]);
+  });
+
+  test("a virtual list renders the rows that overlap the view, with overscan inside the list", () => {
+    const rows = [100, 100, 100, 100, 100, 100, 100, 100, 100, 100];
+    assert.deepEqual(visibleRange(rows, 0, 250, 0), { start: 0, end: 3 });
+    assert.deepEqual(visibleRange(rows, 250, 250, 0), { start: 2, end: 5 });
+    assert.deepEqual(visibleRange(rows, 250, 250, 1), { start: 1, end: 6 });
+    // The view above the list (content before it) starts at the first row; below, it is past the last.
+    assert.deepEqual(visibleRange(rows, -400, 500, 2), { start: 0, end: 3 });
+    assert.deepEqual(visibleRange(rows, 5000, 500, 2), { start: 8, end: 10 });
+    assert.deepEqual(visibleRange([], 0, 500, 8), { start: 0, end: 0 });
+  });
+
+  test("recycled rows keep their slots, and rows scrolled in take the slots rows scrolled out left", () => {
+    const first = assignSlots(new Map(), ["a", "b", "c", "d"]);
+    assert.deepEqual([...first], [["a", 0], ["b", 1], ["c", 2], ["d", 3]]);
+    // Scrolled down two rows: a and b leave, e and f take their slots.
+    const down = assignSlots(first, ["c", "d", "e", "f"]);
+    assert.deepEqual([...down], [["c", 2], ["d", 3], ["e", 0], ["f", 1]]);
+    // A longer range opens a new slot only when none is free; a shorter one keeps the rest.
+    assert.deepEqual([...assignSlots(down, ["d", "e", "f", "g", "h"])], [["d", 3], ["e", 0], ["f", 1], ["g", 2], ["h", 4]]);
+    assert.deepEqual([...assignSlots(down, ["e", "f"])], [["e", 0], ["f", 1]]);
+    assert.deepEqual([...assignSlots(down, ["c", "c", "x"])], [["c", 2], ["x", 0]]);
   });
 
   test("load more waits for a list with rows, and after a retry for a new last row", () => {

@@ -13,6 +13,7 @@ import {
   type CoordinatorState,
   type ContextNavigated,
   type ErrorBody,
+  type LinkHint,
   type NavigateMode,
   type PageStatus,
   type Presentation,
@@ -98,9 +99,12 @@ export interface RouterOptions {
  * `{ url }` loads a website URL in a context; `{ screen }` opens an overlay screen. `skipGuard`
  * navigates without asking the leave guard, which the navigation clears: for a guard that only
  * intercepts Back, such as one that clears a selection, when a tap should open the next screen.
+ * `linkHint` tells Genesis whether the context's page shows a link to `url` (an applet that knows
+ * a row is on the website's page passes `"present"`, one that knows it is not `"absent"`), so
+ * Genesis can skip looking for the link; omit it when unknown. An older Genesis ignores it.
  */
 export type NavigateTarget =
-  | { url: string; context?: string; mode?: NavigateMode; sameDocument?: boolean; skipGuard?: boolean }
+  | { url: string; context?: string; mode?: NavigateMode; sameDocument?: boolean; linkHint?: LinkHint; skipGuard?: boolean }
   | { screen: string; params?: Record<string, string>; mode?: "push" | "replace" | "root"; skipGuard?: boolean };
 
 /** What the UI renders now: the top overlay screen, or the route screen of the active context. */
@@ -442,7 +446,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       case "context.navigate": {
         const intent = startIntent(effect.id, effect.mode, effect.url);
         if (intent && effect.sameDocument) intent.inPage = true;
-        genesis.context(effect.id).navigate(effect.url, { mode: effect.mode, sameDocument: effect.sameDocument }).catch(error => {
+        genesis.context(effect.id).navigate(effect.url, { mode: effect.mode, sameDocument: effect.sameDocument, linkHint: effect.linkHint }).catch(error => {
           if (dropIntent(effect.id, intent)) notify();
           failed("navigate")(error);
         });
@@ -749,7 +753,8 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       return;
     }
     const sameDocument = inPage ? { sameDocument: true } : {};
-    ask(() => dispatch({ type: "navigate.url", url, context: id, mode: target.mode ?? "push", ...sameDocument }));
+    const linkHint = target.linkHint !== undefined ? { linkHint: target.linkHint } : {};
+    ask(() => dispatch({ type: "navigate.url", url, context: id, mode: target.mode ?? "push", ...sameDocument, ...linkHint }));
   }
 
   /** How a URL is reached: its route's `navigation`, else the router's, else `"load"`. */
