@@ -49,11 +49,17 @@ async function listFiles(directory, prefix = '') {
   return files;
 }
 
+/**
+ * Code splitting for the UI: an ES module entry whose dynamic `import()`s become chunk files
+ * beside it, which the UI WebView fetches from the revision on first use.
+ */
+const SPLIT_OPTIONS = { format: 'esm', splitting: true, chunkNames: 'chunk-[hash]' };
+
 /** Runs esbuild and returns its output files keyed by their path in the revision directory. */
-async function bundle(base, entryName, entry, label, { outdir, debug, plugins = [] }) {
+async function bundle(base, entryName, entry, label, { outdir, debug, plugins = [], split = false }) {
   let result;
   try {
-    result = await build({ ...esbuildOptions(base, debug), entryPoints: { [entryName]: entry }, outdir, plugins });
+    result = await build({ ...esbuildOptions(base, debug), ...(split ? SPLIT_OPTIONS : {}), entryPoints: { [entryName]: entry }, outdir, plugins });
   } catch (error) {
     requireValue(false, `Bundling ${label} failed: ${error.errors?.map(e => e.text).join('; ') ?? error.message}`);
   }
@@ -71,9 +77,10 @@ function escapeHtml(value) {
 /**
  * The UI document of the zero-configuration build: the bundled entry, its CSS and the accent.
  * The bundled files sit at the bundle root, so a nested `foreground.entry` links them by a
- * path relative to its own folder.
+ * path relative to its own folder. A split build loads the entry as a module, which runs after
+ * the document is parsed, as the classic script at the end of the body does.
  */
-function indexHtml(manifest, hasCss) {
+function indexHtml(manifest, hasCss, split) {
   const accent = manifest.shell?.accent;
   const from = path.posix.dirname(manifest.foreground.entry);
   const link = name => path.posix.relative(from, name);
@@ -82,7 +89,7 @@ function indexHtml(manifest, hasCss) {
     + `<title>${escapeHtml(manifest.name)}</title>\n`
     + (accent ? `<style>:root{--genesis-accent:${accent}}</style>\n` : '')
     + (hasCss ? `<link rel="stylesheet" href="${link('foreground.css')}">\n` : '')
-    + `</head>\n<body>\n<div id="root"></div>\n<script src="${link('foreground.js')}"></script>\n</body>\n</html>\n`;
+    + `</head>\n<body>\n<div id="root"></div>\n<script${split ? ' type="module"' : ''} src="${link('foreground.js')}"></script>\n</body>\n</html>\n`;
 }
 
 /**
@@ -93,7 +100,11 @@ function indexHtml(manifest, hasCss) {
  */
 async function buildForeground(base, foreground, manifest, { outdir, debug }) {
   if ('entry' in foreground) {
-    const files = await bundle(base, 'foreground', path.join(base, foreground.entry), foreground.entry, { outdir, debug });
+    const split = foreground.split === true;
+    const files = await bundle(base, 'foreground', path.join(base, foreground.entry), foreground.entry, { outdir, debug, split });
+    // foreground.css holds the CSS of every module, lazy ones included; esbuild also writes a
+    // chunk's CSS beside it, which nothing links, so it stays out of the bundle.
+    if (split) for (const name of [...files.keys()]) if (/^chunk-[^/]+\.css$/.test(name)) files.delete(name);
     const assets = path.join(base, 'assets');
     if (await stat(assets).then(info => info.isDirectory(), () => false)) {
       for (const name of await listFiles(assets)) {
@@ -102,7 +113,7 @@ async function buildForeground(base, foreground, manifest, { outdir, debug }) {
       }
     }
     requireValue(!files.has(manifest.foreground.entry), `The UI build already writes ${manifest.foreground.entry}`);
-    files.set(manifest.foreground.entry, Buffer.from(indexHtml(manifest, files.has('foreground.css'))));
+    files.set(manifest.foreground.entry, Buffer.from(indexHtml(manifest, files.has('foreground.css'), split)));
     return files;
   }
   runCommand(base, foreground.command, 'build.foreground.command');

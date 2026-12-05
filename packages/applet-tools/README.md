@@ -129,7 +129,7 @@ Runs the same checks, then builds into `--out` (default `<directory>/dist`):
 | `revision/servelets/<serviceId>/` | `servelet.wasm` and `servelet.json` for each local service |
 | `applet-<id>.bundle.json` | The import file that `dev install` sends and that Genesis can import |
 
-The UI is built by `build.foreground.command` in `build.foreground.dir`, for any framework, or by esbuild from `build.foreground.entry`. `--debug` defines `__GENESIS_DEBUG__` in the esbuild outputs. The bundle records the compatibility versions it was built for.
+The UI is built by `build.foreground.command` in `build.foreground.dir`, for any framework, or by esbuild from `build.foreground.entry`; with `build.foreground.split: true` the esbuild UI is an ES module and each dynamic `import()` becomes a `chunk-<hash>.js` file in the bundle. `--debug` defines `__GENESIS_DEBUG__` in the esbuild outputs. The bundle records the compatibility versions it was built for.
 
 A local service names a servelet by id. The tools look for it in `--servelets`, then `$LET_SERVELETS_DIR`, then the `servelets/` folder of the nearest ancestor directory.
 

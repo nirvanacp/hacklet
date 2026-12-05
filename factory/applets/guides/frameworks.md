@@ -29,6 +29,8 @@ The tool bundles `entry` with esbuild into `foreground.js`, as a classic script 
 
 Because the script is classic, top-level `await` does not work. Wrap startup in an async function, as both templates do. Other file types, such as `.jpg` or `.ttf`, need a file in `assets/` referenced by a relative URL.
 
+`"split": true` beside `entry` splits the UI into chunks (off by default). The tool then bundles `foreground.js` as an ES module and loads it with `<script type="module">`, and each dynamic `import()` becomes a `chunk-<hash>.js` file beside it, which the UI loads from the bundle the first time the code runs. Import a screen the first screen does not need, such as a composer or settings, with `import()` (in React, `lazy(() => import("./Compose"))` inside a `Suspense`). CSS of every module, lazy ones included, stays in `foreground.css`.
+
 ### A project build command
 
 ```json
