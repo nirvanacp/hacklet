@@ -260,7 +260,7 @@ These come from `@nirvanacp/let` and describe what the calls send and answer.
 | `list` | `list(options: ListOptions): ListReader` | A keyed list reader. |
 | `one` | `one(options: OneOptions): OneReader` | A single-record reader. |
 | `value` | `value(read: (doc, args?) => T, options?: ValueOptions): ValueReader` | A reader of any JSON value from the document. |
-| `textOf` | `textOf(element, { rendered? }?): string` | The element's text as the `text` take reads it, without layout (see [page control](page-control.md#reads)). `{ rendered: true }` reads `innerText`, which lays out the page on each call. |
+| `textOf` | `textOf(element, { rendered? }?): string` | The element's rendered text, `innerText`, as the `text` take reads it. `{ rendered: false }` reads it without layout, which costs no layout but includes text a stylesheet hides (see [page control](page-control.md#reads)). |
 | `startAgent` | `startAgent(module?: PageModule): void` | Starts the page agent. The generated page script calls it, and applet code does not. |
 | `ListOptions` | `{ root, items, key, read, extent?, more?, virtualized?, dependsOn?, fields?, measure? }` | Options of `list`. |
 | `OneOptions` | `{ root, read, dependsOn?, fields?, measure? }` | Options of `one`. |
