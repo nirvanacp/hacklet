@@ -443,7 +443,7 @@ A watch of the first two shapes whose fields take `value` or `checked` reads aga
 
 | Take | Value |
 | --- | --- |
-| `text` | The rendered text with white space collapsed. |
+| `text` | The element's text with white space collapsed, read without layout (see [page control](page-control.md#reads)). |
 | `ownText` | The element's own text nodes, without its children's text. |
 | `number` | The first number in the text, without thousands separators, or null. |
 | `url` | `href` or `src` as an absolute URL. |

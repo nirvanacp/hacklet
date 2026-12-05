@@ -57,6 +57,8 @@ The applet's routes can use both. A route's `ready` read and a screen's watch ta
 
 A JSON specification also costs the page less while it is watched. The agent lists what it reads: the attributes its selectors match by (`class` for `.name`, `id` for `#name`, the names in `[attr]`) and the attributes its takes read (`href` and `src` for `url`, the named one for `{ attr }`). While every open watch can be listed this way, the page's observer reports only those attributes, and text changes only when a field takes `ownText`. A reader, a `text`, `number`, `visible` or `rect` take, a locator with `text`, `role`, `name` or `record`, and a selector with a quoted value, an escape or a state pseudo-class such as `:hover` or `:checked` cannot be listed, so the page observes every mutation while one of them is open. Prefer an `{ attr }` take over `text` when the site keeps the value in an attribute, such as a timestamp in `datetime` or a count in `aria-label`.
 
+Whatever the reads, a watch observes attribute and text changes only under its roots, its `dependsOn` nodes and its items' `extent` nodes; nodes added and removed are observed in the whole document. A read that depends on anything else, such as a class on `body`, must name it in `dependsOn`, or its changes are not seen.
+
 ## Readers
 
 Every reader is pure and synchronous. It reads its element, the element's descendants and the nodes it names in `extent` or `dependsOn`, and returns a small JSON value of text, numbers, booleans, validated URLs and ids. The second parameter of `read` is the `args` of the read specification, as in `{ reader: "comments", args: { depth: 2 } }`.
