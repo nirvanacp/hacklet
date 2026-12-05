@@ -18,7 +18,7 @@ import type { CommandOptions, CommandResult, ContextHandle, ContextState, Expect
 import { connect, type ConnectOptions, type Genesis } from "./client/session.js";
 import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
 import { createNeeds } from "./router/needs.js";
-import { rowHeights } from "./react/lists.js";
+import { rowHeights, visibleRange } from "./react/lists.js";
 import { createRouter, needsOf, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
 import type { Storage, StorageBatch, StoredDocument } from "./types.js";
 import { handleAt, noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useContextHandle, useGated, useRouterValue, useRouterVersion, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
@@ -627,41 +627,71 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
   const rows = useMemo(() => measured >= 0 ? rowHeights(keys, cols, space, key => heights.get(key), estimateHeight) : [],
     [keys, cols, space, heights, estimateHeight, measured]);
 
+  // Where the list sits in its scroll container, measured on mount and when a size changes, so a
+  // scroll frame reads only the scroll position: no style or layout reads on the scroll path.
+  const view = useRef<ListView>({ scroller: null, offset: 0, height: 0, ready: false });
+
   const update = useCallback(() => {
-    const element = list.current;
-    if (!element) return;
-    const scroller = scrollParent(element);
-    const viewTop = scroller ? scroller.getBoundingClientRect().top : 0;
-    const viewHeight = scroller ? scroller.clientHeight : innerHeight;
-    const top = viewTop - element.getBoundingClientRect().top;
-    let start = 0;
-    let offset = 0;
-    while (start < rows.length && offset + rows[start]! < top) offset += rows[start++]!;
-    let end = start;
-    while (end < rows.length && offset < top + viewHeight) offset += rows[end++]!;
-    const next = { start: Math.max(0, start - overscan), end: Math.min(rows.length, end + overscan) };
+    const at = view.current;
+    if (!at.ready) return;
+    const top = (at.scroller ? at.scroller.scrollTop : scrollY) - at.offset;
+    const next = visibleRange(rows, top, at.height, overscan);
     setRange(current => (current.start === next.start && current.end === next.end ? current : next));
   }, [rows, overscan]);
+  const latest = useRef(update);
 
-  useLayoutEffect(update, [update]);
-
-  useEffect(() => {
+  // Declared before the effect that runs `update`, so a mounting list is measured first. The
+  // list's element and its scroll container are found once per mount.
+  useLayoutEffect(() => {
     const element = list.current;
     if (!element) return;
     const scroller = scrollParent(element);
+    const at = view.current;
+    const measure = () => {
+      const viewTop = scroller ? scroller.getBoundingClientRect().top : 0;
+      at.offset = element.getBoundingClientRect().top - viewTop + (scroller ? scroller.scrollTop : scrollY);
+      at.height = scroller ? scroller.clientHeight : innerHeight;
+    };
+    at.scroller = scroller;
+    measure();
+    at.ready = true;
     let frame = 0;
     const onScroll = () => {
       if (frame) return;
-      frame = requestAnimationFrame(() => { frame = 0; update(); });
+      frame = requestAnimationFrame(() => { frame = 0; latest.current(); });
     };
+    const onResize = () => { measure(); onScroll(); };
     const target: EventTarget = scroller ?? window;
     target.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    // A scroll that ended measures again, for content above the list that moved it unobserved.
+    target.addEventListener("scrollend", onResize, { passive: true });
+    window.addEventListener("resize", onResize);
+    // The list's offset moves when content above it changes height: an element before the list or
+    // before one of its ancestors, or an ancestor between the list and its scroll container. The
+    // view's height follows the container. The observer runs after layout, so measuring there
+    // forces none.
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onResize);
+    if (sizes) {
+      const stop = scroller ?? document.body;
+      for (let node: HTMLElement | null = element; node && node !== stop; node = node.parentElement) {
+        sizes.observe(node);
+        for (let before = node.previousElementSibling; before; before = before.previousElementSibling) sizes.observe(before);
+      }
+      if (scroller) sizes.observe(scroller);
+    }
     return () => {
       cancelAnimationFrame(frame);
+      sizes?.disconnect();
       target.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      target.removeEventListener("scrollend", onResize);
+      window.removeEventListener("resize", onResize);
+      at.ready = false;
     };
+  }, []);
+
+  useLayoutEffect(() => {
+    latest.current = update;
+    update();
   }, [update]);
 
   // Rows report their real heights, so the spacers and the range follow them. Another list's
@@ -731,6 +761,17 @@ const VirtualRow = memo(function VirtualRow({ rowKey, render, estimate, observer
     </div>
   );
 });
+
+/** A virtual list's place in its scroll container (`null` for the page), from its last measure. */
+interface ListView {
+  scroller: HTMLElement | null;
+  /** The list's top below the top of the container's scrolled content, in CSS pixels. */
+  offset: number;
+  /** The visible height of the container. */
+  height: number;
+  /** Measured and listening: false before mount and after unmount. */
+  ready: boolean;
+}
 
 /** The nearest ancestor that scrolls vertically, or null for the page. */
 function scrollParent(element: HTMLElement): HTMLElement | null {

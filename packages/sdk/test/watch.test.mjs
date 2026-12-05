@@ -6,7 +6,7 @@ import { createWatchStore, emptyWatchValue } from "../src/client/watch.ts";
 import { createEntityStore } from "../src/client/entities.ts";
 import { screenPhase, screenWaits } from "../src/react/screen-phase.ts";
 // lists.ts has only type imports.
-import { loadMoreAfter, loadMoreAllowed, rowHeights } from "../src/react/lists.ts";
+import { loadMoreAfter, loadMoreAllowed, rowHeights, visibleRange } from "../src/react/lists.ts";
 
 const URL_A = "https://example.com/a";
 const URL_B = "https://example.com/b";
@@ -366,6 +366,17 @@ describe("lists", () => {
     assert.deepEqual(rowHeights(keys, 2, 8, key => measured.get(key), 120), [148, 98, 120]);
     assert.deepEqual(rowHeights(keys, 1, 8, key => measured.get(key), 120), [100, 140, 120, 90, 120]);
     assert.deepEqual(rowHeights(keys, 3, 0, key => measured.get(key), 120), [140, 90]);
+  });
+
+  test("a virtual list renders the rows that overlap the view, with overscan inside the list", () => {
+    const rows = [100, 100, 100, 100, 100, 100, 100, 100, 100, 100];
+    assert.deepEqual(visibleRange(rows, 0, 250, 0), { start: 0, end: 3 });
+    assert.deepEqual(visibleRange(rows, 250, 250, 0), { start: 2, end: 5 });
+    assert.deepEqual(visibleRange(rows, 250, 250, 1), { start: 1, end: 6 });
+    // The view above the list (content before it) starts at the first row; below, it is past the last.
+    assert.deepEqual(visibleRange(rows, -400, 500, 2), { start: 0, end: 3 });
+    assert.deepEqual(visibleRange(rows, 5000, 500, 2), { start: 8, end: 10 });
+    assert.deepEqual(visibleRange([], 0, 500, 8), { start: 0, end: 0 });
   });
 
   test("load more waits for a list with rows, and after a retry for a new last row", () => {
