@@ -9,6 +9,8 @@ import { screenPhase, screenWaits } from "../src/react/screen-phase.ts";
 import { assignSlots, loadMoreAfter, loadMoreAllowed, rowHeights, visibleRange } from "../src/react/lists.ts";
 // text.ts has no imports and reads nodes through a few fields, so plain objects stand in for the DOM.
 import { hiddenByAttributes, layoutFreeText } from "../src/page/engine/text.ts";
+// debounce.ts has no imports.
+import { debounce, isFirstValue } from "../src/page/engine/debounce.ts";
 
 const URL_A = "https://example.com/a";
 const URL_B = "https://example.com/b";
@@ -454,5 +456,34 @@ describe("layout-free text", () => {
     assert.equal(layoutFreeText(el("div", null, el("pre", null, "a  b\n c"))), "a  b\n c");
     const table = el("table", null, el("tr", null, el("td", null, "1"), el("td", null, "2")), el("tr", null, el("td", null, "3")));
     assert.equal(layoutFreeText(table), "1\t2\n3");
+  });
+});
+
+describe("first value", () => {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  test("a batch scheduled for a first value skips the quiet window; later batches keep it", async () => {
+    let flushes = 0;
+    const batch = debounce(() => { flushes++; }, 150, 1000);
+    batch.schedule(0);
+    await wait(20);
+    assert.equal(flushes, 1);
+    batch.schedule();
+    await wait(40);
+    assert.equal(flushes, 1, "a later value waits for the page to go quiet");
+    await wait(150);
+    assert.equal(flushes, 2);
+    batch.cancel();
+  });
+
+  test("only a list with a record, a set value or an error is a first value", () => {
+    const state = (status, value, records = []) => ({ status, value, records });
+    assert.equal(isFirstValue(state("ready", null), true), false);
+    assert.equal(isFirstValue(state("ready", null, [{ key: "a" }]), true), true);
+    assert.equal(isFirstValue(state("ready", null), false), false);
+    assert.equal(isFirstValue(state("ready", false), false), false);
+    assert.equal(isFirstValue(state("ready", true), false), true);
+    assert.equal(isFirstValue(state("ready", 0), false), true);
+    assert.equal(isFirstValue(state("error", null), true), true);
   });
 });
