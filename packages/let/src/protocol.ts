@@ -304,6 +304,13 @@ export interface GrantEnded {
 /** `push` adds a history entry; `replace` replaces the current one. */
 export type NavigateMode = "push" | "replace";
 
+/**
+ * Whether the page a `context.navigate` leaves shows a link to the URL, as the applet knows it:
+ * `"absent"` lets the shell skip looking for the link and navigate at once. Omitted, the shell
+ * looks as before; an older Genesis ignores the field.
+ */
+export type LinkHint = "absent" | "present";
+
 /** Data of the foreground event `context.navigated`, sent for every committed navigation. */
 export interface ContextNavigated {
   id: string;

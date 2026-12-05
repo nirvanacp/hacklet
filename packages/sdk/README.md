@@ -173,7 +173,7 @@ The host also sends `inputBurst` and `inputRefillMs`, which limit inputs per sec
 | --- | --- |
 | `id`, `state`, `subscribe(listener)` | `state` is `{ id, url, generation, view, bound, loading, index, canGoBack, canGoForward, error }` |
 | `navigation`, `onNavigated(listener)` | The last navigation |
-| `navigate(url, { mode?, sameDocument? })` | Loads a URL on a declared origin. `mode` is `push` (default) or `replace` |
+| `navigate(url, { mode?, sameDocument?, linkHint? })` | Loads a URL on a declared origin. `mode` is `push` (default) or `replace`. `linkHint: "absent"` tells Genesis the page shows no link to the URL, so it skips looking for one; `"present"` says it does; omitted, Genesis looks as before. An older Genesis ignores it |
 | `back(steps?)`, `forward()`, `reload()` | History |
 | `info()` | The page's `url`, `title`, `readyState`, `view`, `scroll` and `viewport` |
 | `read(spec)` | Reads a `ReadSpec` once |
@@ -400,7 +400,7 @@ The `Router`:
 
 | Target | Meaning |
 | --- | --- |
-| `{ url, context?, mode?, sameDocument?, skipGuard? }` | Loads a URL, resolved against the active context's URL. Without `context`, a route's `context` applies from a tab's start page or an overlay screen; elsewhere the active context keeps the navigation in its own history |
+| `{ url, context?, mode?, sameDocument?, linkHint?, skipGuard? }` | Loads a URL, resolved against the active context's URL. `linkHint` is passed to `ContextHandle.navigate`. Without `context`, a route's `context` applies from a tab's start page or an overlay screen; elsewhere the active context keeps the navigation in its own history |
 | `{ screen, params?, mode?, skipGuard? }` | Opens an overlay screen. `mode` is `push` (default), `replace` or `root` |
 
 When the target context already shows that URL and `mode` is `push`, the router selects that context instead of adding a history entry.
