@@ -609,6 +609,8 @@ export interface VirtualListProps {
 const listHeights = new Map<string, Map<string, number>>();
 const LIST_HEIGHTS_MAX = 16;
 const LIST_ROWS_MAX = 2000;
+/** Without `scrollend`, a scroll has ended once no scroll event came for this long. */
+const SCROLL_IDLE_MS = 150;
 
 function keptHeights(id: string | undefined): Map<string, number> {
   if (id === undefined) return new Map();
@@ -670,34 +672,62 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
     measure();
     at.ready = true;
     let frame = 0;
+    // A scroll that ended measures again, for content above the list that moved it unobserved.
+    // Without `scrollend` (older WebViews) the scroll ends once no scroll event came for a while;
+    // the scroll frames themselves read no layout.
+    const scrollEnd = "onscrollend" in window;
+    let idle: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
+      if (!scrollEnd) {
+        clearTimeout(idle);
+        idle = setTimeout(onResize, SCROLL_IDLE_MS);
+      }
       if (frame) return;
       frame = requestAnimationFrame(() => { frame = 0; latest.current(); });
     };
     const onResize = () => { measure(); onScroll(); };
     const target: EventTarget = scroller ?? window;
     target.addEventListener("scroll", onScroll, { passive: true });
-    // A scroll that ended measures again, for content above the list that moved it unobserved.
-    target.addEventListener("scrollend", onResize, { passive: true });
+    if (scrollEnd) target.addEventListener("scrollend", onResize, { passive: true });
     window.addEventListener("resize", onResize);
     // The list's offset moves when content above it changes height: an element before the list or
     // before one of its ancestors, or an ancestor between the list and its scroll container. The
     // view's height follows the container. The observer runs after layout, so measuring there
     // forces none.
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onResize);
+    // An element inserted later before the list or before one of its ancestors moves the list
+    // too: each ancestor's parent is watched for its own children only, and a new element before
+    // the ancestor is observed for size, which reports it once laid out and measures then. A
+    // removed one is an observed element, which the size observer reports as it leaves.
+    const ancestors = new Map<Node, HTMLElement>();
+    const inserted = typeof MutationObserver === "undefined" || !sizes ? null : new MutationObserver(records => {
+      for (const record of records) {
+        const ancestor = ancestors.get(record.target);
+        if (!ancestor) continue;
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && node.compareDocumentPosition(ancestor) & Node.DOCUMENT_POSITION_FOLLOWING) sizes!.observe(node);
+        }
+      }
+    });
     if (sizes) {
       const stop = scroller ?? document.body;
       for (let node: HTMLElement | null = element; node && node !== stop; node = node.parentElement) {
         sizes.observe(node);
         for (let before = node.previousElementSibling; before; before = before.previousElementSibling) sizes.observe(before);
+        if (inserted && node.parentElement) {
+          ancestors.set(node.parentElement, node);
+          inserted.observe(node.parentElement, { childList: true });
+        }
       }
       if (scroller) sizes.observe(scroller);
     }
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(idle);
+      inserted?.disconnect();
       sizes?.disconnect();
       target.removeEventListener("scroll", onScroll);
-      target.removeEventListener("scrollend", onResize);
+      if (scrollEnd) target.removeEventListener("scrollend", onResize);
       window.removeEventListener("resize", onResize);
       at.ready = false;
     };
