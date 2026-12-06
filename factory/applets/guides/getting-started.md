@@ -14,7 +14,7 @@ The tools are tested on macOS; Linux is expected to work; Windows is untested.
 
 ## Install the Genesis developer build
 
-Download `genesis-<version>-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/genesis/releases) and install it on your emulator or device:
+Download `genesis-<version>-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/runtime/releases) and install it on your emulator or device:
 
 ```sh
 adb -s <serial> install genesis-<version>-developer.apk

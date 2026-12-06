@@ -8,7 +8,7 @@
 <br>
 [![Publish](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml)
 [![Latest release](https://img.shields.io/github/v/release/nirvanacp/let?include_prereleases&label=release)](https://github.com/nirvanacp/let/releases)
-[![Genesis 0.3.1](https://img.shields.io/badge/Genesis-0.3.1-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/genesis/releases)
+[![Genesis 0.3.1](https://img.shields.io/badge/Genesis-0.3.1-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/runtime/releases)
 [![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![MIT licence](https://img.shields.io/github/license/nirvanacp/let)](LICENSE)
@@ -17,7 +17,7 @@ Let is a framework for building phone apps on top of websites you already use. Y
 
 You don't need access to the website's code or API. A Let app works with the pages the website already serves.
 
-Let apps run in [Genesis](https://github.com/nirvanacp/genesis), an Android app. Let gives you everything else: the SDK, the build tools, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
+Let apps run in [Genesis](https://github.com/nirvanacp/runtime), an Android app. Let gives you everything else: the SDK, the build tools, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
 
 ## How an app is made
 
@@ -45,7 +45,7 @@ You need:
 
 The tools are tested on macOS. Linux is expected to work. Windows is untested.
 
-1. Install Genesis Dev. Download `genesis-0.3.1-developer.apk` from the [Genesis releases](https://github.com/nirvanacp/genesis/releases) and run `adb -s <serial> install genesis-0.3.1-developer.apk` (`adb devices` lists the serials). Genesis Dev installs beside the regular Genesis app and accepts development installs; the regular app refuses them.
+1. Install Genesis Dev. Download `genesis-0.3.1-developer.apk` from the [Genesis releases](https://github.com/nirvanacp/runtime/releases) and run `adb -s <serial> install genesis-0.3.1-developer.apk` (`adb devices` lists the serials). Genesis Dev installs beside the regular Genesis app and accepts development installs; the regular app refuses them.
 
 2. Create an applet, build it and put it on the device:
 
@@ -237,7 +237,7 @@ Let is in early development. Expect breaking changes until the first stable rele
 
 ## Contributing
 
-Pull requests go to `develop`. Changes to the packages, the tools, the Go library and the guides follow `AGENTS.md` in the [Genesis repository](https://github.com/nirvanacp/genesis). When a change affects what applet or servelet authors can do, update the matching guide in `factory/` in the same pull request. A merge to `main` publishes to npm the packages whose version isn't there yet, and tags the release.
+Pull requests go to `develop`. Changes to the packages, the tools, the Go library and the guides follow `AGENTS.md` in the [Genesis repository](https://github.com/nirvanacp/runtime). When a change affects what applet or servelet authors can do, update the matching guide in `factory/` in the same pull request. A merge to `main` publishes to npm the packages whose version isn't there yet, and tags the release.
 
 ## Licence
 
