@@ -1,6 +1,6 @@
 import { COMPAT } from "./compat.js";
 import type { Context } from "./manifest.js";
-import type { NavigateMode, PageStatus, SavedSession, ViewId } from "./protocol.js";
+import type { LinkHint, NavigateMode, PageStatus, SavedSession, ViewId } from "./protocol.js";
 import { entryKey, matchRoute, type Route } from "./routes.js";
 
 /**
@@ -25,8 +25,12 @@ export type Presentation = "custom" | "website";
 export interface TableRoute extends Route {
   /** The website is shown for this route, whatever the page reports. */
   website?: boolean;
-  /** The applet screen stays for an `error` status and for a `loading` status past its deadline. */
-  onError?: "applet";
+  /**
+   * What an `error` status and a `loading` status past its deadline show. `"applet"`, the
+   * default, keeps the applet screen, which draws its own loading and error states; `"website"`
+   * shows the website.
+   */
+  onError?: "applet" | "website";
 }
 
 /** The fields the coordinator reads: the manifest's origins and contexts, and the router helper's routes and screens. */
@@ -84,6 +88,11 @@ export type CoordinatorEvent =
   | {
     type: "context.navigated"; id: string; url: string; generation: number;
     index: number; size: number; canGoBack: boolean; canGoForward: boolean; sameDocument: boolean; reload: boolean;
+    /**
+     * A step of the page being left while a navigation the router started is open: only the
+     * history position changes, not the view, the URL or the effects.
+     */
+    held?: true;
   }
   | {
     type: "context.page"; id: string; generation: number; view: ViewId; status: PageStatus;
@@ -98,8 +107,11 @@ export type CoordinatorEvent =
   /** Shows the context the person opened a link in, without pinning its website. */
   | { type: "user.showContext"; id: string }
   | { type: "user.done"; id: string }
-  /** `sameDocument` asks the shell to try routing inside the current document first; see `ContextHandle.navigate`. */
-  | { type: "navigate.url"; url: string; context?: string; mode: NavigateMode; sameDocument?: boolean }
+  /**
+   * `sameDocument` asks the shell to try routing inside the current document first; `linkHint`
+   * says whether the page shows a link to `url`. See `ContextHandle.navigate`.
+   */
+  | { type: "navigate.url"; url: string; context?: string; mode: NavigateMode; sameDocument?: boolean; linkHint?: LinkHint }
   | { type: "navigate.screen"; screen: Screen; mode: "push" | "replace" | "root" }
   | { type: "select"; id: string }
   | { type: "back" }
@@ -109,7 +121,7 @@ export type CoordinatorEvent =
 export type CoordinatorEffect =
   | { type: "reveal"; id: string }
   | { type: "cover" }
-  | { type: "context.navigate"; id: string; url: string; mode: NavigateMode; sameDocument?: boolean }
+  | { type: "context.navigate"; id: string; url: string; mode: NavigateMode; sameDocument?: boolean; linkHint?: LinkHint }
   /** Goes back `steps` entries in the context's history (1 when absent). */
   | { type: "context.back"; id: string; steps?: number }
   | { type: "context.reload"; id: string }
@@ -138,9 +150,10 @@ function freshContext(id: string, url: string | null): ContextState {
 /**
  * Presentation of one context. A pin always shows the website, and so does a route marked
  * `website`. Otherwise a URL with a route shows the applet screen while its page is ready, while
- * it loads within the deadline, and on error while a stale page exists within the deadline;
- * everything else shows the website. A route with `onError: "applet"` keeps the applet screen
- * on error and past the deadline, so the applet shows its own error state.
+ * it loads, and on error, so the applet shows its own loading and error states. A route with
+ * `onError: "website"` shows the website instead once a loading page passes its deadline, and
+ * on error unless a stale page exists within the deadline. `auth`, `unsupported` and a URL with
+ * no route show the website.
  */
 export function presentation(context: ContextState, table: Pick<RouteTable, "origins" | "routes">): Presentation {
   if (context.pin !== "none") return "website";
@@ -149,7 +162,7 @@ export function presentation(context: ContextState, table: Pick<RouteTable, "ori
   if (match.kind !== "route") return "website";
   const route = table.routes.find(r => r.id === match.routeId);
   if (route?.website) return "website";
-  const keep = route?.onError === "applet";
+  const keep = route?.onError !== "website";
   const { status, stale, expired } = context.page;
   if (status === "ready") return "custom";
   if (status === "loading") return expired && !keep ? "website" : "custom";
@@ -182,6 +195,10 @@ function apply(state: CoordinatorState, event: CoordinatorEvent, table: RouteTab
     case "context.navigated": {
       const context = state.contexts[event.id];
       if (!context || event.generation < context.generation) return unchanged;
+      if (event.held) {
+        const held = { ...context, index: event.index, size: event.size, canGoBack: event.canGoBack, canGoForward: event.canGoForward };
+        return { state: withContext(state, held), effects };
+      }
       const moved = sameView(context, event.generation, event.url) ? context : newView(context, event.generation, event.url, effects);
       const next = {
         ...moved,
@@ -274,7 +291,11 @@ function apply(state: CoordinatorState, event: CoordinatorEvent, table: RouteTab
     case "navigate.url": {
       const id = event.context ?? state.active;
       if (!state.contexts[id]) return unchanged;
-      effects.push({ type: "context.navigate", id, url: event.url, mode: event.mode, ...(event.sameDocument ? { sameDocument: true } : {}) });
+      effects.push({
+        type: "context.navigate", id, url: event.url, mode: event.mode,
+        ...(event.sameDocument ? { sameDocument: true } : {}),
+        ...(event.linkHint !== undefined ? { linkHint: event.linkHint } : {}),
+      });
       return { state: { ...state, active: id, overlay: [], leaveGuard: null }, effects };
     }
 

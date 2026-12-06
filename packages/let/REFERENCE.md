@@ -81,7 +81,7 @@ console.log("errors" in result ? result.errors : result.value.id);
 | Export | Value | Meaning |
 | --- | --- | --- |
 | `COMPAT` | object, below | The version of every serialized boundary |
-| `FRAMEWORK_VERSION` | `"0.3.0"` | The version of `@nirvanacp/sdk`, `@nirvanacp/applet-tools`, `@nirvanacp/servelet-tools` and the guidance kit. `@nirvanacp/let` has its own version |
+| `FRAMEWORK_VERSION` | `"0.3.1"` | The version of `@nirvanacp/sdk`, `@nirvanacp/applet-tools`, `@nirvanacp/servelet-tools` and the guidance kit. `@nirvanacp/let` has its own version |
 | `LET_VERSION` | `"0.0.2"` | The Let repository version; its release tag `v0.0.2` holds the reusable workflows applets pin |
 | `MANIFEST_SCHEMA_VERSION` | `6` | `COMPAT.manifestSchema` |
 | `BUNDLE_FORMAT` | `3` | `COMPAT.bundleFormat` |
@@ -314,7 +314,7 @@ The validators never throw for bad input. `parseManifest`, `parseSourceManifest`
 
 ## Compatibility
 
-Version 0.0.2. `@nirvanacp/let` has its own version; the SDK and the tools, at `FRAMEWORK_VERSION` 0.3.0, depend on exactly this version. The package has no dependencies.
+Version 0.0.2. `@nirvanacp/let` has its own version; the SDK and the tools, at `FRAMEWORK_VERSION` 0.3.1, depend on exactly this version. The package has no dependencies.
 
 ## Licence
 

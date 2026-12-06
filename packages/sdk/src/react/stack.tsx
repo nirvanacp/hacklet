@@ -12,7 +12,8 @@ import {
 } from "react";
 import type { CoordinatorState } from "@nirvanacp/let";
 import type { CurrentScreen, ScreenTransition, TransitionKind } from "../router/router.js";
-import { createGate, GateContext, requireRouter, setGate, StackScreenContext, useRouterValue, useRuntime, type Gate } from "./runtime.js";
+import { debug } from "../client/debug.js";
+import { createGate, GateContext, logFresh, requireRouter, setGate, StackScreenContext, useRouterValue, useRuntime, visitFields, visitId, visitLog, type Gate } from "./runtime.js";
 
 /**
  * How a screen of a `ScreenStack` shows. `page` fills the stack and covers the screen under it.
@@ -89,7 +90,8 @@ const OVERLAID = new Set<ScreenPresentation>(["sheet", "drawer", "modal", "viewe
  * their presentation. It fills its nearest positioned ancestor.
  */
 export function ScreenStack({ screens, presentations, fallback, className, screenClassName }: ScreenStackProps) {
-  const router = requireRouter(useRuntime().router, "ScreenStack");
+  const runtime = useRuntime();
+  const router = requireRouter(runtime.router, "ScreenStack");
   injectStyle();
   const transition = useRouterValue(router, r => r.transition);
   const revealed = useRouterValue(router, r => r.revealed());
@@ -230,6 +232,25 @@ export function ScreenStack({ screens, presentations, fallback, className, scree
   // Arrange the screens after each commit too, so an element mounted by this render gets its state.
   useLayoutEffect(() => {
     if (!m.playing && !m.change) arrange(m.entries, elements, visibleKeys(m.entries));
+  });
+
+  // The debug log: `screen.shown` at the second animation frame after a visit's screen first committed.
+  const shownVisit = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!debug.on) return;
+    const visit = router.visit();
+    const id = visitId(visit);
+    if (shownVisit.current === id) return;
+    const e = m.entries.find(entry => entry.key === visit.key && !entry.leaving);
+    if (!e) return;
+    shownVisit.current = id;
+    const screen = e.screen;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const log = visitLog(runtime, visit);
+      log.shownAs = log.phase;
+      debug.add("screen.shown", { ...visitFields(router, screen, visit, Date.now()), phase: log.phase });
+      logFresh(router, screen, visit, log, true);
+    }));
   });
 
   return <div ref={root} className={className ? `nv-stack ${className}` : "nv-stack"} onClickCapture={onClickCapture}>

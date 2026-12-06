@@ -14,12 +14,14 @@ import {
 import { createRoot } from "react-dom/client";
 import type { ActionResult, ActivityLevel, FilesPick, GrantKind, GrantResult, Locator, ReadSpec } from "@nirvanacp/let";
 import type { PickedFile } from "./client/actions.js";
-import type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
+import type { CommandOptions, CommandResult, ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 import { connect, type ConnectOptions, type Genesis } from "./client/session.js";
 import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
-import { createRouter, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
+import { createNeeds } from "./router/needs.js";
+import { assignSlots, rowHeights, visibleRange } from "./react/lists.js";
+import { createRouter, needsOf, type CurrentScreen, type NavigateTarget, type Router, type RouterOptions, type RouteStatus, type ScreenTransition } from "./router/router.js";
 import type { Storage, StorageBatch, StoredDocument } from "./types.js";
-import { noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useGated, useRouterValue, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
+import { handleAt, noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useContextHandle, useGated, useRouterValue, useRouterVersion, useRuntime, type Registry, type Runtime } from "./react/runtime.js";
 
 /**
  * `@nirvanacp/sdk/react`: React bindings over the client. Every hook reads the client of the
@@ -28,7 +30,7 @@ import { noSubscribe, requireRouter, RuntimeContext, StackScreenContext, useGate
 
 
 export function GenesisProvider({ genesis, router, children }: { genesis: Genesis; router?: Router | null; children?: ReactNode }) {
-  const runtime = useMemo<Runtime>(() => ({ genesis, router: router ?? null, watches: createRegistry(), scroll: new Map() }), [genesis, router]);
+  const runtime = useMemo<Runtime>(() => ({ genesis, router: router ?? null, watches: createRegistry(), scroll: new Map(), entities: genesis.entities, needs: (router && needsOf(router)) ?? createNeeds(), visits: new Map() }), [genesis, router]);
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
 }
 
@@ -76,33 +78,12 @@ export async function mount(element: ReactNode, options: MountOptions = {}): Pro
 
 // ---- Contexts -----------------------------------------------------------------------------------
 
-/** The router's version, so a hook re-renders on its changes; 0 without a router. */
-function useRouterVersion(router: Router | null): number {
-  return useSyncExternalStore(useGated(router ? router.subscribe : noSubscribe), () => router?.version ?? 0);
-}
-
-/**
- * The context a hook reads: the given one, else the router's active context, else the first. It
- * re-renders only when the active context changes, not on every router change.
- */
-function useContextHandle(contextId?: string): ContextHandle {
-  const { genesis, router } = useRuntime();
-  const follows = contextId === undefined && router !== null;
-  const active = useSyncExternalStore(useGated(follows ? router.subscribe : noSubscribe), () => router?.state.active);
-  return genesis.context(contextId ?? active);
-}
-
 function sameScreen(a: CurrentScreen | null, b: CurrentScreen | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   if (a.key !== b.key || a.id !== b.id || a.context !== b.context || a.overlay !== b.overlay || a.index !== b.index) return false;
   const keys = Object.keys(a.params);
   return keys.length === Object.keys(b.params).length && keys.every(key => a.params[key] === b.params[key]);
-}
-
-/** The context handle a call uses: the given one, else the active one at call time. */
-function handleAt(runtime: Runtime, contextId?: string): ContextHandle {
-  return runtime.genesis.context(contextId ?? runtime.router?.state.active);
 }
 
 /** A context's state, the active context by default. */
@@ -151,11 +132,11 @@ const EMPTY = emptyWatchValue();
 export function useWatch<V = unknown, R = unknown>(id: string, spec: ReadSpec, options: WatchOptions & { context?: string } = {}): WatchValue<V, R> {
   const { watches } = useRuntime();
   const handle = useContextHandle(options.context);
-  const json = JSON.stringify([spec, options.when ?? null, options.persist === true]);
+  const json = JSON.stringify([spec, options.when ?? null, options.persist === true, options.entity ?? null]);
   const [watch, setWatch] = useState<Watch | null>(null);
   useEffect(() => {
-    const [parsedSpec, when, persist] = JSON.parse(json) as [ReadSpec, WatchOptions["when"] | null, boolean];
-    const opened = handle.watch(id, parsedSpec, { ...(when ? { when } : {}), ...(persist ? { persist } : {}) });
+    const [parsedSpec, when, persist, entity] = JSON.parse(json) as [ReadSpec, WatchOptions["when"] | null, boolean, WatchOptions["entity"] | null];
+    const opened = handle.watch(id, parsedSpec, { ...(when ? { when } : {}), ...(persist ? { persist } : {}), ...(entity ? { entity } : {}) });
     const remove = watches.add(handle.id, opened);
     setWatch(opened);
     return () => {
@@ -198,21 +179,24 @@ export function useRecord<R = unknown>(watchId: string, key: string, contextId?:
   return useSyncExternalStore(useGated(subscribe), () => watches.get(handle.id, watchId)?.get().records[key] as R | undefined);
 }
 
-export interface CommandOptions {
-  target?: Locator;
-  expect?: Expect;
-  navigates?: boolean;
-  timeoutMs?: number;
-}
-
 /**
  * Runs a page module command in a context, the active one at call time by default. The promise
- * never rejects; identical pending calls share it.
+ * never rejects and settles within the command's deadline. Prefer `useBoundedCommand`.
  */
 export function useCommand<A = unknown, T = unknown>(name: string, contextId?: string) {
   const runtime = useRuntime();
   return useCallback((args?: A, options?: CommandOptions): Promise<ActionResult & { value?: T }> =>
     handleAt(runtime, contextId).invoke<T>(name, args, options), [runtime, name, contextId]);
+}
+
+/**
+ * Runs a page module command in a context, the active one at call time by default, and answers
+ * `done`, `failed` or `retry` within its deadline. The promise never rejects.
+ */
+export function useBoundedCommand<A = unknown, T = unknown>(name: string, contextId?: string) {
+  const runtime = useRuntime();
+  return useCallback((args?: A, options?: CommandOptions): Promise<CommandResult<T>> =>
+    handleAt(runtime, contextId).command<T>(name, args, options), [runtime, name, contextId]);
 }
 
 /** The inputs that have not settled in a context, only those on `target` when given; for optimistic display. */
@@ -585,9 +569,9 @@ function entryUrl(router: Router, screen: CurrentScreen | null): string {
 // ---- Virtual list -------------------------------------------------------------------------------
 
 export interface VirtualListProps {
-  /** The rows' keys in order, such as a list watch's `order`. */
+  /** The rows' keys in order, such as a list watch's `order`; in grid mode, the cells' keys, filling rows left to right. */
   keys: readonly string[];
-  /** A row's expected height in pixels, used until the row has been measured. */
+  /** A row's expected height in pixels, used until the row has been measured; in grid mode, of one row of cells. */
   estimateHeight: number;
   /**
    * Renders one row. Keep it stable (`useCallback`) and let the row read its own record with
@@ -597,18 +581,36 @@ export interface VirtualListProps {
   /** Rows rendered beyond each edge of the visible area; 8 by default. */
   overscan?: number;
   className?: string;
+  /** Grid mode: this many cells per row, equal widths. Default 1 (a list). */
+  columns?: number;
+  /** Grid mode: the gap between cells and between rows, in CSS pixels. Default 0. */
+  gap?: number;
   /**
    * Names the list, such as `"saved"` or `"feed:" + tab`. A named list keeps its measured row
    * heights when it unmounts, so going Back to it restores the same scroll position even when
    * rows differ in height. Without an id, heights are measured again on every mount.
    */
   id?: string;
+  /**
+   * Recycles row elements: the rendered rows sit in a pool of slots, and a row scrolled out gives
+   * its slot, with its DOM and its component instances, to the row scrolled in, instead of one
+   * being unmounted and the other mounted. Rows keep their `data-key`. Off by default.
+   *
+   * Only for rows without state of their own: a recycled row's components, and their hooks'
+   * state and effects, carry over to the next key shown in the slot, and its elements may move
+   * within the list. Rows that hold internal state, such as playing media, an open menu, a text
+   * field or a `useState`, should not use it; neither should rows whose `renderItem` result
+   * changes type between keys, which mounts afresh anyway.
+   */
+  recycle?: boolean;
 }
 
 /** Measured row heights of named lists, kept across mounts. The oldest list is dropped first. */
 const listHeights = new Map<string, Map<string, number>>();
 const LIST_HEIGHTS_MAX = 16;
 const LIST_ROWS_MAX = 2000;
+/** Without `scrollend`, a scroll has ended once no scroll event came for this long. */
+const SCROLL_IDLE_MS = 150;
 
 function keptHeights(id: string | undefined): Map<string, number> {
   if (id === undefined) return new Map();
@@ -624,55 +626,122 @@ function keptHeights(id: string | undefined): Map<string, number> {
  * A long list that renders only the rows near the visible area, with spacers for the rest. It
  * scrolls with its nearest scrolling ancestor, such as a `ScrollMemory` container, or the page.
  * Rows are measured once rendered and skip their painting while off screen
- * (`content-visibility: auto`).
+ * (`content-visibility: auto`). With `columns` above 1 it is a grid: keys fill rows of equal-width
+ * cells left to right, and a row is as tall as its tallest cell.
  */
-export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, className, id }: VirtualListProps) {
+export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, className, id, columns = 1, gap = 0, recycle = false }: VirtualListProps) {
   const list = useRef<HTMLDivElement>(null);
+  // With `recycle`, the slot each shown row (a key, or a grid row's index) holds.
+  const slots = useRef<ReadonlyMap<string, number>>(new Map());
   // The heights of the list `id` names now: a mounted list given another id reads that list's.
   const heights = useMemo(() => keptHeights(id), [id]);
-  const [range, setRange] = useState(() => ({ start: 0, end: Math.min(keys.length, overscan * 2 + 16) }));
+  const cols = Math.max(1, Math.floor(columns));
+  const space = cols > 1 ? Math.max(0, gap) : 0;
+  const [range, setRange] = useState(() => ({ start: 0, end: Math.min(Math.ceil(keys.length / cols), overscan * 2 + 16) }));
   const [measured, setMeasured] = useState(0);
-  const heightOf = useCallback((key: string) => heights.get(key) ?? estimateHeight, [heights, estimateHeight]);
+  // The height of each row, again whenever a measured height changes (`measured`).
+  const rows = useMemo(() => measured >= 0 ? rowHeights(keys, cols, space, key => heights.get(key), estimateHeight) : [],
+    [keys, cols, space, heights, estimateHeight, measured]);
+
+  // Where the list sits in its scroll container, measured on mount and when a size changes, so a
+  // scroll frame reads only the scroll position: no style or layout reads on the scroll path.
+  const view = useRef<ListView>({ scroller: null, offset: 0, height: 0, ready: false });
 
   const update = useCallback(() => {
-    const element = list.current;
-    if (!element) return;
-    const scroller = scrollParent(element);
-    const viewTop = scroller ? scroller.getBoundingClientRect().top : 0;
-    const viewHeight = scroller ? scroller.clientHeight : innerHeight;
-    const top = viewTop - element.getBoundingClientRect().top;
-    let start = 0;
-    let offset = 0;
-    while (start < keys.length && offset + heightOf(keys[start]!) < top) offset += heightOf(keys[start++]!);
-    let end = start;
-    while (end < keys.length && offset < top + viewHeight) offset += heightOf(keys[end++]!);
-    const next = { start: Math.max(0, start - overscan), end: Math.min(keys.length, end + overscan) };
+    const at = view.current;
+    if (!at.ready) return;
+    const top = (at.scroller ? at.scroller.scrollTop : scrollY) - at.offset;
+    const next = visibleRange(rows, top, at.height, overscan);
     setRange(current => (current.start === next.start && current.end === next.end ? current : next));
-  }, [keys, heightOf, overscan]);
+  }, [rows, overscan]);
+  const latest = useRef(update);
 
-  useLayoutEffect(update, [update, measured]);
-
-  useEffect(() => {
+  // Declared before the effect that runs `update`, so a mounting list is measured first. The
+  // list's element and its scroll container are found once per mount.
+  useLayoutEffect(() => {
     const element = list.current;
     if (!element) return;
     const scroller = scrollParent(element);
-    let frame = 0;
-    const onScroll = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => { frame = 0; update(); });
+    const at = view.current;
+    const measure = () => {
+      const viewTop = scroller ? scroller.getBoundingClientRect().top : 0;
+      at.offset = element.getBoundingClientRect().top - viewTop + (scroller ? scroller.scrollTop : scrollY);
+      at.height = scroller ? scroller.clientHeight : innerHeight;
     };
+    at.scroller = scroller;
+    measure();
+    at.ready = true;
+    let frame = 0;
+    // A scroll that ended measures again, for content above the list that moved it unobserved.
+    // Without `scrollend` (older WebViews) the scroll ends once no scroll event came for a while;
+    // the scroll frames themselves read no layout.
+    const scrollEnd = "onscrollend" in window;
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const onScroll = () => {
+      if (!scrollEnd) {
+        clearTimeout(idle);
+        idle = setTimeout(onResize, SCROLL_IDLE_MS);
+      }
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; latest.current(); });
+    };
+    const onResize = () => { measure(); onScroll(); };
     const target: EventTarget = scroller ?? window;
     target.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    if (scrollEnd) target.addEventListener("scrollend", onResize, { passive: true });
+    window.addEventListener("resize", onResize);
+    // The list's offset moves when content above it changes height: an element before the list or
+    // before one of its ancestors, or an ancestor between the list and its scroll container. The
+    // view's height follows the container. The observer runs after layout, so measuring there
+    // forces none.
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onResize);
+    // An element inserted later before the list or before one of its ancestors moves the list
+    // too: each ancestor's parent is watched for its own children only, and a new element before
+    // the ancestor is observed for size, which reports it once laid out and measures then. A
+    // removed one is an observed element, which the size observer reports as it leaves.
+    const ancestors = new Map<Node, HTMLElement>();
+    const inserted = typeof MutationObserver === "undefined" || !sizes ? null : new MutationObserver(records => {
+      for (const record of records) {
+        const ancestor = ancestors.get(record.target);
+        if (!ancestor) continue;
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && node.compareDocumentPosition(ancestor) & Node.DOCUMENT_POSITION_FOLLOWING) sizes!.observe(node);
+        }
+      }
+    });
+    if (sizes) {
+      const stop = scroller ?? document.body;
+      for (let node: HTMLElement | null = element; node && node !== stop; node = node.parentElement) {
+        sizes.observe(node);
+        for (let before = node.previousElementSibling; before; before = before.previousElementSibling) sizes.observe(before);
+        if (inserted && node.parentElement) {
+          ancestors.set(node.parentElement, node);
+          inserted.observe(node.parentElement, { childList: true });
+        }
+      }
+      if (scroller) sizes.observe(scroller);
+    }
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(idle);
+      inserted?.disconnect();
+      sizes?.disconnect();
       target.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      if (scrollEnd) target.removeEventListener("scrollend", onResize);
+      window.removeEventListener("resize", onResize);
+      at.ready = false;
     };
+  }, []);
+
+  useLayoutEffect(() => {
+    latest.current = update;
+    update();
   }, [update]);
 
   // Rows report their real heights, so the spacers and the range follow them. Another list's
-  // heights get their own observer, which measures the rendered rows again.
+  // heights get their own observer, which measures the rendered rows again. The heights of one
+  // frame render once: the next animation frame.
+  const measuredFrame = useRef(0);
   const observer = useMemo(() => typeof ResizeObserver === "undefined" ? null : new ResizeObserver(entries => {
     let changed = false;
     for (const entry of entries) {
@@ -683,19 +752,67 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
       heights.set(key, height);
       changed = true;
     }
-    if (changed) setMeasured(count => count + 1);
+    if (changed && !measuredFrame.current) {
+      measuredFrame.current = requestAnimationFrame(() => {
+        measuredFrame.current = 0;
+        setMeasured(count => count + 1);
+      });
+    }
   }), [heights]);
-  useEffect(() => () => observer?.disconnect(), [observer]);
+  useEffect(() => () => {
+    observer?.disconnect();
+    cancelAnimationFrame(measuredFrame.current);
+    measuredFrame.current = 0;
+  }, [observer]);
 
+  const end = Math.min(range.end, rows.length);
   let before = 0;
-  for (let i = 0; i < range.start && i < keys.length; i++) before += heightOf(keys[i]!);
+  for (let i = 0; i < range.start && i < rows.length; i++) before += rows[i]!;
   let after = 0;
-  for (let i = Math.min(range.end, keys.length); i < keys.length; i++) after += heightOf(keys[i]!);
+  for (let i = end; i < rows.length; i++) after += rows[i]!;
+  const shown: ReactNode[] = [];
+  if (recycle) {
+    const ids = cols === 1 ? keys.slice(range.start, end) : Array.from({ length: Math.max(0, end - range.start) }, (_, i) => String(range.start + i));
+    const held = assignSlots(slots.current, ids);
+    slots.current = held;
+    if (cols === 1) {
+      for (const key of ids) {
+        shown.push(<VirtualRow key={`slot:${held.get(key)}`} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />);
+      }
+    } else {
+      for (let row = range.start; row < end; row++) {
+        shown.push(
+          <div key={`slot:${held.get(String(row))}`} style={{
+            display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, columnGap: space,
+            alignItems: "start", paddingBottom: row < rows.length - 1 ? space : 0,
+          }}>
+            {keys.slice(row * cols, (row + 1) * cols).map((key, cell) =>
+              <VirtualRow key={`cell:${cell}`} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+          </div>,
+        );
+      }
+    }
+  } else if (cols === 1) {
+    for (const key of keys.slice(range.start, end)) {
+      shown.push(<VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />);
+    }
+  } else {
+    for (let row = range.start; row < end; row++) {
+      shown.push(
+        <div key={`row:${row}`} style={{
+          display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, columnGap: space,
+          alignItems: "start", paddingBottom: row < rows.length - 1 ? space : 0,
+        }}>
+          {keys.slice(row * cols, (row + 1) * cols).map(key =>
+            <VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+        </div>,
+      );
+    }
+  }
   return (
     <div ref={list} className={className}>
       <div style={{ height: before }} aria-hidden="true" />
-      {keys.slice(range.start, range.end).map(key =>
-        <VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+      {shown}
       <div style={{ height: after }} aria-hidden="true" />
     </div>
   );
@@ -711,15 +828,28 @@ const VirtualRow = memo(function VirtualRow({ rowKey, render, estimate, observer
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element || !observer) return;
+    // A recycled row shows another key in the same element: observing it again measures that key
+    // even when its height is the last key's. Without recycling a row keeps its key.
     observer.observe(element);
     return () => observer.unobserve(element);
-  }, [observer]);
+  }, [observer, rowKey]);
   return (
     <div ref={ref} data-key={rowKey} style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${estimate}px` }}>
       {render(rowKey)}
     </div>
   );
 });
+
+/** A virtual list's place in its scroll container (`null` for the page), from its last measure. */
+interface ListView {
+  scroller: HTMLElement | null;
+  /** The list's top below the top of the container's scrolled content, in CSS pixels. */
+  offset: number;
+  /** The visible height of the container. */
+  height: number;
+  /** Measured and listening: false before mount and after unmount. */
+  ready: boolean;
+}
 
 /** The nearest ancestor that scrolls vertically, or null for the page. */
 function scrollParent(element: HTMLElement): HTMLElement | null {
@@ -748,11 +878,17 @@ export function useAppResume(callback: () => void) {
 }
 
 export { createRouter } from "./router/router.js";
-export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouteStatus, ScreenTransition, TransitionKind } from "./router/router.js";
-export type { ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
+export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouterVisit, RouteStatus, ScreenTransition, TransitionKind } from "./router/router.js";
+export type { CommandOptions, CommandOutcome, CommandResult, ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
 export type { Genesis } from "./client/session.js";
 export { watchStatus } from "./client/watch.js";
 export { useScreenActive } from "./react/runtime.js";
 export { ScreenStack, SheetHost } from "./react/stack.js";
+export { useScreenData } from "./react/screen-data.js";
+export { useEntity } from "./react/entities.js";
+export { useLoadMore } from "./react/load-more.js";
+export type { LoadMore, LoadMoreState } from "./react/load-more.js";
+export type { EntitySpec } from "./client/entities.js";
+export type { ScreenData, ScreenDataOptions, ScreenPhase, ScreenWatch } from "./react/screen-data.js";
 export type { ScreenPresentation, ScreenStackProps, SheetHostProps } from "./react/stack.js";
 export type { DataStatus, WatchValue } from "./client/watch.js";

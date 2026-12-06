@@ -135,6 +135,9 @@ const stop = stories.subscribe(() => {
 | `truncated` | The list has more items than the read keeps. |
 | `complete` | For a reader with a "more" link: false while the page offers more. |
 | `view` | The page the data was read from. |
+| `bound` | The value was read from the page the context is on, or is going to: false for kept copies, values kept on the phone, and while nothing has been read. |
+
+When the context starts a navigation (`navigate`, `back`, `forward`), every watch of the context shows at once what belongs to the page it goes to: the kept copy of that history entry, `stale`, or an empty `loading` value. Reads that the page being left still sends update only its own kept copy, and the first read of the new page makes the value `bound`. A navigation that commits nowhere new shows the page's own value again.
 
 Records keep their object identity while their data is unchanged, so a UI can compare them by reference.
 
@@ -163,6 +166,7 @@ A website the applet covers does not need to draw, so Genesis runs it at one of 
 | Resting | Timers and drawing are paused; the network and the page's state stay | The rest of the time |
 
 - Every call, input and navigation wakes the page first, so an action works on the first tap. Nothing in the applet has to wake a page.
+- With a router, the page of the active context is also held while its route loads, while a navigation the router started is open, and while the shown screen's `useScreenData` waits for a required watch with no bound data, until the read has data or `emptyWhen` proves the page empty, and while its `waitWhen` returns true. A screen whose required watch is a list must pass `emptyWhen`: without it an empty list is `fresh` and its page stays held while the screen is in front. The hold lasts past the readiness deadline, because a page that rests stops reading and the screen would never fill. One visit of a screen is held awake for at most 30 seconds, and `running` after that.
 - A watch on a resting page still delivers the changes the website makes, up to about a second late.
 - Contexts start one after another, the one on screen first (see [navigation](navigation.md#contexts-start-one-after-another)). A call to a context that has not started starts it at once.
 - Page module code must not depend on `requestAnimationFrame`, `IntersectionObserver`, `document.hidden` or short timers outside a call: a resting page does not run them on time.
@@ -350,6 +354,24 @@ const login = await hn.submit(css("form[action=login]"), {
 
 The client waits up to `limits.actionTimeoutMs` for the destination to bind. A destination that matches `url` and passes `read` is `observed`; one that matches `notUrl` is `failed` `REJECTED`; anything else is `unknown`. Without `expect`, an input that navigates answers `unknown`. Pass `navigates: true` on an input that leaves the page but is not `submit`, such as a click on a link.
 
+### Bounded commands
+
+`command(name, args?, options?)`, and `useBoundedCommand` in React, run a page module command and answer what a screen acts on:
+
+| Outcome | Meaning |
+| --- | --- |
+| `done` | The page ran the command; `value` is what it returned. |
+| `failed` | The page refused it (`code` says why), or it was cancelled (`CANCELLED`). |
+| `retry` | Nothing is known to have happened; the user may try again. `code` is `NOT_READY` or `CONTEXT_REPLACED` (the page was not there), `UNKNOWN` (it may have run) or `DEADLINE` (no answer in time). |
+
+The promise never rejects and settles within `deadlineMs`, at most and by default `limits.actionTimeoutMs`; an answer after that is ignored. `onNavigate: "retry"` runs a command that did not reach the page, because the page was not ready or was replaced, again on the next bound page within the deadline; the default `"cancel"` answers `retry` at once. A `NOT_READY` page that becomes ready without a new document does not run it again: the call waits for its deadline and answers `retry`. A command that reached the page is never sent twice. `invoke` and `useCommand` keep their `ActionResult` and take the same options; one cut short by the deadline answers `unknown` with `DEADLINE`.
+
+```tsx
+const loadMore = useBoundedCommand("loadMore");
+const result = await loadMore(undefined, { deadlineMs: 5000 });
+if (result.outcome === "failed") showError(result.message);
+```
+
 ## Edge cases
 
 | Situation | What happens |
@@ -367,7 +389,7 @@ The client waits up to `limits.actionTimeoutMs` for the destination to bind. A d
 | The website changes many rows at once | The agent batches changes and splits large patches. |
 | A patch is lost or out of order | The client asks for a fresh snapshot. |
 | The user goes Back | The watch shows its earlier copy as stale until the new snapshot. |
-| The page never binds | The router shows the website after `limits.documentReadyMs`, or the applet's error screen with `onError: "applet"`. |
+| The page never binds | The router shows the applet's error screen after `limits.documentReadyMs`, or the website with `onError: "website"`. |
 | The website needs sign-in | A route with `requiresAccount` reports `auth`; protected fields are never read or written. |
 | A link leads to an undeclared origin | No agent runs there; the page shows as the website. |
 | The applet UI reloads | Every context gets `reset`, and watches open again when the contexts bind. |

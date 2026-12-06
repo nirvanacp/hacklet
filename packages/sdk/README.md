@@ -16,7 +16,7 @@ The package has four entry points:
 ## Install
 
 ```sh
-npm install @nirvanacp/sdk@0.3.0 --save-exact
+npm install @nirvanacp/sdk@0.3.1 --save-exact
 ```
 
 React is an optional peer dependency (`react` and `react-dom` 19.3.1 or a later 19.x). Only `@nirvanacp/sdk/react` needs it. The package is an ES module with TypeScript types and depends only on `@nirvanacp/let`.
@@ -127,6 +127,8 @@ genesis.ready();
 | `contextIds` | The context ids, in manifest order |
 | `context(id?)` | A `ContextHandle`, the first context by default. An unknown id throws `NOT_FOUND` |
 | `forgetCached(contextId?)` | Forgets the page values Genesis keeps to show before a page reads, for one context or all |
+| `entities` | The `EntityStore` of records filed by watches with `entity: { kind, key? }`; the newest record of each entity, up to `ENTITIES_MAX` (2000), in memory only. `forget()` clears it |
+| `setActiveContext(id)` | Tells Genesis the context the applet shows now, which it never discards; the router calls it, and an applet without the router calls it once at start and on each switch. Sent only where `limits.discard` is true. A discarded context becomes unbound and loading, and its watches keep their data, stale, until its page binds again |
 | `website` | `state.shown` (the context whose website shows, or null), `show(contextId)`, `hide()`, `subscribe(listener)`, and `on(event, listener)` for `viewWebsite`, `done` and `showContext` |
 | `onBack(handler)` | Handles Android Back. The latest handler runs first, and the first that returns true consumes Back. When none does, Genesis leaves the applet. Handlers must answer at once |
 | `leave()` | Leaves the applet, after a Back the applet consumed to ask the user first |
@@ -171,7 +173,7 @@ The host also sends `inputBurst` and `inputRefillMs`, which limit inputs per sec
 | --- | --- |
 | `id`, `state`, `subscribe(listener)` | `state` is `{ id, url, generation, view, bound, loading, index, canGoBack, canGoForward, error }` |
 | `navigation`, `onNavigated(listener)` | The last navigation |
-| `navigate(url, { mode?, sameDocument? })` | Loads a URL on a declared origin. `mode` is `push` (default) or `replace` |
+| `navigate(url, { mode?, sameDocument?, linkHint? })` | Loads a URL on a declared origin. `mode` is `push` (default) or `replace`. `linkHint: "absent"` tells Genesis the page shows no link to the URL, so it skips looking for one; `"present"` says it does; omitted, Genesis looks as before. An older Genesis ignores it |
 | `back(steps?)`, `forward()`, `reload()` | History |
 | `info()` | The page's `url`, `title`, `readyState`, `view`, `scroll` and `viewport` |
 | `read(spec)` | Reads a `ReadSpec` once |
@@ -185,7 +187,8 @@ The host also sends `inputBurst` and `inputRefillMs`, which limit inputs per sec
 | `select(target, { values?, labels? })`, `check(target, checked)`, `submit(target)` | Form inputs |
 | `attachFiles(target, files, { via? })` | Gives picked files to a file input, or drops or pastes them (`via`: `input`, `drop` or `paste`) |
 | `run(steps, { until?, navigates?, expect?, deadlineMs?, timeoutMs? })` | Runs several steps in order |
-| `invoke(command, args?, { target?, expect?, navigates?, timeoutMs? })` | Runs a command of the page module |
+| `invoke(command, args?, { target?, expect?, navigates?, deadlineMs?, onNavigate? })` | Runs a command of the page module, settled within `deadlineMs` |
+| `command(command, args?, options?)` | As `invoke`, answering `done`, `failed` or `retry`; never rejects, never outlives its deadline |
 | `call(op, args?, options?)` | Sends any page operation |
 | `pending(target?)`, `subscribePending(listener)`, `cancel()` | Inputs still under way |
 | `allow(kind)`, `onGrantEnded(listener)` | One-time grants, below |
@@ -225,8 +228,11 @@ A watch keeps a read up to date as the page changes. `context.watch(id, spec, op
 | `stale` | The value comes from an earlier page or from the persisted copy |
 | `idle` | The watch is not reading because the URL does not match `when` |
 | `error`, `view`, `updatedAt` | The last error, the page view, and the time of the last update |
+| `bound` | The value was read from the page the context is on or is going to; false for earlier copies, persisted values and before the first read. A watch opened while a navigation is under way never presents the page being left |
 
-`when` is a list of URL guards (`{ pattern, query? }`); the watch reads only on matching pages. `persist: true` keeps the last value on the phone for up to 7 days and shows it, marked stale, when the applet starts again. Opening the same id with another specification fails with `CONFLICT`. At most 32 watches may be open.
+A navigation of the context (`navigate`, `back`, `forward`) makes every watch show what belongs to the page it goes to at once: that history entry's earlier copy, stale, or an empty `loading` value, until the new page's first read.
+
+`when` is a list of URL guards (`{ pattern, query? }`); the watch reads only on matching pages. `persist: true` keeps the last value on the phone for up to 7 days and shows it, marked stale, when the applet starts again. `entity: { kind, key? }` files each record the watch presents in `genesis.entities`, under its record key or its field `key`; a `one` read is filed only with `key`. Opening the same id with another specification fails with `CONFLICT`. At most 32 watches may be open.
 
 `watchStatus(value)` turns a `WatchValue` into a `DataStatus`: `empty`, `loading`, `fresh`, `stale` or `failed`. `createWatchStore` and `emptyWatchValue` are the store the hooks use.
 
@@ -352,6 +358,7 @@ router.subscribe(() => console.log(router.screen()));
 | `screens` | Overlay screens: applet screens with no website page |
 | `account` | `{ signedIn: ReadSpec, signInUrl?: (url) => string \| null }`. `signedIn` reads a value that names the account while signed in, a falsy value while signed out, and `null` when the page shows neither |
 | `decide(context, route)` | Replaces the default presentation rule; returns `custom` or `website` |
+| `navigation` | `"load"` (default) or `"inPage"`: the `navigation` of every route that sets none |
 | `viewTransitions` | Cross-fades screen changes with View Transitions, where the engine has them and the user has not asked for reduced motion. Off by default |
 
 A `RouterRoute`:
@@ -364,7 +371,8 @@ A `RouterRoute`:
 | `ready?` | A read; the page is ready once its value is truthy. Without it, a bound page is ready |
 | `requiresAccount?` | The page reports `auth` while `account.signedIn` is falsy, and the router opens `signInUrl` |
 | `website?` | Always shows the website for this route |
-| `onError?: "applet"` | Keeps the applet screen on an error, or while loading past its deadline |
+| `onError?: "applet" \| "website"` | What an error, or a page loading past its deadline, shows: the applet screen (`"applet"`, the default) or the website |
+| `navigation?: "load" \| "inPage"` | How `navigate({ url })` reaches a same-origin page of this route: `"inPage"` asks the website to route in its page, where `limits.inPageNavigation` is true, and reloads a page that then fails or misses its deadline once. `RouterOptions.navigation` is the default of every route; `"load"` when unset. `sameDocument` on the call wins |
 
 The `Router`:
 
@@ -376,13 +384,14 @@ The `Router`:
 | `presentation(contextId?)` | `custom` or `website` |
 | `revealed()` | The context whose website shows, or null |
 | `navigate(target)` | Below |
-| `select(contextId)` | Switches tabs. Selecting the shown tab returns it to its start page, or, when it is already there, calls the `onScrollToTop` listeners |
+| `select(contextId)` | Switches tabs. Selecting the shown tab first takes back an open push or replace of it, as Back does; then it returns the tab to its start page, or, when it is already there, calls the `onScrollToTop` listeners |
 | `back()` | In-app Back, below |
 | `reload(contextId?)` | Reloads a context |
 | `viewWebsite(contextId?)`, `done(contextId?)` | Shows a context's website until `done` |
 | `setLeaveGuard(message)` | Asks for confirmation before Back or a navigation leaves the current screen; `null` clears it |
 | `onConfirmLeave(handler)` | Replaces the default `confirm()` prompt with `(message, leave) => void` |
 | `onScrollToTop(listener)`, `onDone(listener)` | Each listener receives the context id |
+| `visit()` | `{ key, startedAt, from }` of the shown screen's visit: `from` is `navigate`, `select`, `back`, `page` (the website moved) or `start` |
 | `destroy()` | Closes the router's watches and handlers |
 
 ### Navigating
@@ -391,7 +400,7 @@ The `Router`:
 
 | Target | Meaning |
 | --- | --- |
-| `{ url, context?, mode?, sameDocument?, skipGuard? }` | Loads a URL, resolved against the active context's URL. Without `context`, a route's `context` applies from a tab's start page or an overlay screen; elsewhere the active context keeps the navigation in its own history |
+| `{ url, context?, mode?, sameDocument?, linkHint?, skipGuard? }` | Loads a URL, resolved against the active context's URL. `linkHint` is passed to `ContextHandle.navigate`. Without `context`, a route's `context` applies from a tab's start page or an overlay screen; elsewhere the active context keeps the navigation in its own history |
 | `{ screen, params?, mode?, skipGuard? }` | Opens an overlay screen. `mode` is `push` (default), `replace` or `root` |
 
 When the target context already shows that URL and `mode` is `push`, the router selects that context instead of adding a history entry.
@@ -419,7 +428,7 @@ When none of these applies, Android Back leaves the applet. In-app `back()` neve
 
 ### Presentation
 
-By default a context shows the applet's screen when its URL matches a route and its page is ready or still loading within its deadline. It shows the website when no route matches, when the route says `website`, when the user chose View website, or when the page fails or stays loading past its deadline (unless `onError: "applet"`).
+By default a context shows the applet's screen when its URL matches a route and its page is ready or still loading within its deadline. It shows the website when no route matches, when the route says `website`, when the user chose View website, or, for a route with `onError: "website"`, when the page fails or stays loading past its deadline. Otherwise the applet screen stays and draws its own loading and error states.
 
 ## API: `@nirvanacp/sdk/react`
 
@@ -432,7 +441,10 @@ By default a context shows the applet's screen when its URL matches a route and 
 | `useWatch(id, spec, { when?, persist?, context? })` | Opens a watch and returns its `WatchValue`. Until the watch opens it returns an empty `loading` value |
 | `useWatchStatus(id, spec, options?)` | The watch's `DataStatus` |
 | `useRecord(watchId, key, contextId?)` | One record of an open list watch; re-renders only when that record changes |
+| `useEntity(kind, key)` | The newest record of an entity filed by a watch with `entity`, from any context; re-renders only when it changes |
+| `useScreenData({ watches, select, emptyWhen?, waitWhen?, seed?, context? })` | Opens a screen's watches and returns `{ phase, data, refreshing, error }`: `phase` is `auth`, `fresh`, `empty`, `error`, `stale`, `seed` or `loading`, the first that applies. A visit of the screen that reached `fresh` stays `fresh` while the page reads again. While it is in front and a required watch has no bound data, and `emptyWhen` has not proven the page empty, or while `waitWhen(values)` returns true because the page still owes the screen something although every required watch is bound, the router holds the page (so a screen whose required watch is a list must pass `emptyWhen`; without it an empty list is `fresh` and stays held), also past the readiness deadline: awake for at most 30 s per visit, then `running` |
 | `useCommand(name, contextId?)` | `(args, options) => Promise<ActionResult & { value? }>` that runs a page module command. It never rejects |
+| `useBoundedCommand(name, contextId?)` | `(args, options) => Promise<CommandResult>` with `outcome` `done`, `failed` or `retry`, settled within `deadlineMs` (default and maximum `limits.actionTimeoutMs`). `onNavigate: "retry"` runs a command that did not reach the page again on the next bound page |
 | `usePending(target?, contextId?)` | The inputs under way, for a target or all |
 | `useRouter()` | A `RouterView`: `active`, `screen`, `revealed`, `status`, `presentation`, `state`, `navigate`, `back`, `select`, `reload`, `viewWebsite`, `done`, `setLeaveGuard` and `onConfirmLeave`. Throws without a router |
 | `useRecords(collection, { storage? })` | `{ records, loading, error, put(key, value, expectedRevision?), remove(key), commit(batch) }` over `genesis.storage`. Writes are checked against revisions and run one at a time per key |
@@ -443,7 +455,8 @@ By default a context shows the applet's screen when its URL matches a route and 
 | `useFilePicker()` | `{ files, pick(options), remove(id), clear() }`; releases the files on unmount |
 | `useScrollMemory()` | A ref callback that saves an element's scroll position per screen and restores it, trying for up to 10 s. It keeps 64 positions |
 | `ScrollMemory` | A `div` that uses `useScrollMemory` |
-| `VirtualList({ keys, estimateHeight, renderItem, overscan?, className?, id? })` | Renders only the rows near the viewport; `overscan` is 8 by default |
+| `VirtualList({ keys, estimateHeight, renderItem, overscan?, className?, id?, columns?, gap?, recycle? })` | Renders only the rows near the viewport; `overscan` is 8 by default. `columns` above 1 lays the keys out as a grid whose rows are as tall as their tallest cell, `gap` pixels apart. `recycle` (off by default) reuses a scrolled-out row's elements and component instances for the row scrolled in; only for rows without state of their own, such as playing media or a `useState` |
+| `useLoadMore(command, { deadlineMs?, context?, args?, isDone?, after? }?)` | `{ state, load }` for a command that loads a list's next page: `state` is `idle`, `loading`, `failed` or `done`; `load()` runs one bounded call at a time; with `after` (the list's last key, or `null` while it is empty or not `fresh`) it skips an empty list and does not repeat a `retry` until the last row changes; a navigation or the screen leaving resets it |
 | `useAppResume(callback)` | Runs `callback` when the applet resumes and when the user leaves a website with Done |
 | `createRouter`, `watchStatus` | Re-exported |
 
@@ -484,7 +497,7 @@ Calls reject with a `GenesisError` whose `code` is one of the codes listed in `@
 
 ## Compatibility
 
-Version 0.3.0 works with Genesis 0.3.0. An applet must depend on exactly the version its tools check, and `let-applet check` fails with `APPLET_INCOMPATIBLE` when the installed SDK differs. Genesis refuses a bundle built for another protocol or page control API version.
+Version 0.3.1 works with Genesis 0.3.1. An applet must depend on exactly the version its tools check, and `let-applet check` fails with `APPLET_INCOMPATIBLE` when the installed SDK differs. Genesis refuses a bundle built for another protocol or page control API version.
 
 ## Licence
 

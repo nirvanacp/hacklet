@@ -29,6 +29,12 @@ export interface WatchValue<V = unknown, R = unknown> {
    * an earlier visit shows, marked `stale`, with the time it was read, until the page's snapshot.
    */
   updatedAt: number | null;
+  /**
+   * The value was read from the page the context is on or going to: its `view` has the current
+   * generation and `entryKey(view.url)` equals the expected URL's. False for kept copies, for
+   * values from the phone and while nothing has been read.
+   */
+  bound: boolean;
 }
 
 /** What the caller does after `emit`: `resync` means a patch could not be applied and a fresh snapshot is needed. */
@@ -40,8 +46,14 @@ export interface WatchStore {
   emit(event: PageEmitEvent): EmitResult;
   /** A committed navigation of the context. */
   navigated(navigation: ContextNavigated): void;
+  /** The context is going to `url` (an intent started), or to nowhere new (`null`: it ended without a commit). */
+  expect(url: string | null, index?: number): void;
+  /** The URL of the copy kept for the history entry at `index`, or null without one. */
+  keptUrl(index: number): string | null;
   /** The context's document is gone. */
   gone(error: ErrorBody): void;
+  /** The host discarded the page: the data stays, stale, and the watch loads until the restored page's snapshot. */
+  discarded(): void;
   /** The watch could not be opened. */
   failed(error: ErrorBody): void;
   /** Forgets the stream, so the next snapshot starts it again; the data stays. */
@@ -126,7 +138,7 @@ const EMPTY_RECORDS: Readonly<Record<string, unknown>> = Object.freeze(Object.cr
 export function emptyWatchValue(): WatchValue {
   return {
     status: "loading", idle: false, stale: false, value: null, order: EMPTY_ORDER, records: EMPTY_RECORDS,
-    error: null, truncated: false, complete: undefined, view: null, updatedAt: null,
+    error: null, truncated: false, complete: undefined, view: null, updatedAt: null, bound: false,
   };
 }
 
@@ -150,7 +162,13 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
   /** The stream position of the last applied message; null until a snapshot starts it. */
   let stream: { generation: number; n: number; seq: number } | null = null;
   /** The context's current history entry, from the last committed navigation. */
-  let entry: { index: number; url: string } | null = null;
+  let entry: { index: number; url: string; generation: number } | null = null;
+  /**
+   * The page the context is going to, from `expect`, until a navigation commits; `url` is null
+   * when only its history index is known. `shown` is the value presented meanwhile, a kept copy
+   * or an empty value, while `current` goes on following the page being left.
+   */
+  let expected: { url: string | null; shown: WatchValue | null } | null = null;
   /** The last ready data per history index, validated by URL. */
   const history = new Map<number, Data>();
   /** The URL the current data belongs to. */
@@ -221,7 +239,7 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
         : { ...emptyWatchValue(), status: "error", error: body.error ?? null, view: event.view };
     }
     return {
-      status: "ready", idle: false, stale: false, error: null,
+      status: "ready", idle: false, stale: false, error: null, bound: false,
       value: list ? null : keep(current.value, body.value ?? null),
       order, records,
       truncated: body.truncated === true,
@@ -255,7 +273,7 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
   }
 
   return {
-    get: () => held ?? current,
+    get: () => expected?.shown ?? held ?? current,
     subscribe(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -277,47 +295,73 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
         }
         // Otherwise a kept value fills in only until the page's own stream starts, and stays stale.
         if (stream || (current.status === "ready" && !current.stale)) return "ignored";
-        set({ ...snapshot(event, event.data as WatchSnapshot), stale: true });
+        set({ ...snapshot(event, event.data as WatchSnapshot), stale: true, bound: false });
         return "applied";
       }
       if (kind === "patch") {
         if (!stream || stream.generation !== view.generation || stream.n !== view.n || seq !== stream.seq + 1) return "resync";
         stream.seq = seq;
         set(patch(event.data as WatchPatch));
+        arrived(view);
         return "applied";
       }
       if (stream && stream.generation === view.generation && seq <= stream.seq) return "ignored";
       stream = { generation: view.generation, n: view.n, seq };
-      set(kind === "snapshot" ? snapshot(event, event.data as WatchSnapshot) : status(event, event.data as WatchStatus));
+      const next = kind === "snapshot" ? snapshot(event, event.data as WatchSnapshot) : status(event, event.data as WatchStatus);
+      set({ ...next, bound: !next.stale && bound(view) });
+      arrived(view);
       return "applied";
     },
 
-    navigated(navigation) {
-      for (const index of [...history.keys()]) {
-        const kept = history.get(index)!;
-        const keptUrl = kept.view?.url ?? null;
-        if (index >= navigation.size || (index === navigation.index && !sameUrl(keptUrl, navigation.url))) history.delete(index);
-      }
-      entry = { index: navigation.index, url: navigation.url };
-      returned = null;
-      if (navigation.sameDocument) {
-        // The agent sends a snapshot for the new view; until then the data belongs to the old one.
-        if (!sameUrl(url, navigation.url)) restore(navigation);
+    expect(target, index) {
+      if (target === null && index === undefined) {
+        // The navigation ended without a commit: the page being left is presented again.
+        if (expected === null) return;
+        expected = null;
+        announce();
         return;
       }
-      stream = null;
-      if (sameUrl(url, navigation.url)) {
-        // The same URL in a new document, such as a reload: the data stays, stale, until it sends a snapshot.
-        set({ ...current, status: "loading", error: null, stale: hasData(current) });
-      } else {
-        restore(navigation);
-        returned = history.get(navigation.index) ?? null;
+      const presented = url ?? entry?.url ?? null;
+      if (target !== null && sameUrl(target, presented)) {
+        if (expected === null) return;
+        expected = null;
+        announce();
+        return;
       }
+      // The presented value is filed under its history entry, as a commit would.
+      remember();
+      let kept = index === undefined ? undefined : history.get(index);
+      if (kept && target !== null && !sameUrl(kept.view?.url, target)) kept = undefined;
+      const shown: WatchValue = kept
+        ? { ...emptyWatchValue(), ...kept, status: "loading", stale: true, bound: false }
+        : emptyWatchValue();
+      const before = expected?.shown ?? held ?? current;
+      expected = { url: target, shown };
+      if (!same(shown, before)) announce();
+    },
+
+    keptUrl(index) {
+      return history.get(index)?.view?.url ?? null;
+    },
+
+    navigated(navigation) {
+      // The expected page arrived, or another one did: either way the committed page is presented.
+      const wasExpected = expected !== null;
+      const own = held ?? current;
+      expected = null;
+      commit(navigation);
+      // The presented value changed even when the commit left the store's own value as it was.
+      if (wasExpected && (held ?? current) === own) announce();
     },
 
     gone(error) {
       stream = null;
-      set({ ...current, status: "error", error, stale: hasData(current) });
+      set({ ...current, status: "error", error, stale: hasData(current), bound: false });
+    },
+
+    discarded() {
+      stream = null;
+      set({ ...current, status: "loading", error: null, stale: hasData(current), bound: false });
     },
 
     failed(error) {
@@ -329,12 +373,12 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
     },
 
     at(navigation) {
-      entry = { index: navigation.index, url: navigation.url };
+      entry = { index: navigation.index, url: navigation.url, generation: navigation.generation };
     },
 
     reopened() {
       stream = null;
-      if (hasData(current)) set({ ...current, status: "loading", error: null, stale: true });
+      if (hasData(current)) set({ ...current, status: "loading", error: null, stale: true, bound: false });
     },
 
     takeReturned() {
@@ -347,6 +391,11 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
     forget(all) {
       history.clear();
       returned = null;
+      // A kept copy presented for the expected page goes too.
+      if (expected?.shown && hasData(expected.shown)) {
+        expected = { ...expected, shown: emptyWatchValue() };
+        announce();
+      }
       if (!all) return;
       url = null;
       set(emptyWatchValue());
@@ -369,6 +418,51 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
       prepared = { body, base, records: changed ? Object.freeze(out) : base };
     },
   };
+
+  /**
+   * Whether a read of `view` comes from the page the context is on or going to: the current
+   * generation, and the expected URL or the committed entry's. While a page is expected, a read of
+   * the committed one updates only its own value, which `expect(null)` presents again.
+   */
+  function bound(view: ViewId): boolean {
+    if (entry && view.generation < entry.generation) return false;
+    if (expected?.url && sameUrl(view.url, expected.url)) return true;
+    return !entry || sameUrl(view.url, entry.url);
+  }
+
+  /**
+   * A read of the expected page ends the wait: its value is presented. A read of the page being
+   * left only updates that page's own value and history copy.
+   */
+  function arrived(view: ViewId) {
+    if (!expected || expected.url === null || !sameUrl(view.url, expected.url)) return;
+    expected = null;
+    announce();
+  }
+
+  /** Moves the store to a committed navigation's entry. */
+  function commit(navigation: ContextNavigated) {
+    for (const index of [...history.keys()]) {
+      const kept = history.get(index)!;
+      const keptUrl = kept.view?.url ?? null;
+      if (index >= navigation.size || (index === navigation.index && !sameUrl(keptUrl, navigation.url))) history.delete(index);
+    }
+    entry = { index: navigation.index, url: navigation.url, generation: navigation.generation };
+    returned = null;
+    if (navigation.sameDocument) {
+      // The agent sends a snapshot for the new view; until then the data belongs to the old one.
+      if (!sameUrl(url, navigation.url)) restore(navigation);
+      return;
+    }
+    stream = null;
+    if (sameUrl(url, navigation.url)) {
+      // The same URL in a new document, such as a reload: the data stays, stale, until it sends a snapshot.
+      set({ ...current, status: "loading", error: null, stale: hasData(current), bound: false });
+    } else {
+      restore(navigation);
+      returned = history.get(navigation.index) ?? null;
+    }
+  }
 
   /** Shows the history copy of the entry, marked stale, or nothing until the page's snapshot arrives. */
   function restore(navigation: ContextNavigated) {
@@ -432,5 +526,5 @@ function reuseOne(previous: Readonly<Record<string, unknown>>, next: Record<stri
 function same(a: WatchValue, b: WatchValue) {
   return a.status === b.status && a.idle === b.idle && a.stale === b.stale && a.value === b.value
     && a.order === b.order && a.records === b.records && a.error === b.error && a.truncated === b.truncated
-    && a.complete === b.complete && a.view === b.view;
+    && a.complete === b.complete && a.view === b.view && a.bound === b.bound;
 }

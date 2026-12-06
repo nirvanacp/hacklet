@@ -13,9 +13,9 @@ const table = {
   ],
   routes: [
     { id: "home", pattern: "/", screen: "feed", context: "primary" },
-    { id: "item", pattern: "/item", query: ["id"], screen: "item" },
+    { id: "item", pattern: "/item", query: ["id"], screen: "item", onError: "website" },
     { id: "user", pattern: "/user", query: ["id"], screen: "user" },
-    { id: "submit", pattern: "/submit", screen: "post", context: "post" },
+    { id: "submit", pattern: "/submit", screen: "post", context: "post", onError: "website" },
     { id: "account", pattern: "/news", query: ["account"], screen: "me", context: "me" },
     { id: "news", pattern: "/news", screen: "feed" },
   ],
@@ -235,6 +235,24 @@ describe("races and rules", () => {
     assert.deepEqual(s.page("primary", "/item?id=2", "ready"), [{ type: "cover" }], "a late ready page still wins");
   });
 
+  test("a held navigation moves only the history position", () => {
+    const s = session();
+    s.commit("primary", "/");
+    s.page("primary", "/", "ready");
+    const before = s.context();
+    const effects = s.send({
+      type: "context.navigated", id: "primary", url: `${HN}/item?id=1`, generation: 2, index: 1, size: 2,
+      canGoBack: true, canGoForward: false, sameDocument: false, reload: false, held: true,
+    });
+    assert.deepEqual(effects, []);
+    const after = s.context();
+    assert.equal(after.url, before.url);
+    assert.equal(after.generation, before.generation);
+    assert.deepEqual(after.page, before.page);
+    assert.equal(after.deadline, before.deadline);
+    assert.deepEqual([after.index, after.size, after.canGoBack, after.canGoForward], [1, 2, true, false]);
+  });
+
   test("a page before its navigation is applied, and the navigation joins it", () => {
     const s = session();
     s.commit("primary", "/");
@@ -282,6 +300,17 @@ describe("races and rules", () => {
     assert.equal(s.shown(), "custom");
     s.send({ type: "deadline", id: "primary", token: schedule.token });
     assert.equal(s.shown(), "website");
+  });
+
+  test("a route without onError keeps the applet screen past the deadline and on error", () => {
+    const s = session();
+    const [schedule] = s.commit("primary", "/user?id=1").filter(effect => effect.type === "schedule");
+    assert.deepEqual(s.send({ type: "deadline", id: "primary", token: schedule.token }), []);
+    assert.equal(s.context().page.expired, true);
+    assert.equal(s.shown(), "custom");
+    assert.deepEqual(s.page("primary", "/user?id=1", "error"), []);
+    assert.equal(s.shown(), "custom");
+    assert.deepEqual(s.page("primary", "/user?id=1", "auth"), [{ type: "reveal", id: "primary" }], "auth still shows the website");
   });
 
   test("a ready page that loads again after the deadline gets a new deadline", () => {

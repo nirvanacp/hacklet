@@ -129,7 +129,7 @@ A reader that throws puts its watch in `status: "error"` with the thrown message
 
 A route's `ready` reader is the page's positive evidence: return `true` only when the content the screen reads is there. Until then the route is `loading`, and the screen shows its skeleton. Return `true` for an empty page only when the page itself says there is nothing, such as an empty results container or a "No results" message.
 
-When the site shows its own failure text, throw an `Error` with that text from the `ready` reader. The route's status becomes `error`, and `status().error.message` carries the site's text, so a screen with `onError: "applet"`, or one still showing the last copy, can show it ([presentation](presentation.md#errors)); otherwise the router shows the website, where the user reads the same text. Returning `false` instead leaves the route `loading` until the deadline.
+When the site shows its own failure text, throw an `Error` with that text from the `ready` reader. The route's status becomes `error`, and `status().error.message` carries the site's text, so the screen can show it ([presentation](presentation.md#errors)); with `onError: "website"` and no last copy shown, the router shows the website, where the user reads the same text. Returning `false` instead leaves the route `loading` until the deadline.
 
 ```ts
 "ready.results": value(doc => {

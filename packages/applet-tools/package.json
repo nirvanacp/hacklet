@@ -1,6 +1,6 @@
 {
   "name": "@nirvanacp/applet-tools",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "MIT",
   "homepage": "https://www.nirvana.computer",
   "type": "module",
@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@nirvanacp/let": "0.0.2",
-    "@nirvanacp/servelet-tools": "0.3.0",
+    "@nirvanacp/servelet-tools": "0.3.1",
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
   },
