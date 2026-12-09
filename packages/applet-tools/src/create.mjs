@@ -122,6 +122,26 @@ export function createAppData(genesis: Genesis): AppData {
     },
   };
 }
+
+/**
+ * Resolves once \`store\` has items, such as the persisted copy Genesis replays at start, or after
+ * \`ms\`, whichever comes first. The renderer reports its first frame after it, so the first frame
+ * Genesis shows has the cached rows when there are any instead of flashing a loading state.
+ */
+export function cachedOrAfter<R>(store: FeedStore<R>, ms = 150): Promise<void> {
+  return new Promise(resolve => {
+    if (store.getSnapshot().items.length > 0) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      stop();
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    const stop = store.subscribe(() => {
+      if (store.getSnapshot().items.length > 0) done();
+    });
+  });
+}
 `;
 
 const DATA_PRESENTATION = `import type { RouterOptions } from "@nirvanacp/sdk/router";
@@ -155,7 +175,10 @@ export interface RendererInput {
   data: AppData;
 }
 
-/** Draws the UI into \`root\` and calls \`genesis.ready()\` after its first frame; the returned function removes it. */
+/**
+ * Draws the UI into \`root\` and calls \`genesis.ready()\` after its first frame, once the cached
+ * copy is drawn or 150 ms have passed (\`cachedOrAfter\`); the returned function removes it.
+ */
 export type Renderer = (root: HTMLElement, input: RendererInput) => () => void;
 `;
 
@@ -213,6 +236,7 @@ const REACT_APP = `import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Genesis } from "@nirvanacp/sdk";
 import { GenesisProvider, ScreenStack } from "@nirvanacp/sdk/react";
+import { cachedOrAfter, type AppData } from "../data";
 import type { Renderer } from "../view/renderer";
 import { Home } from "../screens/home";
 import { DataContext } from "./data";
@@ -220,11 +244,11 @@ import { DataContext } from "./data";
 /** Each screen id's component. A URL without a route shows the website itself, so only routed screens render. */
 const SCREENS = { home: Home };
 
-/** Reports the first painted frame; the shell then shows the UI. */
-function Ready({ genesis }: { genesis: Genesis }) {
+/** Reports the first painted frame once the cached copy is drawn or 150 ms have passed; the shell then shows the UI. */
+function Ready({ genesis, data }: { genesis: Genesis; data: AppData }) {
   useLayoutEffect(() => {
-    requestAnimationFrame(() => requestAnimationFrame(() => genesis.ready()));
-  }, [genesis]);
+    void cachedOrAfter(data.links).then(() => requestAnimationFrame(() => requestAnimationFrame(() => genesis.ready())));
+  }, [genesis, data]);
   return null;
 }
 
@@ -235,7 +259,7 @@ export const render: Renderer = (root, { genesis, router, data }) => {
     <GenesisProvider genesis={genesis} router={router}>
       <DataContext.Provider value={data}>
         <ScreenStack screens={SCREENS} />
-        <Ready genesis={genesis} />
+        <Ready genesis={genesis} data={data} />
       </DataContext.Provider>
     </GenesisProvider>,
   );
@@ -278,6 +302,7 @@ export function Home() {
 `;
 
 const VANILLA_APP = `import type { FeedSnapshot } from "@nirvanacp/sdk/data";
+import { cachedOrAfter } from "../data";
 import type { Link } from "../shared/types";
 import type { Renderer } from "../view/renderer";
 
@@ -324,8 +349,8 @@ export const render: Renderer = (root, { genesis, router, data }) => {
   };
   const stops = [router.subscribe(draw), data.links.subscribe(draw)];
   draw();
-  // Reports the first layout; the shell then shows the UI.
-  genesis.ready();
+  // Reports the first layout once the cached copy is drawn or 150 ms have passed; the shell then shows the UI.
+  void cachedOrAfter(data.links).then(() => genesis.ready());
   return () => {
     for (const stop of stops) stop();
     root.replaceChildren();
