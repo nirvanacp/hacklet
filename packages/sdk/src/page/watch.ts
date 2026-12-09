@@ -86,7 +86,10 @@ export interface Watches {
    */
   resync(id?: string, kept?: PageRecord[]): void;
   closeAll(): void;
-  /** The element of one record of a list watch: `null` without such a watch, `undefined` when the record is not on the page. */
+  /**
+   * The element of one record of a list watch: `null` without such a watch, `undefined` when the
+   * record is not on the page. Throws `INVALID_ARGUMENT` for a feed's watch, whose records have no element.
+   */
   record(id: string, key: string): Element | null | undefined;
   /** Processes pending changes now, so records reach the client before an action's result. */
   flush(): void;
@@ -657,6 +660,9 @@ export function createWatches(host: WatchHost): Watches {
     },
     record(id, key) {
       const watch = watches.get(id);
+      if (watch?.compiled.kind === "feed") {
+        throw new PageError("INVALID_ARGUMENT", `The watch ${id} reads a feed, and feed records have no element on the page: a record locator finds only a list() watch's records. Locate the element with css, role or text, or in a page module command`);
+      }
       if (!watch || watch.compiled.kind !== "list") return null;
       const compiled = watch.compiled;
       const known = watch.elements.get(key);

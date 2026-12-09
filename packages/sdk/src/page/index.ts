@@ -3,7 +3,7 @@
  * next to the page agent; the generated page script calls `startAgent` with it. Importing this
  * entry does not touch the DOM.
  */
-export { definePageModule, feed, list, one, value, FEED_KEYS_MAX, FEED_PUBLISH_BYTES_MAX, FEED_RECORDS_MAX, NET_BODY_MAX } from "./module.js";
+export { definePageModule, feed, list, one, value, FEED_KEYS_MAX, FEED_PUBLISH_BYTES_MAX, FEED_RECORD_BYTES_MAX, FEED_RECORDS_MAX, NET_BODY_MAX } from "./module.js";
 export type {
   BlockRule,
   BlockType,
