@@ -20,6 +20,10 @@
     "./page": {
       "types": "./dist/types/page/index.d.ts",
       "default": "./dist/page.js"
+    },
+    "./data": {
+      "types": "./dist/types/data/index.d.ts",
+      "default": "./dist/data.js"
     }
   },
   "scripts": {

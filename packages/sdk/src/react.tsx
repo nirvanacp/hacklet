@@ -888,6 +888,7 @@ export { useScreenData } from "./react/screen-data.js";
 export { useEntity } from "./react/entities.js";
 export { useLoadMore } from "./react/load-more.js";
 export type { LoadMore, LoadMoreState } from "./react/load-more.js";
+export { useStore } from "./react/store.js";
 export type { EntitySpec } from "./client/entities.js";
 export type { ScreenData, ScreenDataOptions, ScreenPhase, ScreenWatch } from "./react/screen-data.js";
 export type { ScreenPresentation, ScreenStackProps, SheetHostProps } from "./react/stack.js";
