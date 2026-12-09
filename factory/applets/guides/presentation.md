@@ -74,7 +74,7 @@ export function cachedOrAfter(store: FeedStore, ms = 150): Promise<void> {
 }
 ```
 
-The renderer calls `void cachedOrAfter(data.home).then(() => requestAnimationFrame(() => requestAnimationFrame(() => genesis.ready())))` after it mounts, so the first frame Genesis shows has the cached rows when there are any.
+The renderer calls `void cachedOrAfter(data.home).then(() => requestAnimationFrame(() => requestAnimationFrame(() => genesis.ready())))` after it mounts, so the first frame Genesis shows has the cached rows when there are any. The `create` templates do this: `cachedOrAfter` is in `src/data/index.ts`.
 
 A screen reads its feed with `useStore` in React, or `subscribe` and `getSnapshot` in any other renderer. A `FeedSnapshot` has one of four statuses:
 

@@ -72,7 +72,7 @@ If `start` throws, every feed that has not published yet fails with "The page mo
 | --- | --- |
 | `shape` | `"list"` (the default): keyed records in order, written with `publish`. `"value"`: one JSON value, written with `set`. |
 | `keyed` | One state per entity, such as one thread per post id. The module writes `page.feed(name, key)`, and a watch reads `{ reader: name, key }`. |
-| `persist` | Says that the applet's watches of this feed open with `persist`, so Genesis replays the last copy, marked stale, at the next start. The declaration does nothing by itself: the data layer's `feedStore` must pass `persist: true` too. |
+| `persist` | Says that the applet's watches of this feed open with `persist`, so Genesis replays the last copy, marked stale, at the next start. The declaration does nothing by itself: the data layer's `feedStore` must pass `persist: true` too, and `check` warns when the two disagree. |
 | `max` | List feeds only: the most records the feed keeps, a positive integer. The default is `FEED_RECORDS_MAX` (150). |
 
 ### Publishing
@@ -100,7 +100,7 @@ A keyed feed's entity key is usually the site's id too, such as a thread's post 
 | --- | --- | --- |
 | Records in a list feed | `max`, default `FEED_RECORDS_MAX` (150) | Records are dropped from the end, or from the start after a merge |
 | JSON of one publish or one value | `FEED_PUBLISH_BYTES_MAX` (200,000 bytes) | As above for a list; `set` throws |
-| JSON of one record | 48,000 bytes | The record is dropped, with a console warning |
+| JSON of one record | `FEED_RECORD_BYTES_MAX` (48,000 bytes) | The record is dropped, with a console warning |
 | Entity keys of a keyed feed | `FEED_KEYS_MAX` (50) | The key used longest ago is forgotten |
 | One tapped response body | `NET_BODY_MAX` (4 MiB) | The response is not delivered; the debug log notes it |
 
@@ -310,17 +310,17 @@ Keep the module's code in three framework-free folders:
 | `src/shared/` | Feed names, record types and small pure helpers that both the module and the data layer import. |
 | `src/data/` | The data layer: feed stores, derived stores, writes and presentation. It runs in the UI, but imports no UI framework. |
 
-`src/page.ts` is the module entry that `build.page` names. `check` fails with `DATA_LAYER_INVALID` when a file under `src/page`, `src/shared` or `src/data` imports a UI framework (React, Preact, Vue, Svelte, Solid, Lit, Angular and others, or `@nirvanacp/sdk/react`), or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`). The renderer imports the data layer; nothing in these folders imports the renderer. See [patterns](patterns.md#layout).
+`src/page.ts` is the module entry that `build.page` names. `check` fails with `DATA_LAYER_INVALID` when `src/page.ts` itself or a file under `src/page`, `src/shared` or `src/data` imports a UI framework (React, Preact, Vue, Svelte, Solid, Lit, Angular and others, or `@nirvanacp/sdk/react`), or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`). The renderer imports the data layer; nothing in these folders imports the renderer. See [patterns](patterns.md#layout).
 
 ## What `check` enforces
 
 `let-applet check` bundles the module with esbuild, imports it in Node and checks it before the build.
 
 - The default export must come from `definePageModule`, or the check fails with `PAGE_MODULE_INVALID`. `definePageModule` rejects names that do not match `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`, readers not made with `feed`, `value`, `list` or `one`, a `feed` `max` that is not a positive integer, commands that are not functions, and a `start` that is not a function.
-- It warns about each `list()` and `one()` reader, about a `page.feed("name")` call whose literal name no `feed()` reader declares, about a reader with an `async` function, and when the page script is over 100 KiB gzip.
+- It warns about each `list()` and `one()` reader, about a `page.feed("name")` call whose literal name no `feed()` reader declares, about a feed whose `persist` differs from a `feedStore(context, name, { persist })` call with a literal name or `FEEDS.name`, about a reader with an `async` function, and when the page script is over 100 KiB gzip.
 - Each of the module's own files is checked line by line, skipping comments and the contents of strings. A line fails with `PAGE_MODULE_INVALID` when it:
   - imports a UI framework or `@nirvanacp/sdk/react`;
-  - calls `fetch` or uses `XMLHttpRequest` ("page modules make no network calls"). The tap reads the page's own responses without either;
+  - calls `fetch` or uses `XMLHttpRequest` ("page modules issue no requests of their own (they may copy the website's own responses with page.net.tap)"). `page.net.tap` reads the page's own responses without either and passes the check;
   - calls `eval` or uses `new Function`;
   - reads `document.cookie`, or uses `localStorage`, `sessionStorage` or `indexedDB` ("page modules keep no storage");
   - reaches the website's JavaScript (`wrappedJSObject`, `unsafeWindow`, `cloneInto`, `exportFunction`, `__reactFiber`, `__reactProps`, `__vue__`, `__NEXT_DATA__`, `__NUXT__` and similar). Reading the text of `<script id="__NEXT_DATA__">` by a selector stays allowed;

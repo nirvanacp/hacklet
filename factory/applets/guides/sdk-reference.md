@@ -170,7 +170,7 @@ The builders return the plain objects the protocol uses, so a locator written by
 | `css` | `css(selector, options?)` | `{ css }` |
 | `role` | `role(name, accessibleName?, options?)` | `{ role, name? }` |
 | `text` | `text(value, options?)` | `{ text }`. Add `{ exact: true }` to match the whole text. |
-| `record` | `record(watchId, key, selector?)` | The element of one record of an open DOM list watch (`{ list, key, fields }` or a `list` reader), optionally narrowed by `selector`. Feed records have no element; a command finds its target from the arguments. |
+| `record` | `record(watchId, key, selector?)` | The element of one record of an open DOM list watch (`{ list, key, fields }` or a `list` reader), optionally narrowed by `selector`. Feed records have no element, and a `record` locator on a feed's watch fails with `INVALID_ARGUMENT`; a command finds its target from the arguments. |
 | `field` | `field.text`, `ownText`, `exists`, `count`, `number`, `url`, `value`, `checked`, `visible`, `rect`, each `(at?, options?)`, and `field.attr(name, at?, options?)` | One field of a read specification. `at` is a CSS selector relative to the record. |
 
 A locator's `options` take the other locator fields `within`, `has`, `nth`, `frame`, `pierce`, `strict` and `exact`. A field's `options` take `all`, `fields` and `max`.
@@ -268,7 +268,7 @@ These come from `@nirvanacp/let` and describe what the calls send and answer.
 | `FeedHandle` | `{ publish(records, options?), set(value) }` | `page.feed(name, key?)`. `publish` sets a list feed's records, each `{ key, value }` in display order; `set` replaces a value feed's value. |
 | `PublishOptions` | `{ complete?, replace? }` | `complete: false` while the site has more. `replace: false` merges the records into the feed instead of replacing it. |
 | `PageRecordInput` | `{ key, value }` | One published record: its unique string `key` and its JSON `value`. |
-| `FEED_RECORDS_MAX`, `FEED_PUBLISH_BYTES_MAX`, `FEED_KEYS_MAX`, `NET_BODY_MAX` | constants | The most records a list feed keeps (150), the most JSON one feed holds (200,000 bytes), the most entity keys a keyed feed keeps (50), and the largest response body `tap` copies (4 MiB). |
+| `FEED_RECORDS_MAX`, `FEED_PUBLISH_BYTES_MAX`, `FEED_RECORD_BYTES_MAX`, `FEED_KEYS_MAX`, `NET_BODY_MAX` | constants | The most records a list feed keeps (150), the most JSON one feed holds (200,000 bytes), the most JSON one record holds (48,000 bytes), the most entity keys a keyed feed keeps (50), and the largest response body `tap` copies (4 MiB). |
 | `ListOptions`, `OneOptions`, `ValueOptions` | types | Options of `list`, `one` and `value`. |
 | `ListReader`, `OneReader`, `ValueReader`, `Reader` | types | What the builders return, and their union. |
 | `Command` | `(context: CommandContext, args) => unknown` | A command. |
@@ -324,12 +324,20 @@ import { createRouter } from "@nirvanacp/sdk/router";
 
 const genesis = await connect();
 const router = createRouter(genesis, {
+  // Screens read feeds for their own loading and error states, so the routes need no `ready` read.
   routes: [
-    { id: "home", pattern: "/", screen: "feed", context: "primary", ready: { reader: "ready.hn" } },
-    { id: "item", pattern: "/item", query: ["id"], screen: "item", ready: { reader: "ready.hn" } },
+    { id: "home", pattern: "/", screen: "feed", context: "primary" },
+    { id: "item", pattern: "/item", query: ["id"], screen: "item" },
   ],
   screens: ["saved"],
   account: { signedIn: { reader: "account" } },
+  // Explicit presentation: the website shows when the person asks, for sign-in, or for a URL without a screen; no timer decides.
+  decide: (context, route) => {
+    if (context.pin !== "none") return "website";
+    if (context.url === null) return "custom";
+    if (route === null || route.website) return "website";
+    return context.page.status === "auth" ? "website" : "custom";
+  },
 });
 router.subscribe(() => console.log(router.screen()?.id, router.status().status));
 ```
@@ -343,7 +351,7 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 | `GenesisProvider` | `<GenesisProvider genesis router?>` | Provides a client you connected yourself. |
 | `useGenesis` | `useGenesis(): Genesis` | The connected client. |
 | `useContextState` | `useContextState(contextId?): ContextState` | A context's state. |
-| `useStore` | `useStore(store): T` | A data-layer store's snapshot, re-rendering when it changes. Screens read their data this way. |
+| `useStore` | `useStore(store): T` | A data-layer store's snapshot, re-rendering when it changes; a covered screen of a `ScreenStack` holds the update until it is in front, as `useWatch` does. Screens read their data this way. |
 | `useWatch` | `useWatch(id, spec, { when?, persist?, context? }): WatchValue` | Opens a watch while the component is mounted, for a value reader such as an account name. Screen data comes from the data layer's feed stores instead. An equal `id` and specification share one watch. |
 | `useWatchStatus` | `useWatchStatus(id, spec, { when?, persist?, context? }): DataStatus` | `useWatch` reduced to its [`DataStatus`](#watch-values), for a component that only picks the state to show. |
 | `useRecord` | `useRecord(watchId, key, contextId?)` | One record of a list watch that a `useWatch` in the same provider has open. It re-renders only when that record changes. With feed stores, memoize rows by key instead. |
@@ -385,9 +393,10 @@ import { createScheduler, feedStore } from "@nirvanacp/sdk/data";
 import { createRouter } from "@nirvanacp/sdk/router";
 import { GenesisProvider, useRouterActions, useStore } from "@nirvanacp/sdk/react";
 import { createRoot } from "react-dom/client";
+import { decide } from "./data/presentation";
 
 const genesis = await connect();
-const router = createRouter(genesis, { routes: [{ id: "home", pattern: "/", screen: "feed" }] });
+const router = createRouter(genesis, { routes: [{ id: "home", pattern: "/", screen: "feed" }], decide });
 const stories = feedStore<{ title: string }>(genesis.context("primary"), "stories", { persist: true, scheduler: createScheduler() });
 
 function Feed() {
@@ -491,7 +500,7 @@ function PlaybackHold() {
 | Watch snapshot | `pageMaxBytes` | 192 KiB of JSON; a larger list feed snapshot is sent in parts |
 | One watch update | `patchMaxBytes`, `patchRecordsMax` | 64 KiB and 200 records |
 | List read | | 5 times `patchRecordsMax` records, then `truncated` |
-| List feed | `FEED_RECORDS_MAX`, `FEED_PUBLISH_BYTES_MAX` | 150 records (or the feed's `max`) and 200,000 bytes of JSON, then `truncated`; one record at most 48,000 bytes |
+| List feed | `FEED_RECORDS_MAX`, `FEED_PUBLISH_BYTES_MAX`, `FEED_RECORD_BYTES_MAX` | 150 records (or the feed's `max`) and 200,000 bytes of JSON, then `truncated`; one record at most 48,000 bytes |
 | Keyed feed | `FEED_KEYS_MAX` | 50 entity keys per feed, the least recently used dropped |
 | Tapped response body | `NET_BODY_MAX` | 4 MiB; a larger response is not copied |
 | Open watches per page | `watchesMax` | 32 |
