@@ -184,10 +184,16 @@ export function createWatches(host: WatchHost): Watches {
     }));
   }
 
-  /** A feed's watch takes the feed's state as it is now; before the first publish it keeps loading. */
+  /**
+   * A feed's watch takes the feed's state as it is now; before the first publish it keeps loading,
+   * or reports the error when the module's start failed.
+   */
   function readFeed(watch: Watch, compiled: CompiledFeed) {
     const feed = compiled.state();
-    if (!feed.published) return;
+    if (!feed.published) {
+      if (feed.failed) watch.state = { status: "error", error: feed.failed, value: null, records: [] };
+      return;
+    }
     if (compiled.shape === "value") {
       watch.state = ready(feed.value);
       return;
@@ -490,8 +496,9 @@ export function createWatches(host: WatchHost): Watches {
     const regions: { [id: string]: RegionIndex } = {};
     for (const watch of watches.values()) {
       if (!active(watch)) continue;
-      if (watch.snapshot || whole || !watch.sent || watch.compiled.kind === "feed") isolated(watch, () => readAll(watch));
-      else regions[watch.id] = watch.index;
+      // A feed's watch is read here only for a snapshot; its changes come through `flushFeeds`.
+      if (watch.snapshot || whole || !watch.sent) isolated(watch, () => readAll(watch));
+      else if (watch.compiled.kind !== "feed") regions[watch.id] = watch.index;
     }
     for (const [id, change] of invalidate(regions, changes, document)) {
       const watch = watches.get(id)!;
@@ -712,9 +719,14 @@ function isListFeed(watch: Watch): boolean {
   return watch.compiled.kind === "feed" && watch.compiled.shape === "list";
 }
 
-/** A feed's watch before the module's first publish: it emits nothing, so the client keeps loading. */
+/**
+ * A feed's watch before the module's first publish: it emits nothing, so the client keeps loading.
+ * A feed the failed start left unpublished emits its error instead.
+ */
 function unpublished(watch: Watch): boolean {
-  return watch.compiled.kind === "feed" && !watch.compiled.state().published;
+  if (watch.compiled.kind !== "feed") return false;
+  const state = watch.compiled.state();
+  return !state.published && !state.failed;
 }
 
 /** A list state in the region shape `diffRegion` compares. */

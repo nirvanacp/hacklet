@@ -65,6 +65,8 @@ export function startAgent(module?: PageModule): void {
       });
     } catch (error) {
       console.error("Genesis: the page module's start failed", error);
+      // Feeds it never published report the error instead of loading forever.
+      feeds.fail(error);
     }
   }
 

@@ -1,8 +1,11 @@
+import type { ErrorBody } from "@nirvanacp/let";
 import { debug } from "./debug.js";
+import { errorBody, messageOf } from "./errors.js";
 import type { PageRecord } from "./engine/diff.js";
 import {
   FEED_KEYS_MAX,
   FEED_PUBLISH_BYTES_MAX,
+  FEED_RECORD_BYTES_MAX,
   FEED_RECORDS_MAX,
   NET_BODY_MAX,
   type BlockRule,
@@ -29,6 +32,8 @@ export interface FeedState {
   complete?: boolean;
   /** The last publish had more records than the feed keeps. */
   truncated?: boolean;
+  /** Set while unpublished when the module's `start` failed: a watch reports it instead of loading. */
+  failed?: ErrorBody;
 }
 
 interface FeedDefinition {
@@ -49,6 +54,12 @@ export interface Feeds {
   handle(name: string, key?: string): FeedHandle;
   /** Calls `listener` with the feed's id (`feedId`) after it changes. Returns an unsubscribe. */
   listen(listener: (id: string) => void): () => void;
+  /**
+   * The module's `start` threw: every feed not yet published, and every keyed entity seen later,
+   * fails with this error, so its watches report it instead of loading forever. A later publish
+   * or set still fills the feed.
+   */
+  fail(error: unknown): void;
 }
 
 /** One feed state's id: the name, and the entity key of a keyed feed. */
@@ -70,6 +81,8 @@ export function createFeeds(module?: PageModule): Feeds {
   }
   const listeners = new Set<(id: string) => void>();
   const changed = (id: string) => { for (const listener of [...listeners]) listener(id); };
+  let failure: ErrorBody | undefined;
+  const fresh = (shape: "list" | "value"): FeedState => failure ? { ...empty(shape), failed: failure } : empty(shape);
 
   /** The state, or why there is none. Using a keyed entity makes it the most recent one. */
   function lookup(name: string, key: string | undefined): FeedState | string {
@@ -80,7 +93,7 @@ export function createFeeds(module?: PageModule): Feeds {
     const keyed = entities.get(name)!;
     let state = keyed.get(key);
     if (state) keyed.delete(key);
-    else state = empty(definition.shape);
+    else state = fresh(definition.shape);
     keyed.set(key, state);
     while (keyed.size > FEED_KEYS_MAX) keyed.delete(keyed.keys().next().value!);
     return state;
@@ -99,11 +112,12 @@ export function createFeeds(module?: PageModule): Feeds {
         if (shape !== "list") throw new Error(`The feed ${label} holds a value; use set`);
         const current = state();
         const replace = options?.replace !== false;
-        const incoming = toRecords(label, records);
+        const incoming = withoutLarge(label, toRecords(label, records));
         const merged = replace ? incoming : merge(current.records, incoming);
         const kept = trim(label, merged, max, replace ? "end" : "start");
         current.records = kept;
         current.truncated = kept.length < merged.length;
+        current.failed = undefined;
         if (typeof options?.complete === "boolean") current.complete = options.complete;
         else if (replace) current.complete = undefined;
         current.published = true;
@@ -117,6 +131,7 @@ export function createFeeds(module?: PageModule): Feeds {
         if (size > FEED_PUBLISH_BYTES_MAX) throw new Error(`The value of the feed ${label} is larger than ${FEED_PUBLISH_BYTES_MAX} bytes`);
         const current = state();
         current.value = next;
+        current.failed = undefined;
         current.published = true;
         changed(id);
       },
@@ -136,6 +151,21 @@ export function createFeeds(module?: PageModule): Feeds {
     listen(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
+    },
+    fail(error) {
+      failure = { code: errorBody(error).code, message: `The page module's start failed: ${messageOf(error)}` };
+      for (const [name, state] of states) {
+        if (state.published) continue;
+        state.failed = failure;
+        changed(feedId(name));
+      }
+      for (const [name, keyed] of entities) {
+        for (const [key, state] of keyed) {
+          if (state.published) continue;
+          state.failed = failure;
+          changed(feedId(name, key));
+        }
+      }
     },
   };
 }
@@ -158,6 +188,19 @@ function toRecords(label: string, input: PageRecordInput[]): PageRecord[] {
     seen.add(key);
     return { key, data: record.value === undefined ? null : record.value };
   });
+}
+
+/** The records whose JSON fits `FEED_RECORD_BYTES_MAX`; one warning names the ones dropped. */
+function withoutLarge(label: string, records: PageRecord[]): PageRecord[] {
+  const large: string[] = [];
+  const kept = records.filter(record => {
+    const size = jsonBytes(record);
+    if (size === null || size <= FEED_RECORD_BYTES_MAX) return true;
+    large.push(record.key);
+    return false;
+  });
+  if (large.length) console.warn(`Genesis: the feed ${label} dropped ${large.length} records larger than ${FEED_RECORD_BYTES_MAX} bytes: ${large.join(", ")}`);
+  return kept;
 }
 
 /** A merge: known keys are replaced in place, new ones appended in their order. */

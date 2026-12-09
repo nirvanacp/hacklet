@@ -116,9 +116,11 @@ export interface PublishOptions {
 export interface FeedHandle {
   /**
    * List shape: sets the ordered list (see `replace`). Watches receive the difference from what
-   * they last sent. Past the feed's `max` records or `FEED_PUBLISH_BYTES_MAX` bytes of JSON, records
-   * are dropped from the end, or from the start after a merge, which appends. Throws on a value
-   * feed, a key that is not a non-empty string, a repeated key, or a value that is not JSON data.
+   * they last sent. A record whose JSON is larger than 48,000 bytes (`FEED_RECORD_BYTES_MAX`) is
+   * dropped, with a console warning, since the host could not send it in one patch. Past the
+   * feed's `max` records or `FEED_PUBLISH_BYTES_MAX` bytes of JSON, records are dropped from the
+   * end, or from the start after a merge, which appends. Throws on a value feed, a key that is not
+   * a non-empty string, a repeated key, or a value that is not JSON data.
    */
   publish(records: PageRecordInput[], options?: PublishOptions): void;
   /** Value shape: replaces the value (any JSON up to `FEED_PUBLISH_BYTES_MAX` bytes). Throws on a list feed or a larger value. */
@@ -135,7 +137,12 @@ export interface BlockRule {
   urls?: string[];
 }
 
-/** A response of the page's own, copied as it arrived. `body` is the text, decoded as UTF-8. */
+/**
+ * A response of the page's own, copied as it arrived. `body` is the text, decoded as UTF-8; a
+ * response without a body, such as a 204, has `body: ""`. An XMLHttpRequest response read as an
+ * `arraybuffer` or a `blob` is copied only when its content type is text, JSON, JavaScript, XML
+ * or a form. Every handler gets its own copy of the object, on every engine.
+ */
 export interface NetResponse {
   url: string;
   method: string;
@@ -204,6 +211,8 @@ export function value<T>(read: (doc: Document, args?: unknown) => T, options: Va
 export const FEED_RECORDS_MAX = 150;
 /** The largest JSON of one `publish` or `set`, in UTF-8 bytes. */
 export const FEED_PUBLISH_BYTES_MAX = 200_000;
+/** The largest JSON of one published record, in UTF-8 bytes; a larger one is dropped. */
+export const FEED_RECORD_BYTES_MAX = 48_000;
 /** The entity keys a keyed feed keeps, the ones written or read last. */
 export const FEED_KEYS_MAX = 50;
 /** A tapped response body larger than this many bytes is dropped, with a debug log line. */
