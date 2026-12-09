@@ -15,12 +15,13 @@ import { connect, GenesisError, type BridgeObject, type Connection } from "../br
 import { waitUntil } from "./actionable.js";
 import { errorBody, messageOf, PageError } from "./errors.js";
 import { createBlobSender } from "./downloads.js";
+import { debounce } from "./engine/debounce.js";
 import { createFeeds, createNet, type Feeds } from "./feed.js";
 import { createFileReceiver, type FileReceiver } from "./files.js";
 import { scroll, scrollPosition } from "./input.js";
 import { installShare } from "./share.js";
 import { locate, locateAll, type RecordLookup } from "./locate.js";
-import type { CommandSteps, PageModule } from "./module.js";
+import type { CommandSteps, PageModule, PageRuntime } from "./module.js";
 import { checkedOf, collapse, compile, isVisible, readOnce, rectOf, textOf, type Compiled } from "./read.js";
 import { holds, runSequence, validateDeadline, validateEvidence, validateInput, validateSteps, type SequenceContext } from "./sequence.js";
 import { trackView, type ViewTracker } from "./view.js";
@@ -49,18 +50,24 @@ export function startAgent(module?: PageModule): void {
   try { delete scope.__genesisNet; } catch { scope.__genesisNet = undefined; }
   if (!bridge) return;
 
-  // The module's start goes first, before the host binds: a network tap it opens catches the
+  const view = trackView();
+  // The module's start goes next, before the host binds: a network tap it opens catches the
   // website's first requests. Its feeds outlive every binding of this document.
   const feeds = createFeeds(module);
   if (module?.start) {
     try {
-      module.start({ net: createNet(native), feed: name => feeds.handle(name), document, location });
+      module.start({
+        net: createNet(native),
+        feed: (name, key) => feeds.handle(name, key),
+        document,
+        location,
+        onDocument: documentListener(view),
+      });
     } catch (error) {
       console.error("Genesis: the page module's start failed", error);
     }
   }
 
-  const view = trackView();
   // Picked files come from the shell on the same bridge, beside the host's messages.
   const files = createFileReceiver();
   bridge.addEventListener("message", files.handle);
@@ -83,6 +90,50 @@ export function startAgent(module?: PageModule): void {
     current = null;
     void bind();
   });
+}
+
+/** Quiet time after a same-document navigation before `onDocument` handlers run, and the longest wait. */
+const DOCUMENT_QUIET_MS = 100;
+const DOCUMENT_WAIT_MS = 1000;
+
+/**
+ * `PageRuntime.onDocument`: handlers run with the document once it is parsed, and after each
+ * same-document navigation once the DOM has been quiet for `DOCUMENT_QUIET_MS` (at most
+ * `DOCUMENT_WAIT_MS`), so a single-page site has rendered the new route.
+ */
+function documentListener(view: ViewTracker): PageRuntime["onDocument"] {
+  const handlers = new Set<(doc: Document) => void>();
+  const run = (handler: (doc: Document) => void) => {
+    try {
+      handler(document);
+    } catch (error) {
+      console.error("Genesis: an onDocument handler failed", error);
+    }
+  };
+  const runAll = () => { for (const handler of [...handlers]) run(handler); };
+  const parsed = () => document.readyState !== "loading";
+  if (!parsed()) document.addEventListener("DOMContentLoaded", runAll, { once: true });
+  let observer: MutationObserver | null = null;
+  const settled = debounce(() => {
+    observer?.disconnect();
+    observer = null;
+    runAll();
+  }, DOCUMENT_QUIET_MS, DOCUMENT_WAIT_MS);
+  view.onChange(() => {
+    // Before DOMContentLoaded the handlers run then anyway.
+    if (!parsed() || handlers.size === 0) return;
+    if (!observer) {
+      observer = new MutationObserver(() => settled.schedule());
+      observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    }
+    settled.schedule();
+  });
+  return handler => {
+    if (typeof handler !== "function") throw new Error("onDocument takes a handler function");
+    handlers.add(handler);
+    if (parsed()) queueMicrotask(() => { if (handlers.has(handler)) run(handler); });
+    return () => { handlers.delete(handler); };
+  };
 }
 
 interface Session {

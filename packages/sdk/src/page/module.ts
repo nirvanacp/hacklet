@@ -50,6 +50,20 @@ export type ValueReader<T = unknown> = ValueOptions & { kind: "value"; read: (do
 export interface FeedOptions {
   /** `list` (default): keyed records in order, set with `publish`. `value`: any JSON value, set with `set`. */
   shape?: "list" | "value";
+  /**
+   * The feed holds one state per entity key, such as one thread per post id: the module writes
+   * `page.feed(name, key)` and a watch reads `{ reader: name, key }`. The page keeps the
+   * `FEED_KEYS_MAX` keys written or read last.
+   */
+  keyed?: boolean;
+  /**
+   * The applet's watches of this feed open with `persist`, so Genesis replays its last copy, marked
+   * stale, before the page publishes. A declaration for the applet's data layer and tools; the page
+   * itself keeps no copy.
+   */
+  persist?: boolean;
+  /** List shape: the most records the feed keeps (default `FEED_RECORDS_MAX`, 150). */
+  max?: number;
 }
 
 /**
@@ -88,15 +102,37 @@ export interface PageRecordInput {
   value: unknown;
 }
 
+export interface PublishOptions {
+  /** False while the website has more records to load below; absent leaves it unknown (on a merge, unchanged). */
+  complete?: boolean;
+  /**
+   * True (default): `records` become the whole ordered list. False: a merge, where a record whose
+   * key the list has replaces it in place and the others are appended in the given order.
+   */
+  replace?: boolean;
+}
+
 /** What `start` writes a feed reader with. A feed keeps its state for the document's life, open watch or not. */
 export interface FeedHandle {
   /**
-   * List shape: replaces the whole ordered list. Watches receive the difference from what they
-   * last sent. Throws on a value feed, a key that is not a non-empty string, or a repeated key.
+   * List shape: sets the ordered list (see `replace`). Watches receive the difference from what
+   * they last sent. Past the feed's `max` records or `FEED_PUBLISH_BYTES_MAX` bytes of JSON, records
+   * are dropped from the end, or from the start after a merge, which appends. Throws on a value
+   * feed, a key that is not a non-empty string, a repeated key, or a value that is not JSON data.
    */
-  publish(records: PageRecordInput[], options?: { complete?: boolean }): void;
-  /** Value shape: replaces the value (any JSON). Throws on a list feed. */
+  publish(records: PageRecordInput[], options?: PublishOptions): void;
+  /** Value shape: replaces the value (any JSON up to `FEED_PUBLISH_BYTES_MAX` bytes). Throws on a list feed or a larger value. */
   set(value: unknown): void;
+}
+
+/** The resource types `net.block` can cancel. */
+export type BlockType = "image" | "media" | "font";
+
+/** What `net.block` cancels. Each call replaces the previous rule; `{}` stops blocking. */
+export interface BlockRule {
+  types?: BlockType[];
+  /** URL match patterns, such as "https://video.twimg.com/*", cancelled whatever their type. */
+  urls?: string[];
 }
 
 /** A response of the page's own, copied as it arrived. `body` is the text, decoded as UTF-8. */
@@ -116,14 +152,28 @@ export interface PageRuntime {
      * nothing on engines without support (`supported` false).
      */
     tap(patterns: string[], handler: (response: NetResponse) => void): () => void;
-    /** Cancels the page's requests of these resource types ("image" | "media" | "font"); [] stops. No-op without support. */
-    block(types: string[]): void;
+    /**
+     * Cancels the page's requests of `rule.types` and to `rule.urls` while the website is hidden;
+     * Genesis lifts the rule while it shows the website. Each call replaces the rule. No-op without support.
+     */
+    block(rule: BlockRule): void;
+    /** @deprecated The types alone; use `block({ types })`. */
+    block(types: BlockType[]): void;
     supported: boolean;
   };
-  /** The handle of a reader made with `feed()`; throws for any other name. */
-  feed(name: string): FeedHandle;
+  /**
+   * The handle of a reader made with `feed()`; for a keyed feed, of its entity `key`. Throws for
+   * any other name, a keyed feed without a key, or a key on a feed that is not keyed.
+   */
+  feed(name: string, key?: string): FeedHandle;
   document: Document;
   location: Location;
+  /**
+   * Calls `handler` with the document once it is parsed (`DOMContentLoaded`, or at once when it
+   * already is) and again after each same-document navigation, once the page's DOM has settled.
+   * For modules that read records from the document a server rendered. Returns an unsubscribe.
+   */
+  onDocument(handler: (doc: Document) => void): () => void;
 }
 
 export interface PageModuleDefinition {
@@ -149,6 +199,15 @@ export function one<T>(options: OneOptions<T>): OneReader<T> {
 export function value<T>(read: (doc: Document, args?: unknown) => T, options: ValueOptions = {}): ValueReader<T> {
   return { ...options, read, kind: "value" };
 }
+
+/** The most records a list feed keeps when it names no `max`. */
+export const FEED_RECORDS_MAX = 150;
+/** The largest JSON of one `publish` or `set`, in UTF-8 bytes. */
+export const FEED_PUBLISH_BYTES_MAX = 200_000;
+/** The entity keys a keyed feed keeps, the ones written or read last. */
+export const FEED_KEYS_MAX = 50;
+/** A tapped response body larger than this many bytes is dropped, with a debug log line. */
+export const NET_BODY_MAX = 4 * 1024 * 1024;
 
 /** A reader fed by the module's `start` rather than read from the DOM. */
 export function feed(options: FeedOptions = {}): FeedReader {
@@ -179,6 +238,12 @@ export function definePageModule(definition: PageModuleDefinition): PageModule {
     if (!isObject(reader) || !["list", "one", "value", "feed"].includes(reader.kind)) fail(at, "must be made with list(), one(), value() or feed()");
     if (reader.kind === "feed") {
       if (reader.shape !== undefined && reader.shape !== "list" && reader.shape !== "value") fail(`${at}.shape`, 'must be "list" or "value"');
+      if (reader.keyed !== undefined && typeof reader.keyed !== "boolean") fail(`${at}.keyed`, "must be a boolean");
+      if (reader.persist !== undefined && typeof reader.persist !== "boolean") fail(`${at}.persist`, "must be a boolean");
+      if (reader.max !== undefined) {
+        if (reader.shape === "value") fail(`${at}.max`, "applies to a list feed only");
+        if (!Number.isInteger(reader.max) || reader.max < 1) fail(`${at}.max`, "must be a positive integer");
+      }
       continue;
     }
     if (typeof reader.read !== "function") fail(`${at}.read`, "must be a function");

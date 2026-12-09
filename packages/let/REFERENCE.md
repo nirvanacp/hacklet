@@ -219,7 +219,7 @@ A `ReadSpec` is one of:
 | --- | --- |
 | `{ one, fields, measure? }` | One element, `one` being a locator, into an object of fields |
 | `{ list, key, fields, within?, virtualized?, limit? }` | Every element `list` matches, keyed by the `key` field |
-| `{ reader, args? }` | A reader of the applet's page module |
+| `{ reader, args?, key? }` | A reader of the applet's page module; `key` names one entity of a keyed feed reader |
 
 A field is `{ at?, take? | fields?, all?, max? }`. `take` is one of `text`, `ownText`, `exists`, `count`, `number`, `url`, `value`, `checked`, `visible`, `rect` or `{ attr }`.
 

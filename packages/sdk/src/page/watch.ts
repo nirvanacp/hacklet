@@ -193,6 +193,7 @@ export function createWatches(host: WatchHost): Watches {
       return;
     }
     const state: State = { status: "ready", value: null, records: feed.records, complete: feed.complete };
+    if (feed.truncated) state.truncated = true;
     if (feed.records.length > compiled.limit) {
       state.records = feed.records.slice(0, compiled.limit);
       state.truncated = true;
@@ -509,27 +510,37 @@ export function createWatches(host: WatchHost): Watches {
     if (debug.on && emitted > 0) debug.add("publish", { changes: changes.length, emits: emitted, ms: Math.round(performance.now() - started) });
   }
 
-  /** Emits the feed watches' changes; runs once per task however many publishes it had. */
+  /**
+   * Emits the feed watches' changes; runs once per task however many publishes it had. `id` names
+   * the feed state that changed; without one, every feed watch reads again.
+   */
   let feedsScheduled = false;
-  function scheduleFeeds() {
-    if (feedsScheduled || stopped) return;
+  let feedsChanged: Set<string> | null = new Set();
+  function scheduleFeeds(id?: string) {
+    if (stopped) return;
+    if (id === undefined) feedsChanged = null;
+    else feedsChanged?.add(id);
+    if (feedsScheduled) return;
     feedsScheduled = true;
     queueMicrotask(flushFeeds);
   }
 
   function flushFeeds() {
+    const changed = feedsChanged;
     feedsScheduled = false;
+    feedsChanged = new Set();
     if (stopped) return;
     const started = debug.on ? performance.now() : 0;
     emitted = 0;
     for (const watch of watches.values()) {
       if (watch.compiled.kind !== "feed" || !active(watch)) continue;
+      if (changed && !changed.has(watch.compiled.id)) continue;
       isolated(watch, () => readAll(watch));
       if (!unpublished(watch)) isolated(watch, () => update(watch));
     }
     if (debug.on && emitted > 0) debug.add("feed.publish", { emits: emitted, ms: Math.round(performance.now() - started) });
   }
-  const unlisten = host.feeds?.listen(scheduleFeeds);
+  const unlisten = host.feeds?.listen(id => scheduleFeeds(id));
 
   /** Runs one watch's step of a batch; a throw becomes that watch's error, and the other watches go on. */
   function isolated(watch: Watch, run: () => void) {

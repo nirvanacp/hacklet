@@ -1,6 +1,6 @@
 import { TEXT_MAX, type Field, type Fields, type ListValue, type Locator, type ReadSpec, type Take } from "@nirvanacp/let";
 import { PageError } from "./errors.js";
-import type { FeedState, Feeds } from "./feed.js";
+import { feedId, type FeedState, type Feeds } from "./feed.js";
 import { locate, locateAll, type RecordLookup } from "./locate.js";
 import type { PageModule, Reader } from "./module.js";
 
@@ -55,6 +55,8 @@ export interface CompiledValue extends Common {
 /** A feed reader: no DOM, its state comes from the module's `publish` and `set`. */
 export interface CompiledFeed extends Common {
   kind: "feed";
+  /** The feed state's id (`feedId`): the reader's name, and the key of a keyed feed's entity. */
+  id: string;
   shape: "list" | "value";
   state(): FeedState;
   limit: number;
@@ -78,11 +80,8 @@ export function compile(spec: ReadSpec, context: CompileContext): Compiled {
   if ("reader" in spec) {
     const reader = context.module?.readers?.[spec.reader];
     if (!reader) throw new PageError("NOT_FOUND", `The page module has no reader ${spec.reader}`);
-    if (reader.kind === "feed") {
-      const state = context.feeds?.get(spec.reader);
-      if (!state) throw new PageError("NOT_FOUND", `The page module has no feed ${spec.reader}`);
-      return { kind: "feed", shape: state.shape, state: () => state, limit: context.listMax, root: () => null, dependsOn: [], fields: false, measure: false, observes: OBSERVES_NONE };
-    }
+    if (reader.kind === "feed") return compileFeed(spec.reader, spec.key, context);
+    if (spec.key !== undefined) throw new PageError("INVALID_ARGUMENT", `The reader ${spec.reader} is not a keyed feed; it takes no key`);
     return compileReader(reader, spec.args, context.listMax);
   }
   const { records } = context;
@@ -123,6 +122,27 @@ export function compile(spec: ReadSpec, context: CompileContext): Compiled {
  */
 function readsForm(fields: Fields): boolean {
   return Object.values(fields).some(field => field.take === "value" || field.take === "checked" || (field.fields !== undefined && readsForm(field.fields)));
+}
+
+/** A feed reader's read: its state, looked up at each read, since a keyed entity can be evicted and written again. */
+function compileFeed(name: string, key: string | undefined, context: CompileContext): CompiledFeed {
+  const definition = context.feeds?.definition(name);
+  if (!definition) throw new PageError("NOT_FOUND", `The page module has no feed ${name}`);
+  if (definition.keyed && key === undefined) throw new PageError("INVALID_ARGUMENT", `The feed ${name} is keyed; the read needs a key`);
+  if (!definition.keyed && key !== undefined) throw new PageError("INVALID_ARGUMENT", `The feed ${name} is not keyed; it takes no key`);
+  const feeds = context.feeds!;
+  return {
+    kind: "feed",
+    id: feedId(name, key),
+    shape: definition.shape,
+    state: () => feeds.get(name, key)!,
+    limit: context.listMax,
+    root: () => null,
+    dependsOn: [],
+    fields: false,
+    measure: false,
+    observes: OBSERVES_NONE,
+  };
 }
 
 function compileReader(reader: Exclude<Reader, { kind: "feed" }>, args: unknown, listMax: number): Compiled {
@@ -189,7 +209,7 @@ function readFeedOnce(compiled: CompiledFeed): unknown {
   const records = state.records.slice(0, compiled.limit);
   const value: ListValue & { complete?: boolean } = { order: records.map(record => record.key), records: Object.create(null) };
   for (const record of records) value.records[record.key] = record.data;
-  if (records.length < state.records.length) value.truncated = true;
+  if (records.length < state.records.length || state.truncated) value.truncated = true;
   if (state.complete !== undefined) value.complete = state.complete;
   return value;
 }
