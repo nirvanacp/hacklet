@@ -78,48 +78,63 @@ Run `npx let-applet kit export --out <directory>` to copy the same instructions 
 
 ## What the code looks like
 
-A page module runs inside the website's page. Its readers turn the page into keyed records:
+A page module runs inside the website's page. It copies the responses the site's own page receives, turns them into small keyed records with a pure normalizer, and publishes them to a feed. It never sends a request of its own:
 
 ```ts
 // src/page.ts
-import { definePageModule, list } from "@nirvanacp/sdk/page";
+import { definePageModule, feed } from "@nirvanacp/sdk/page";
+import { readStories } from "./page/stories";
 
 export default definePageModule({
   readers: {
-    stories: list<{ title: string; url: string }>({
-      root: "body",
-      items: "tr.athing",
-      key: row => row.id,
-      read: row => {
-        const link = row.querySelector<HTMLAnchorElement>(".titleline > a")!;
-        return { title: link.textContent ?? "", url: link.href };
-      },
-    }),
+    stories: feed({ persist: true, max: 100 }),
+  },
+  start(page) {
+    page.net.tap(["/api/stories"], response => {
+      if (response.status !== 200) return;
+      try {
+        page.feed("stories").publish(readStories(JSON.parse(response.body)), { complete: true });
+      } catch {
+        // A body that does not parse publishes nothing.
+      }
+    });
   },
 });
 ```
 
-Your screens watch a reader. A watch reads the page once and then sends only the records that change. Actions like `click` act on the real page:
+A data layer with no UI framework opens a store on the feed. Genesis shows the copy kept from the last run at once, then what the page publishes:
+
+```ts
+// src/data/index.ts
+import type { Genesis } from "@nirvanacp/sdk";
+import { feedStore } from "@nirvanacp/sdk/data";
+
+export interface Story { title: string; url: string }
+
+export function createAppData(genesis: Genesis) {
+  return { stories: feedStore<Story>(genesis.context("primary"), "stories", { persist: true }) };
+}
+```
+
+Screens render the store. Opening a story asks the router, which shows the story's own screen at once:
 
 ```tsx
-// src/main.tsx
-import { record } from "@nirvanacp/sdk";
-import { useGenesis, useWatch } from "@nirvanacp/sdk/react";
+// src/screens/stories.tsx
+import { useRouter, useStore } from "@nirvanacp/sdk/react";
+import { useData } from "../ui/data";
 
-function Stories() {
-  const genesis = useGenesis();
-  const stories = useWatch<never, { title: string; url: string }>(
-    "home:stories", { reader: "stories" }, { context: "primary", when: [{ pattern: "/" }] },
-  );
-  if (stories.status === "error") return <p role="alert">This page couldn't be read.</p>;
-  if (stories.status === "loading") return <p role="status">Loading…</p>;
+export function Stories() {
+  const stories = useStore(useData().stories);
+  const { navigate } = useRouter();
+  if (stories.items.length === 0) {
+    if (stories.status === "error") return <p role="alert">This page couldn't be read.</p>;
+    return <p role="status">{stories.status === "ready" ? "No stories." : "Loading…"}</p>;
+  }
   return (
     <ul>
-      {stories.order.map(key => (
-        <li key={key}>
-          <button onClick={() => genesis.context("primary").click(record("home:stories", key), { navigates: true })}>
-            {stories.records[key].title}
-          </button>
+      {stories.items.map((story, i) => (
+        <li key={stories.keys[i]}>
+          <button type="button" onClick={() => navigate({ url: story.url })}>{story.title}</button>
         </li>
       ))}
     </ul>
@@ -158,7 +173,7 @@ The applet declares the servelet as a service and calls it like any HTTP backend
 
 | Package | Version | What it is |
 | --- | --- | --- |
-| [`@nirvanacp/sdk`](packages/sdk/README.md) | 0.3.1 | What your applet imports: the client, page modules (`/page`), the router (`/router`) and React bindings (`/react`) |
+| [`@nirvanacp/sdk`](packages/sdk/README.md) | 0.3.1 | What your applet imports: the client, page modules (`/page`), the data layer (`/data`), the router (`/router`) and React bindings (`/react`) |
 | [`@nirvanacp/applet-tools`](packages/applet-tools/README.md) | 0.3.1 | The `let-applet` command |
 | [`@nirvanacp/servelet-tools`](packages/servelet-tools/README.md) | 0.3.1 | The `let-servelet` command, with the Go library |
 | [`@nirvanacp/let`](packages/let/REFERENCE.md) | 0.0.2 | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
