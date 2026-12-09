@@ -88,11 +88,15 @@ It writes:
 
 | File | Content |
 | --- | --- |
-| `applet.json` | Schema 6: the id, name and origin, one context `primary` that starts at `<origin>/`, a web foreground `index.html`, no capabilities, and `build` pointing to `src/main.tsx` and `src/page.ts` |
+| `applet.json` | Schema 6: the id, name and origin, one context `primary` that starts at `<origin>/`, a web foreground `index.html`, no capabilities, and `build` pointing to `src/main.ts` and `src/page.ts` |
 | `package.json` | Version 0.1.0, the `check` and `build` scripts, `@nirvanacp/sdk` and React as exact dependencies, and these tools as an exact dev dependency |
-| `src/page.ts` | A page module with one `links` list reader |
+| `src/page.ts` | A page module whose `start` publishes one persisted list feed, `links`, from each parsed document |
+| `src/page/links.ts` | The feed's normalizer: a document in, keyed records out |
+| `src/shared/types.ts` | The feed names and record types shared by the page module and the data layer |
+| `src/data/index.ts`, `src/data/presentation.ts` | The data layer: a `feedStore` of `@nirvanacp/sdk/data` for the feed, and the explicit presentation rule the router uses |
+| `src/view/renderer.ts` | The renderer seam: what a UI receives from the data layer and the router |
 | `src/routes.ts` | One route, `home` on `/` |
-| `src/main.tsx` | A screen that lists the links and clicks one on the website |
+| `src/main.ts`, `src/ui/`, `src/screens/` | The entry, and the renderer with one screen that lists the links (React reads the store with `useStore`) and opens one with `navigate` |
 | `src/theme.css`, `tsconfig.json`, `.gitignore` | Styles, the type check settings (TypeScript only) and ignored files |
 | `AGENTS.md`, `README.md`, `.specs/`, `.changelog/` | Notes for people and coding agents |
 | `let/` | The guidance kit, as `kit export` writes it |
@@ -111,7 +115,9 @@ Checks an applet without building it. In order, it:
 4. Bundles the page module named by `build.page` with esbuild and imports it in Node, which checks its readers and commands.
 5. For each local service, runs `let-servelet check` on its servelet.
 
-It warns, without failing, when the page script is over 100 KiB gzip, or when the UI's JavaScript in the last build in `dist/` is over 350 KiB gzip.
+It fails with `DATA_LAYER_INVALID` when a file under `src/data`, `src/shared` or `src/page` imports a UI framework (React, Preact, Vue, Svelte, Solid, Lit, Angular and others, or `@nirvanacp/sdk/react`) or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`): these folders are the data layer every renderer reads.
+
+It warns, without failing, when the page script is over 100 KiB gzip, or when the UI's JavaScript in the last build in `dist/` is over 350 KiB gzip. It also warns on each `list()` and `one()` reader, which read the website's DOM, and on a `.feed("name")` call in the page module's files whose literal name no `feed()` reader declares.
 
 Check and build run the applet's own code in Node. This is not a sandbox: check only applets you trust.
 
@@ -272,6 +278,7 @@ Errors print as `CODE: message`, or as JSON with `--json`. A usage error exits w
 | `INVALID_PACKAGE` | `package.json` is missing or not valid |
 | `APPLET_INCOMPATIBLE` | The applet and the tools, or the applet and Genesis, differ in version |
 | `PAGE_MODULE_INVALID` | The page module failed to bundle, import or validate |
+| `DATA_LAYER_INVALID` | A file under `src/data`, `src/shared` or `src/page` imports a UI framework or is a component file |
 | `NOT_IMPLEMENTED` | A `create` choice that is not implemented |
 | `DEVICE_REQUIRED` | No `--device` |
 | `DEVICE_UNAVAILABLE` | The device is not connected and authorized, or adb failed |

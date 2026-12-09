@@ -18,60 +18,145 @@ function localStamp(date) {
   return { local, file: local.slice(0, 10) + '-' + local.slice(11, 19).replaceAll(':', '') };
 }
 
-const PAGE = `import { definePageModule, list } from "@nirvanacp/sdk/page";
+/*
+ * The template sources. Both templates share the page module, the data layer and the router
+ * table, laid out as the guides describe: `src/page.ts` (the module), `src/page/` (normalizers),
+ * `src/shared/` (types and feed names), `src/data/` (stores and presentation),
+ * `src/view/renderer.ts` (the renderer seam), and the UI under `src/ui/` and `src/screens/`.
+ */
 
-/** One link on the start page. Replace it with the records your applet needs. */
+const SHARED_TYPES = `/** The page module's feed names, shared by the page module and the data layer. */
+export const FEEDS = { links: "links" } as const;
+
+/** One link on the website's current page. Replace it with the records your applet needs. */
 export interface Link {
   text: string;
   url: string;
   /** Text of the list item or paragraph around the link. */
   around: string;
 }
+`;
 
-/** The list item or paragraph a link sits in: part of what \`read\` reads, so it is the link's extent. */
-const container = (link: Element) => link.closest("li, p");
+const PAGE_LINKS = `import type { Link } from "../shared/types";
 
-/** Query parameters that often carry a session or form token. A reader never sends those out of the page. */
+/** Query parameters that often carry a session or form token. A feed never carries those out of the page. */
 const SECRET = /auth|token|csrf|xsrf|sig|session|key|nonce/i;
 
-/** The link's address without its fragment and without token-like query parameters. */
-function linkUrl(link: Element): string {
-  const url = new URL((link as HTMLAnchorElement).href);
+/** The link's address without its fragment and token-like query parameters, or null for a link that is not to a web page. */
+function linkUrl(link: HTMLAnchorElement): string | null {
+  let url: URL;
+  try {
+    url = new URL(link.href);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   for (const name of [...url.searchParams.keys()]) if (SECRET.test(name)) url.searchParams.delete(name);
   url.hash = "";
   return url.href;
 }
 
 /**
- * A link's key: its URL plus its occurrence among the page's links to that URL, so two links to
- * the same address keep distinct keys.
+ * The normalizer of the links feed: one parsed document in, feed records out, keyed by address
+ * (the first link to each address wins, so keys are unique). Pure: it reads and changes nothing else.
  */
-function linkKey(link: Element): string {
-  const url = linkUrl(link);
-  const same = [...link.ownerDocument.querySelectorAll("a[href]")].filter(other => linkUrl(other) === url);
-  return \`\${url}#\${same.indexOf(link)}\`;
+export function readLinks(doc: Document): { key: string; value: Link }[] {
+  const records: { key: string; value: Link }[] = [];
+  const seen = new Set<string>();
+  for (const link of doc.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    const url = linkUrl(link);
+    if (url === null || seen.has(url)) continue;
+    seen.add(url);
+    const around = link.closest("li, p")?.textContent?.trim().slice(0, 200) ?? "";
+    records.push({ key: url, value: { text: link.textContent?.trim() ?? "", url, around } });
+  }
+  return records;
 }
+`;
+
+const PAGE = `import { definePageModule, feed } from "@nirvanacp/sdk/page";
+import { readLinks } from "./page/links";
+import { FEEDS } from "./shared/types";
 
 /**
- * The page module runs inside every website page the applet opens. Its readers turn the page into
- * JSON for the UI's watches; it never sends page HTML, cookies or form tokens anywhere.
+ * The page module runs inside every website page the applet opens. It does not read lists from
+ * the DOM on request: \`start\` publishes feeds, and the UI watches them through the data layer.
+ * This website renders its links on the server, so the module reads each document once. Where a
+ * website loads its records with its own requests, copy those responses instead, with
+ * \`page.net.tap(["/api/"], response => ...)\` in \`start\`. The module never sends page HTML,
+ * cookies or form tokens anywhere.
  */
 export default definePageModule({
   readers: {
-    links: list<Link>({
-      root: "body",
-      items: "a[href]",
-      // Keys must be unique in the list. Choose items and keys the website keeps stable.
-      key: linkKey,
-      read: link => ({
-        text: link.textContent?.trim() ?? "",
-        url: linkUrl(link),
-        around: container(link)?.textContent?.trim().slice(0, 200) ?? "",
-      }),
-      extent: link => [container(link)],
-    }),
+    // persist: Genesis keeps the last copy and replays it at the next start, so the screen opens with it.
+    [FEEDS.links]: feed({ persist: true, max: 100 }),
+  },
+  start(page) {
+    page.onDocument(doc => page.feed(FEEDS.links).publish(readLinks(doc), { complete: true }));
   },
 });
+`;
+
+const DATA_INDEX = `import type { Genesis } from "@nirvanacp/sdk";
+import { createScheduler, feedStore, type FeedStore } from "@nirvanacp/sdk/data";
+import { FEEDS, type Link } from "../shared/types";
+
+/**
+ * The data layer: stores with \`subscribe\` and \`getSnapshot\`, and no UI framework, so any
+ * renderer reads the same data (see \`src/view/renderer.ts\`).
+ */
+export interface AppData {
+  /** The links of the page the \`primary\` context shows, kept while the next page loads. */
+  links: FeedStore<Link>;
+  close(): void;
+}
+
+export function createAppData(genesis: Genesis): AppData {
+  // Stores sharing a scheduler change together, once per frame.
+  const scheduler = createScheduler();
+  const links = feedStore<Link>(genesis.context("primary"), FEEDS.links, { persist: true, scheduler });
+  return {
+    links,
+    close() {
+      links.close();
+    },
+  };
+}
+`;
+
+const DATA_PRESENTATION = `import type { RouterOptions } from "@nirvanacp/sdk/router";
+
+/**
+ * When the website shows instead of the applet, decided here and nowhere else: the person chose
+ * View website (or the router sent them to sign in), the page needs an account it does not have,
+ * or the URL has no applet screen. A slow or failed page never shows the website; the screen
+ * shows its own loading and error states, and no timer decides.
+ */
+export const decide: NonNullable<RouterOptions["decide"]> = (context, route) => {
+  if (context.pin !== "none") return "website";
+  if (context.url === null) return "custom";
+  if (route === null || route.website) return "website";
+  return context.page.status === "auth" ? "website" : "custom";
+};
+`;
+
+const RENDERER = `import type { Genesis } from "@nirvanacp/sdk";
+import type { Router } from "@nirvanacp/sdk/router";
+import type { AppData } from "../data";
+
+/**
+ * The renderer seam. A UI reads the applet only through \`data\` (the data layer's stores) and
+ * \`router\` (which screen shows, and navigation), so another renderer can replace the shipped one
+ * without touching the page module or the data layer.
+ */
+export interface RendererInput {
+  genesis: Genesis;
+  router: Router;
+  data: AppData;
+}
+
+/** Draws the UI into \`root\` and calls \`genesis.ready()\` after its first frame; the returned function removes it. */
+export type Renderer = (root: HTMLElement, input: RendererInput) => () => void;
 `;
 
 /** The router's table, shared by both templates: one route; any other URL shows the website. */
@@ -79,75 +164,122 @@ const ROUTES = `import type { RouterRoute } from "@nirvanacp/sdk/router";
 
 /**
  * Routes in match order. A URL without a route shows the website itself in the same session, and
- * the custom screen comes back when the page becomes one the applet knows.
+ * the applet screen comes back when the page becomes one the applet knows.
  */
 export const ROUTES: RouterRoute[] = [
   { id: "home", pattern: "/", screen: "home", context: "primary" },
 ];
-
-/** The watch reads only on the pages its screen shows. */
-export const HOME_PAGES = [{ pattern: "/" }];
 `;
 
-const REACT_MAIN = `import { memo } from "react";
-import { record } from "@nirvanacp/sdk";
-import { mount, useGenesis, usePending, useRecord, useWatch, ScreenStack, ScrollMemory } from "@nirvanacp/sdk/react";
-import type { Link } from "./page";
-import { HOME_PAGES, ROUTES } from "./routes";
+/** The entry of both templates; `options` adds router options, such as the vanilla template's cross-fade. */
+const main = (renderer, options = '') => `import { connect } from "@nirvanacp/sdk";
+import { createRouter } from "@nirvanacp/sdk/router";
+import { createAppData } from "./data";
+import { decide } from "./data/presentation";
+import { ROUTES } from "./routes";
+import { render } from "./ui/${renderer}";
 import "./theme.css";
 
-const LINKS = "home:links";
-
-/** One row; it re-renders only when its own record or its pending inputs change. */
-const LinkRow = memo(function LinkRow({ id }: { id: string }) {
-  const genesis = useGenesis();
-  const link = useRecord<Link>(LINKS, id);
-  const target = record(LINKS, id);
-  const pending = usePending(target, "primary").length > 0;
-  if (!link) return null;
-  // A click on the website's own link; the destination's route decides what shows.
-  const open = () => void genesis.context("primary").click(target, { navigates: true });
-  return (
-    <li>
-      <button type="button" disabled={pending} onClick={open}>{link.text || link.url}</button>
-    </li>
-  );
-});
-
-function Home() {
-  const links = useWatch<never, Link>(LINKS, { reader: "links" }, { context: "primary", when: HOME_PAGES });
-  if (links.status === "error") return <p role="alert" className="notice">This page couldn't be read. {links.error?.message}</p>;
-  if (links.status === "loading") return <p role="status" className="notice">Loading…</p>;
-  if (links.order.length === 0) return <p role="status" className="notice">No links on this page.</p>;
-  return (
-    <ScrollMemory className="screen">
-      <h1>Links</h1>
-      <ul className="links">
-        {links.order.map(key => <LinkRow key={key} id={key} />)}
-      </ul>
-    </ScrollMemory>
-  );
+async function start() {
+  const genesis = await connect();
+  const router = createRouter(genesis, { routes: ROUTES, decide${options} });
+  const data = createAppData(genesis);
+  const root = document.getElementById("root") ?? document.body.appendChild(document.createElement("div"));
+  const unmount = render(root, { genesis, router, data });
+  genesis.onRetired(() => {
+    unmount();
+    data.close();
+    router.destroy();
+  });
 }
+
+void start();
+`;
+
+const REACT_DATA = `import { createContext, useContext } from "react";
+import type { AppData } from "../data";
+
+export const DataContext = createContext<AppData | null>(null);
+
+/** The data layer, for screens. */
+export function useData(): AppData {
+  const data = useContext(DataContext);
+  if (!data) throw new Error("useData needs the app's DataContext");
+  return data;
+}
+`;
+
+const REACT_APP = `import { useLayoutEffect } from "react";
+import { createRoot } from "react-dom/client";
+import type { Genesis } from "@nirvanacp/sdk";
+import { GenesisProvider, ScreenStack } from "@nirvanacp/sdk/react";
+import type { Renderer } from "../view/renderer";
+import { Home } from "../screens/home";
+import { DataContext } from "./data";
 
 /** Each screen id's component. A URL without a route shows the website itself, so only routed screens render. */
 const SCREENS = { home: Home };
 
-/** The stack keeps the screens under the front one mounted and animates push, pop and tab changes. */
-function App() {
-  return <ScreenStack screens={SCREENS} />;
+/** Reports the first painted frame; the shell then shows the UI. */
+function Ready({ genesis }: { genesis: Genesis }) {
+  useLayoutEffect(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => genesis.ready()));
+  }, [genesis]);
+  return null;
 }
 
-void mount(<App />, { router: { routes: ROUTES } });
+/** The React renderer. The stack keeps the screens under the front one mounted and animates push, pop and tab changes. */
+export const render: Renderer = (root, { genesis, router, data }) => {
+  const app = createRoot(root);
+  app.render(
+    <GenesisProvider genesis={genesis} router={router}>
+      <DataContext.Provider value={data}>
+        <ScreenStack screens={SCREENS} />
+        <Ready genesis={genesis} />
+      </DataContext.Provider>
+    </GenesisProvider>,
+  );
+  return () => app.unmount();
+};
 `;
 
-const VANILLA_MAIN = `import { connect, record, type WatchValue } from "@nirvanacp/sdk";
-import { createRouter } from "@nirvanacp/sdk/router";
-import type { Link } from "./page";
-import { HOME_PAGES, ROUTES } from "./routes";
-import "./theme.css";
+const REACT_HOME = `import { memo } from "react";
+import { ScrollMemory, useRouter, useStore } from "@nirvanacp/sdk/react";
+import type { Link } from "../shared/types";
+import { useData } from "../ui/data";
 
-const LINKS = "home:links";
-const root = document.getElementById("root") ?? document.body.appendChild(document.createElement("div"));
+/** One row; the feed keeps a record's identity while it is unchanged, so a row re-renders only when its link does. */
+const LinkRow = memo(function LinkRow({ link, open }: { link: Link; open: (url: string) => void }) {
+  return (
+    <li>
+      <button type="button" onClick={() => open(link.url)}>{link.text || link.url}</button>
+    </li>
+  );
+});
+
+export function Home() {
+  const links = useStore(useData().links);
+  const { navigate } = useRouter();
+  // The destination's route decides what shows: a URL without a screen shows the website.
+  const open = (url: string) => navigate({ url });
+  if (links.items.length === 0) {
+    if (links.status === "error") return <p role="alert" className="notice">This page couldn't be read. {links.error?.message}</p>;
+    return <p role="status" className="notice">{links.status === "ready" ? "No links on this page." : "Loading…"}</p>;
+  }
+  return (
+    <ScrollMemory className="screen">
+      <h1>Links</h1>
+      <ul className="links">
+        {links.items.map((link, i) => <LinkRow key={links.keys[i]} link={link} open={open} />)}
+      </ul>
+    </ScrollMemory>
+  );
+}
+`;
+
+const VANILLA_APP = `import type { FeedSnapshot } from "@nirvanacp/sdk/data";
+import type { Link } from "../shared/types";
+import type { Renderer } from "../view/renderer";
 
 function notice(text: string, role: "status" | "alert") {
   const p = document.createElement("p");
@@ -157,26 +289,23 @@ function notice(text: string, role: "status" | "alert") {
   return p;
 }
 
-/** Loading, empty and failure each read differently. */
-function home(value: WatchValue<never, Link>, click: (key: string) => Promise<unknown>): HTMLElement {
-  if (value.status === "error") return notice(\`This page couldn't be read. \${value.error?.message ?? ""}\`.trim(), "alert");
-  if (value.status === "loading") return notice("Loading…", "status");
-  if (value.order.length === 0) return notice("No links on this page.", "status");
+/** Loading, empty and failure each read differently; kept links show while the next page loads. */
+function home(links: FeedSnapshot<Link>, open: (url: string) => void): HTMLElement {
+  if (links.items.length === 0) {
+    if (links.status === "error") return notice(\`This page couldn't be read. \${links.error?.message ?? ""}\`.trim(), "alert");
+    return notice(links.status === "ready" ? "No links on this page." : "Loading…", "status");
+  }
   const screen = document.createElement("div");
   screen.className = "screen";
   const title = document.createElement("h1");
   title.textContent = "Links";
   const list = document.createElement("ul");
   list.className = "links";
-  for (const key of value.order) {
-    const link = value.records[key];
+  for (const link of links.items) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = link.text || link.url;
-    button.onclick = () => {
-      button.disabled = true;
-      void click(key).finally(() => { button.disabled = false; });
-    };
+    button.onclick = () => open(link.url);
     const item = document.createElement("li");
     item.append(button);
     list.append(item);
@@ -185,31 +314,23 @@ function home(value: WatchValue<never, Link>, click: (key: string) => Promise<un
   return screen;
 }
 
-async function start() {
-  const genesis = await connect();
-  const router = createRouter(genesis, { routes: ROUTES, viewTransitions: true });
-  const primary = genesis.context("primary");
-  const links = primary.watch<never, Link>(LINKS, { reader: "links" }, { when: HOME_PAGES });
-  // A click on the website's own link; the destination's route decides what shows.
-  const click = (key: string) => primary.click(record(LINKS, key), { navigates: true });
-
-  /** A URL without a route shows the website itself, so only routed screens render here. */
-  const render = () => {
+/** The plain DOM renderer: it draws the routed screen again whenever the router or a store changes. */
+export const render: Renderer = (root, { genesis, router, data }) => {
+  // The destination's route decides what shows: a URL without a screen shows the website.
+  const open = (url: string) => router.navigate({ url });
+  const draw = () => {
     const screen = router.screen();
-    root.replaceChildren(...(screen?.id === "home" ? [home(links.get(), click)] : []));
+    root.replaceChildren(...(screen?.id === "home" ? [home(data.links.getSnapshot(), open)] : []));
   };
-  router.subscribe(render);
-  links.subscribe(render);
-  genesis.onRetired(() => {
-    links.close();
-    router.destroy();
-  });
-  render();
+  const stops = [router.subscribe(draw), data.links.subscribe(draw)];
+  draw();
   // Reports the first layout; the shell then shows the UI.
   genesis.ready();
-}
-
-void start();
+  return () => {
+    for (const stop of stops) stop();
+    root.replaceChildren();
+  };
+};
 `;
 
 const THEME = `:root { color-scheme: light dark; --paper: #ffffff; --ink: #182026; --line: #e6e9ec; }
@@ -235,23 +356,35 @@ img { max-width: 100%; height: auto; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; } }
 `;
 
+/** Each template's UI files; the page module, data layer, seam and router table are shared. */
 const TEMPLATES = {
   react: {
-    entry: 'src/main.tsx',
-    main: REACT_MAIN,
+    entry: 'src/main.ts',
+    ui: { 'src/main.ts': main('app'), 'src/ui/app.tsx': REACT_APP, 'src/ui/data.ts': REACT_DATA, 'src/screens/home.tsx': REACT_HOME },
     dependencies: { react: '19.3.1', 'react-dom': '19.3.1' },
     devDependencies: { '@types/react': '19.3.0', '@types/react-dom': '19.3.0' },
     compilerOptions: { jsx: 'react-jsx' },
-    ui: 'React, through `mount` and the hooks of `@nirvanacp/sdk/react`',
+    describe: 'React, through `GenesisProvider`, `ScreenStack` and `useStore` of `@nirvanacp/sdk/react`',
   },
   vanilla: {
     entry: 'src/main.ts',
-    main: VANILLA_MAIN,
+    ui: { 'src/main.ts': main('app', ', viewTransitions: true'), 'src/ui/app.ts': VANILLA_APP },
     dependencies: {},
     devDependencies: {},
     compilerOptions: {},
-    ui: 'TypeScript without a framework, through `connect` from `@nirvanacp/sdk` and `createRouter` from `@nirvanacp/sdk/router`',
+    describe: 'TypeScript without a framework, drawing the stores of `@nirvanacp/sdk/data` and the screen of `createRouter` from `@nirvanacp/sdk/router`',
   },
+};
+
+/** The sources every template shares. */
+const SHARED_SOURCES = {
+  'src/page.ts': PAGE,
+  'src/page/links.ts': PAGE_LINKS,
+  'src/shared/types.ts': SHARED_TYPES,
+  'src/data/index.ts': DATA_INDEX,
+  'src/data/presentation.ts': DATA_PRESENTATION,
+  'src/view/renderer.ts': RENDERER,
+  'src/routes.ts': ROUTES,
 };
 
 /** The versions the applet is built against, as the Identity section lists them. */
@@ -275,7 +408,8 @@ function javascriptName(file) {
 
 /**
  * Scaffolds a schema 6 applet from a template (`react` by default, or `vanilla`): one context, a
- * page module with one reader, one routed screen that shows one watch and runs one input.
+ * page module that publishes one feed, a framework-free data layer with that feed's store, the
+ * renderer seam, explicit presentation and one routed screen.
  * `--language javascript` writes the same sources with the types removed and no tsconfig.json.
  */
 export async function createApplet(directory, options) {
@@ -315,11 +449,11 @@ export async function createApplet(directory, options) {
     'src/theme.css': THEME,
     'AGENTS.md': '# Applet workspace\n\nFollow [let/AGENTS.md](let/AGENTS.md) for every change. Read [.specs/current.md](.specs/current.md) first and keep `.specs` and `.changelog` current.\n',
     'README.md': `# ${label}\n\nA Genesis applet over ${site}. The current state is in [.specs/current.md](.specs/current.md).\n\n## Build\n\n\`\`\`sh\nnpm install\nnpm run check\nnpm run build\nnpx genesis-applet dev install . --device <serial>\n\`\`\`\n\nSetup is described in [let/factory/applets/guides/getting-started.md](let/factory/applets/guides/getting-started.md).\n`,
-    '.specs/current.md': `# Current specification\n\n## Identity\n\nName ${label}, id \`${id}\`, origin ${site}. Created ${local}. Template \`${templateName}\`, ${javascript ? 'JavaScript' : 'TypeScript'}: the UI is ${template.ui}.\n\n${compatTable()}\n\n## Product scope\n\nNot established yet. Record the user's goals, preserved website workflows and exclusions here.\n\n## Contexts\n\n| Context | Start URL |\n| --- | --- |\n| primary | ${site}/ |\n\n## Routes\n\nThe router table is in \`src/routes.ts\`.\n\n| Route id | Pattern and example URL | Screen | Context | Ready reader | Loading, empty, sign-in and error | Back | Status | Evidence |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| home | \`/\`, ${site}/ | home | primary | none: ready once bound | loading, empty and error notices; no sign-in | leaves the applet from the start page | implemented | none: scaffold, not verified |\n\nAny other URL shows the website.\n\n## Page module\n\n\`src/page.ts\`: list reader \`links\`, keyed by URL and occurrence, extent the surrounding list item or paragraph. No commands. Screen \`home\` watches it as \`home:links\` and clicks a link through the page agent, by its record.\n\n## Verification\n\nNot run.\n`,
-    '.specs/decisions.md': `# Decisions\n\n## decision-0001: Scaffold\n\n- Date: ${local}.\n- Choice: template \`${templateName}\`, one context \`primary\`, one route \`home\` to screen \`home\`, no storage or services.\n- Evidence: generated by \`genesis-applet create\`; nothing verified yet.\n`,
-    [`.changelog/${stamp}-scaffold.md`]: `# Scaffold\n\n- Goal: start applet \`${id}\` for ${site}.\n- Changes: manifest, page module, router table, one screen, records, from the \`${templateName}\` template.\n- Verification: not run.\n`,
+    '.specs/current.md': `# Current specification\n\n## Identity\n\nName ${label}, id \`${id}\`, origin ${site}. Created ${local}. Template \`${templateName}\`, ${javascript ? 'JavaScript' : 'TypeScript'}: the UI is ${template.describe}.\n\n${compatTable()}\n\n## Product scope\n\nNot established yet. Record the user's goals, preserved website workflows and exclusions here.\n\n## Contexts\n\n| Context | Start URL |\n| --- | --- |\n| primary | ${site}/ |\n\n## Routes\n\nThe router table is in \`src/routes.ts\`.\n\n| Route id | Pattern and example URL | Screen | Context | Ready reader | Loading, empty, sign-in and error | Back | Status | Evidence |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| home | \`/\`, ${site}/ | home | primary | none: the links feed's status | loading, empty and error notices; no sign-in | leaves the applet from the start page | implemented | none: scaffold, not verified |\n\nAny other URL shows the website. Presentation is explicit (\`src/data/presentation.ts\`): the website shows only when the person chooses View website, a page needs sign-in, or a URL has no screen.\n\n## Page module and data\n\n\`src/page.ts\`: persisted list feed \`links\` (at most 100 records), published by \`start\` from each parsed document through the normalizer \`src/page/links.ts\`, keyed by address. No commands. \`src/data\` holds it as a feed store; screen \`home\` reads it through the renderer seam \`src/view/renderer.ts\` and opens a link with \`navigate({ url })\`.\n\n## Verification\n\nNot run.\n`,
+    '.specs/decisions.md': `# Decisions\n\n## decision-0001: Scaffold\n\n- Date: ${local}.\n- Choice: template \`${templateName}\`, one context \`primary\`, one feed \`links\` published by the page module, one route \`home\` to screen \`home\`, explicit presentation, no storage or services.\n- Evidence: generated by \`genesis-applet create\`; nothing verified yet.\n`,
+    [`.changelog/${stamp}-scaffold.md`]: `# Scaffold\n\n- Goal: start applet \`${id}\` for ${site}.\n- Changes: manifest, page module with one feed, data layer, renderer seam, router table, one screen, records, from the \`${templateName}\` template.\n- Verification: not run.\n`,
   };
-  const sources = { 'src/page.ts': PAGE, 'src/routes.ts': ROUTES, [template.entry]: template.main };
+  const sources = { ...SHARED_SOURCES, ...template.ui };
   if (javascript) {
     for (const [name, content] of Object.entries(sources)) files[javascriptName(name)] = await stripTypes(content, name);
   } else {
