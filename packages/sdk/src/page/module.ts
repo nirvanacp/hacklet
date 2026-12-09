@@ -47,7 +47,17 @@ export interface ValueOptions extends ReaderOptions {
 export type ListReader<T = unknown> = ListOptions<T> & { kind: "list" };
 export type OneReader<T = unknown> = OneOptions<T> & { kind: "one" };
 export type ValueReader<T = unknown> = ValueOptions & { kind: "value"; read: (doc: Document, args?: unknown) => T };
-export type Reader = ListReader<any> | OneReader<any> | ValueReader<any>;
+export interface FeedOptions {
+  /** `list` (default): keyed records in order, set with `publish`. `value`: any JSON value, set with `set`. */
+  shape?: "list" | "value";
+}
+
+/**
+ * A reader the module feeds itself, from `start`, instead of reading the DOM: a watch on it
+ * emits what the module last published, and loads until the first `publish` or `set`.
+ */
+export type FeedReader = FeedOptions & { kind: "feed" };
+export type Reader = ListReader<any> | OneReader<any> | ValueReader<any> | FeedReader;
 
 /** What a command receives. `element` is the element of the call's `target`, or null without one. */
 export interface CommandContext<A = any> {
@@ -72,9 +82,55 @@ export interface CommandSteps {
  */
 export type Command<A = any> = (context: CommandContext<A>, args: A) => unknown;
 
+/** One record of a list feed: a non-empty key unique within the list, and its JSON value. */
+export interface PageRecordInput {
+  key: string;
+  value: unknown;
+}
+
+/** What `start` writes a feed reader with. A feed keeps its state for the document's life, open watch or not. */
+export interface FeedHandle {
+  /**
+   * List shape: replaces the whole ordered list. Watches receive the difference from what they
+   * last sent. Throws on a value feed, a key that is not a non-empty string, or a repeated key.
+   */
+  publish(records: PageRecordInput[], options?: { complete?: boolean }): void;
+  /** Value shape: replaces the value (any JSON). Throws on a list feed. */
+  set(value: unknown): void;
+}
+
+/** A response of the page's own, copied as it arrived. `body` is the text, decoded as UTF-8. */
+export interface NetResponse {
+  url: string;
+  method: string;
+  status: number;
+  body: string;
+}
+
+/** What `start` receives. */
+export interface PageRuntime {
+  net: {
+    /**
+     * A passive copy of the page's own fetch and XMLHttpRequest responses whose URL contains one
+     * of `patterns` (plain substrings, such as "/i/api/graphql/"). Returns an unsubscribe. Does
+     * nothing on engines without support (`supported` false).
+     */
+    tap(patterns: string[], handler: (response: NetResponse) => void): () => void;
+    /** Cancels the page's requests of these resource types ("image" | "media" | "font"); [] stops. No-op without support. */
+    block(types: string[]): void;
+    supported: boolean;
+  };
+  /** The handle of a reader made with `feed()`; throws for any other name. */
+  feed(name: string): FeedHandle;
+  document: Document;
+  location: Location;
+}
+
 export interface PageModuleDefinition {
   readers?: { [name: string]: Reader };
   commands?: { [name: string]: Command };
+  /** Runs once when the agent starts in a page, before any watch opens. */
+  start?: (page: PageRuntime) => void;
 }
 
 export type PageModule = PageModuleDefinition & { kind: "page-module" };
@@ -92,6 +148,11 @@ export function one<T>(options: OneOptions<T>): OneReader<T> {
 /** A reader that returns any JSON value from a function of the document and the read's `args`. */
 export function value<T>(read: (doc: Document, args?: unknown) => T, options: ValueOptions = {}): ValueReader<T> {
   return { ...options, read, kind: "value" };
+}
+
+/** A reader fed by the module's `start` rather than read from the DOM. */
+export function feed(options: FeedOptions = {}): FeedReader {
+  return { ...options, kind: "feed" };
 }
 
 /** Checks the module's shape and returns it marked as a page module. Throws an Error naming the first bad field. */
@@ -115,7 +176,11 @@ export function definePageModule(definition: PageModuleDefinition): PageModule {
   if (!isObject(definition)) fail("definition", "must be an object");
   for (const [name, reader] of Object.entries(names(definition.readers, "readers"))) {
     const at = `readers.${name}`;
-    if (!isObject(reader) || !["list", "one", "value"].includes(reader.kind)) fail(at, "must be made with list(), one() or value()");
+    if (!isObject(reader) || !["list", "one", "value", "feed"].includes(reader.kind)) fail(at, "must be made with list(), one(), value() or feed()");
+    if (reader.kind === "feed") {
+      if (reader.shape !== undefined && reader.shape !== "list" && reader.shape !== "value") fail(`${at}.shape`, 'must be "list" or "value"');
+      continue;
+    }
     if (typeof reader.read !== "function") fail(`${at}.read`, "must be a function");
     if (reader.kind !== "value" || reader.root !== undefined) selector(reader.root, `${at}.root`);
     if (reader.dependsOn !== undefined) {
@@ -132,6 +197,7 @@ export function definePageModule(definition: PageModuleDefinition): PageModule {
   for (const [name, command] of Object.entries(names(definition.commands, "commands"))) {
     if (typeof command !== "function") fail(`commands.${name}`, "must be a function");
   }
+  optionalFunction(definition.start, "start");
   return { ...definition, kind: "page-module" };
 }
 

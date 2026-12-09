@@ -3,17 +3,23 @@
  * next to the page agent; the generated page script calls `startAgent` with it. Importing this
  * entry does not touch the DOM.
  */
-export { definePageModule, list, one, value } from "./module.js";
+export { definePageModule, feed, list, one, value } from "./module.js";
 export type {
   Command,
   CommandContext,
   CommandSteps,
+  FeedHandle,
+  FeedOptions,
+  FeedReader,
   ListOptions,
   ListReader,
+  NetResponse,
   OneOptions,
   OneReader,
   PageModule,
   PageModuleDefinition,
+  PageRecordInput,
+  PageRuntime,
   Reader,
   ValueOptions,
   ValueReader,
