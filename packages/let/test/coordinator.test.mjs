@@ -107,6 +107,19 @@ describe("section 5.5 scenarios", () => {
     assert.equal(s.context().url, `${HN}/item?id=2`);
   });
 
+  test("Back from View website on a routed page closes the website, not the page's history", () => {
+    const s = session();
+    s.commit("primary", "/");
+    s.page("primary", "/", "ready");
+    s.commit("primary", "/item?id=1");
+    s.page("primary", "/item?id=1", "ready");
+    s.send({ type: "user.viewWebsite", id: "primary" });
+    assert.deepEqual(s.send({ type: "back" }), [{ type: "cover" }]);
+    assert.equal(s.shown(), "custom");
+    assert.equal(s.context().url, `${HN}/item?id=1`);
+    assert.deepEqual(s.send({ type: "back" }), [{ type: "context.back", id: "primary" }]);
+  });
+
   test("Done on an unpinned website page goes back, or to the start page without history", () => {
     const s = session();
     s.commit("primary", "/");

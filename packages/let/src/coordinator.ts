@@ -326,6 +326,12 @@ function apply(state: CoordinatorState, event: CoordinatorEvent, table: RouteTab
       if (state.overlay.length > 0) return { state: { ...state, overlay: state.overlay.slice(0, -1) }, effects };
       const active = state.contexts[state.active];
       if (active?.pin === "auth" && active.signIn) return declineSignIn(state, active, table) ?? { state, effects: [{ type: "leave" }] };
+      // Back from the website the person opened first closes it, as Done does, when the applet has
+      // a screen for the page: the page's history behind it belongs to the applet's screens.
+      if (active?.pin === "user") {
+        const unpinned = { ...active, pin: "none" as const };
+        if (present(unpinned, table) !== "website") return { state: withContext(state, unpinned), effects };
+      }
       if (state.contexts[state.active]?.canGoBack) return { state, effects: [{ type: "context.back", id: state.active }] };
       return { state, effects: [{ type: "leave" }] };
     }
