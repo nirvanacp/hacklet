@@ -58,7 +58,7 @@ const PRESENTATIONS = { compose: "sheet", menu: "drawer", photo: "viewer" } as c
 ```
 
 - **Screens under the front one stay mounted.** Back returns to a screen as it was, with its state and scroll position. The stack keeps up to 3 screens per context (the overlay screens count as one) and 6 in all; older ones unmount and render fresh when they return.
-- **Covered screens are frozen.** The SDK hooks inside them (`useWatch`, `useRecord`, `useContextState` and the router hooks) hold their updates until the screen is in front again, and the screen is hidden with `visibility: hidden` and `content-visibility: hidden`, so it costs no layout or paint. `useScreenActive()` tells a screen whether it is in front, for work of its own such as a timer or a video.
+- **Covered screens are frozen.** The SDK's page and router hooks inside them (`useWatch`, `useRecord`, `useContextState` and the router hooks) hold their updates until the screen is in front again. `useStore` does not, so a covered screen that reads a feed store still re-renders when the store changes; keep its rows memoized so that costs little. The screen is hidden with `visibility: hidden` and `content-visibility: hidden`, so it costs no layout or paint. `useScreenActive()` tells a screen whether it is in front, for work of its own such as a timer or a video.
 - **A screen under a sheet, drawer, modal or viewer stays in view and inert.**
 - **Motion never holds a screen back.** The new screen is live from its first frame. Changes within 90 ms of each other play as one, so a key change followed by a page change does not animate twice. While the website is revealed, or the document is hidden, the stack finishes its motion at once.
 - **The stack fills its nearest positioned ancestor.** Give `#root` (or the shell element around the stack) `position: relative` and a height. Each screen is a flex column with the theme's `--canvas` background, so a screen's own scroller takes `flex: 1; min-height: 0`.
@@ -88,7 +88,7 @@ Mark the element a viewer opens from with `data-viewer-source`, and the element 
 - **Tabs.** The selected tab's indicator pill grows behind its icon. The tab bar slides up when it appears with a section root and is absent on pushed screens. Reselecting the current tab scrolls to the top smoothly.
 - **Badges and counts** pop with `--ease-spring` when their value changes: key the badge element by its count so the animation replays.
 - **Segmented controls** slide a thumb under the selected segment instead of jumping.
-- **Toggles the page confirms** (star, vote, follow, save) switch at once from `usePending` and play one small pop when they turn on. Do not animate them turning off.
+- **Toggles** (like, vote, follow, save) switch at once from the data layer's optimistic overlay and play one small pop when they turn on. Do not animate them turning off.
 
 ## Feedback after an action
 
@@ -96,7 +96,7 @@ Every action ends in a visible outcome. Use the [input outcomes](interactions.md
 
 | Situation | Feedback |
 | --- | --- |
-| A toggle (star, vote, select) | The requested state at once from `usePending`; the page's state after |
+| A toggle (like, vote, save) | The requested state at once from the optimistic overlay; the site's response settles it, and a failure rolls it back with a toast ([interactions](interactions.md#writes)) |
 | A command on the open screen (archive, delete, move) | Disable that toolbar while it runs, show the progress bar, then a toast with the result. Close the screen when the page goes away on its own |
 | A row removed by swipe or command | The row follows the finger, its action icon grows once releasing will fire, then the row slides out and its height collapses. On `failed`, the row slides back and a toast says why |
 | Completing an item | The checkmark pops and the title dims or strikes through, a short pause (about 380 ms), then the item leaves and a toast offers Undo |

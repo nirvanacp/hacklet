@@ -450,23 +450,32 @@ A screen renders its states in a fixed order: error with nothing to show, a conf
 
 ```tsx
 // src/screens/feed.tsx
-import { ScrollMemory, useRouter, useWatch } from "@nirvanacp/sdk/react";
+import { memo } from "react";
+import { ScrollMemory, useRouter, useStore } from "@nirvanacp/sdk/react";
+import type { Post } from "../shared/types";
+import { useData } from "../ui/data";
 import { ProgressBar } from "../ui/feedback";
 import { LoadError, Notice, Skeleton, useSawLoading } from "../ui/states";
 import { PullIndicator, usePullToRefresh } from "../ui/pull";
 
+const PostRow = memo(function PostRow({ post, open }: { post: Post; open: (url: string) => void }) {
+  // Open the detail from its URL: the router shows the item screen and its skeleton at once.
+  return <li><button type="button" className="row" onClick={() => open(post.url)}>{post.title}</button></li>;
+});
+
 export function FeedScreen() {
   const { status, navigate, reload } = useRouter();
   const page = status();
-  const posts = useWatch<never, Post>("feed:posts", { reader: "posts" });
-  const refreshing = page.status === "loading" || page.stale;
+  const posts = useStore(useData().posts);
+  const refreshing = page.status === "loading" || posts.status === "stale";
   const pull = usePullToRefresh(refreshing);
-  const none = posts.order.length === 0;
+  const none = posts.items.length === 0;
   const fadeIn = useSawLoading(none);
+  const open = (url: string) => navigate({ url });
 
   if (none) {
-    if (page.status === "error" || posts.status === "error") return <LoadError error={page.error ?? posts.error} site="Example" />;
-    if (page.status === "ready" && !page.stale && posts.status === "ready") return <Notice title="No posts yet">
+    if (posts.status === "error") return <LoadError error={posts.error} site="Example" />;
+    if (posts.status === "ready") return <Notice title="No posts yet">
       <button type="button" className="button secondary" onClick={() => reload()}>Refresh</button>
     </Notice>;
     return <Skeleton label="Loading posts" />;
@@ -478,16 +487,11 @@ export function FeedScreen() {
       <span className="menu-corner" aria-hidden="true" />
       {page.status === "error" && <p className="inline-error" role="alert">Couldn't refresh. Showing the last copy.</p>}
       <ul className={fadeIn ? "reveal" : undefined}>
-        {posts.order.map(key => <li key={key}>
-          {/* Open the detail from its URL: the router shows the item screen and its skeleton at once. */}
-          <button type="button" className="row" onClick={() => navigate({ url: posts.records[key]!.url })}>
-            {posts.records[key]!.title}
-          </button>
-        </li>)}
+        {posts.items.map((post, i) => <PostRow key={posts.keys[i]} post={post} open={open} />)}
       </ul>
     </ScrollMemory>
   </>;
 }
 ```
 
-`Post` is the screen's record type, with a `url` the reader resolved and validated. Opening a row stays enabled on a stale copy, because it only navigates; disable controls that act on the page (vote, save, archive) while `page.stale` is true.
+`Post` is the feed's record type in `src/shared/types.ts`, with a `url` the normalizer validated, and `posts` is a feed store of the [data layer](patterns.md#the-data-layer). The feed store keeps the last posts while the next page loads, so a reload never blanks the list. Opening a row stays enabled on a stale copy, because it only navigates; a write control stays enabled too, because the write targets the post itself, not the page on screen ([interactions](interactions.md#writes)).

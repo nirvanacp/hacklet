@@ -100,7 +100,7 @@ tap  ─▶ overlay set, row redrawn ─▶ queue (one write at a time)
 
 - The command takes `{ id, action, on, dryRun? }`. It returns a report for a dry run or a refusal, or steps whose `until` waits for the tapped response.
 - The module publishes each tapped write response to a small list feed, such as `mutations` holding the last 20, with `replace: false`, so the data layer and a debug screen see every answer.
-- Writes run one at a time per applet, in tap order.
+- Writes run one at a time per applet, in tap order. A second tap on the same control before its write starts replaces it, so only the last state is written.
 - The data layer never retries a write on its own, and never sends one from a timer.
 
 ## The screen switch

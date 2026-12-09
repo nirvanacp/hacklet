@@ -235,7 +235,7 @@ Where media plays depends on what the website gives:
 
 | Media | Where it plays |
 | --- | --- |
-| Images | In the applet's screens, as `<img>` with the URL a reader returns. A covered website skips loading its own images; showing it loads them. |
+| Images | In the applet's screens, as `<img>` with the URL a record carries. A covered website skips its own images when the page module blocks them; showing it lifts the block. |
 | Video or audio with a direct file URL | In the applet's screens, as `<video src>` or `<audio src>`. |
 | Stream-only or DRM video | In the website: reveal it with a "Play on the website" control. |
 | Audio the website keeps playing | In the covered website, under a `running` hold as above. |

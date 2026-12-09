@@ -10,9 +10,9 @@ The manifest declares the origins and the contexts. The routes and screens are t
 import type { RouterRoute } from "@nirvanacp/sdk/router";
 
 export const ROUTES: RouterRoute[] = [
-  { id: "home", pattern: "/", screen: "feed", context: "primary", ready: { reader: "ready" } },
-  { id: "item", pattern: "/item", query: ["id"], screen: "item", ready: { reader: "ready" } },
-  { id: "submit", pattern: "/submit", screen: "post", context: "post", ready: { reader: "ready.submit" }, requiresAccount: true },
+  { id: "home", pattern: "/", screen: "feed", context: "primary" },
+  { id: "item", pattern: "/item", query: ["id"], screen: "item" },
+  { id: "submit", pattern: "/submit", screen: "post", requiresAccount: true },
   { id: "settings", pattern: "/settings", website: true },
 ];
 
@@ -26,7 +26,7 @@ export function signInUrl(url: string) {
 
 ```tsx
 void mount(<App />, {
-  router: { routes: ROUTES, screens: OVERLAY_SCREENS, account: { signedIn: { reader: "account" }, signInUrl } },
+  router: { routes: ROUTES, screens: OVERLAY_SCREENS, decide, account: { signedIn: { reader: "account" }, signInUrl } },
 });
 ```
 
@@ -37,15 +37,15 @@ Routes match in order: the first route whose `pattern` and `query` keys match a 
 | `id`, `pattern`, `query` | The route's name, its path pattern, and the query keys that must be present |
 | `screen` | The screen it renders; defaults to `id` |
 | `context` | The context a URL with this route opens in from a tab root or an overlay screen |
-| `ready` | A read whose truthy value says the page is ready; without it, a bound page is ready |
+| `ready` | A `value()` read whose truthy value says the page is ready; without it, a bound page is ready. A screen that shows a feed needs none: the feed store's status says when its records are there |
 | `requiresAccount` | A signed-out account shows the website's sign-in instead of the screen |
 | `website: true` | The route is known but always shows the website |
 | `onError` | `"applet"` (the default) keeps the screen up on error and past the loading deadline, where it shows its own error state. `"website"` shows the website then. `RouterOptions.onError` sets it for every route that sets none |
 | `navigation` | `"inPage"` makes `navigate({ url })` to this route ask for in-page routing, as `sameDocument: true` does, where `limits.inPageNavigation` is true and the URL is on the context page's origin. `"load"` (the default) loads it. `RouterOptions.navigation` sets it for every route that sets none; `sameDocument` on the call, `true` or `false`, wins over both |
 
-`account.signedIn` is a read whose value names the account while signed in, such as the user name, `false` while signed out, and `null` while the page does not say. A `one` read without a match and an empty list read count as `null`, so a read that can see a signed-out page should return `false` there. The router compares account values by their JSON value, and any other value counts as another account. Return a value that stays the same while the same person is signed in; a plain `true` works but cannot tell two accounts apart. A page that shows nothing about the account keeps the account already known. `account.signInUrl` turns a URL that needs the account into the site's sign-in URL, or returns `null`.
+`account.signedIn` is a `value()` read whose value names the account while signed in, such as the user name, `false` while signed out, and `null` while the page does not say. A read without a match counts as `null`, so a read that can see a signed-out page should return `false` there. The router compares account values by their JSON value, and any other value counts as another account. Return a value that stays the same while the same person is signed in; a plain `true` works but cannot tell two accounts apart. A page that shows nothing about the account keeps the account already known. `account.signInUrl` turns a URL that needs the account into the site's sign-in URL, or returns `null`.
 
-When the account changes (signed in, signed out, or another person), no copy of an earlier account's pages may show. Every context forgets the copies its watches kept for Back. The other contexts settle their pending inputs as `unknown` with `CONTEXT_REPLACED`. Those whose website is not shown also clear their data and reload; the context whose website is shown keeps its page and reads it again. `decide` replaces the presentation rules ([presentation](presentation.md#who-decides)).
+When the account changes (signed in, signed out, or another person), no copy of an earlier account's pages may show. Every context forgets the copies its watches kept for Back. The other contexts settle their pending inputs as `unknown` with `CONTEXT_REPLACED`. Those whose website is not shown also clear their data and reload; the context whose website is shown keeps its page and reads it again. `decide` replaces the presentation rules ([presentation](presentation.md#the-rule)).
 
 ### Route patterns
 
@@ -109,6 +109,22 @@ Genesis refuses a navigation it cannot make, such as a URL outside the declared 
 Genesis starts the context on screen first and the others one at a time a few seconds apart, so the first screen does not wait for pages the user has not opened. A navigation or call that names a context starts it at once. A context that is not on screen rests until the applet uses it (see [how a covered page runs](page-control.md#how-a-covered-page-runs)).
 
 - Each context is a whole live page with its own memory. Declare a context only for a page the user reaches from a tab or a frequent journey. A page used rarely is a navigation inside an existing context.
+- A context's page module stays on while the applet watches one of its feeds, so its tapped responses keep reaching the screen.
+
+## Lazy contexts
+
+Use one context by default. Every other context is a second website in memory, and a second site load at launch that competes with the first screen. Declare each additional context `"start": "lazy"` in the manifest:
+
+```json
+"contexts": [
+  { "id": "primary", "startUrl": "https://example.com/" },
+  { "id": "me", "startUrl": "https://example.com/account", "start": "lazy" }
+]
+```
+
+A lazy context starts the first time the applet uses it: a navigation to it, a `select`, a hold or a page call that names it. Until then it costs nothing. The first context cannot be lazy.
+
+A lazy context also serves writes whose target no open page shows: send it to the target's own page, run the command there, and leave it hidden. The person never sees it ([interactions](interactions.md#writes)).
 - Choose a `startUrl` the website does not redirect: open it on the device, note the URL the page settles on, and use that one. A redirect loads the site twice before the first screen. Keep route patterns for both addresses.
 
 ## Tabs and overlay screens
@@ -120,7 +136,7 @@ const choose = () => tab.context ? select(tab.id) : navigate({ screen: tab.id, m
 ```
 
 - `select(contextId)` switches to that context and closes the overlay screens. The context keeps its history, so each website tab returns where the user left it. Reselecting the current tab off its start page goes to the start page (as a new entry); on the start page it scrolls `ScrollMemory` to the top.
-- Overlay screens are applet-only screens (search, saved, settings, a save sheet) that render above the active context. They have no page of their own; read their data from the store, a service, or another context with `useWatch(id, spec, { context })` and `useRouter().status(contextId)`. Open a screen tab with `mode: "root"`.
+- Overlay screens are applet-only screens (search, saved, settings, a save sheet) that render above the active context. They have no page of their own; read their data from the data layer's feed stores (a feed store names its context), the store or a service, and a context's state with `useRouter().status(contextId)`. Open a screen tab with `mode: "root"`.
 - Mark a tab current from `active`, or from `state.overlay[0]` when an overlay is open.
 
 Content tabs, filters and sort controls belong inside the screen. When they correspond to website URLs, navigate to that URL with `mode: "replace"`.

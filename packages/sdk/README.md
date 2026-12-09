@@ -2,16 +2,17 @@
 
 The SDK an applet's code uses inside Genesis. An applet is a phone app that runs in the Genesis Android app on top of a live website. Genesis loads the website in one or more contexts and shows the applet's own screens over it.
 
-A context is one WebView, or GeckoView, with its own history; an applet has one to three. The SDK lets the applet's screens read those pages, act on them, and use what the phone offers: storage, services, notifications, files, downloads, sharing and links.
+A context is one WebView, or GeckoView, with its own history; an applet has one to three. The SDK lets the applet turn the data those pages load into its own screens, act on the pages, and use what the phone offers: storage, services, notifications, files, downloads, sharing and links.
 
-The package has four entry points:
+The package has five entry points:
 
 | Import | Runs in | What it holds |
 | --- | --- | --- |
 | `@nirvanacp/sdk` | The applet UI | `connect`, the `genesis` object, context handles, locator builders, errors |
 | `@nirvanacp/sdk/react` | The applet UI | `mount`, the provider and the React hooks |
+| `@nirvanacp/sdk/data` | The applet UI, any renderer | `feedStore`, `createScheduler`, `derived` and `createEntities`: the data layer, with no UI framework |
 | `@nirvanacp/sdk/router` | The applet UI | `createRouter`, which decides between the applet's screen and the website |
-| `@nirvanacp/sdk/page` | The website page | `definePageModule` and the reader builders for the applet's page module |
+| `@nirvanacp/sdk/page` | The website page | `definePageModule`, `feed` and the other reader builders for the applet's page module |
 
 ## Install
 
@@ -27,70 +28,93 @@ Most applets start from `npx @nirvanacp/applet-tools create`, which installs the
 
 ### A page module
 
-The page module runs inside the website page. Its readers turn the page into JSON records, and its commands decide inputs. `applet.json` names its source in `build.page`.
+The page module runs inside the website page. It copies the responses the site's own page receives with `page.net.tap`, or reads each parsed document with `page.onDocument`, turns them into small keyed records and publishes them to feeds. It never sends a request of its own. `applet.json` names its source in `build.page`.
 
 ```ts
 // src/page.ts
-import { definePageModule, list } from "@nirvanacp/sdk/page";
+import { definePageModule, feed, type PageRecordInput } from "@nirvanacp/sdk/page";
 
 export interface Story { title: string; url: string }
 
+/** The normalizer: a pure function from the site's JSON to records. */
+function readStories(json: unknown): PageRecordInput[] {
+  const items = (json as { items?: { id?: unknown; title?: unknown; url?: unknown }[] }).items ?? [];
+  return items.flatMap(item =>
+    typeof item.id === "string" && typeof item.title === "string" && typeof item.url === "string" && item.url.startsWith("https:")
+      ? [{ key: item.id, value: { title: item.title, url: item.url } satisfies Story }]
+      : [],
+  );
+}
+
 export default definePageModule({
   readers: {
-    stories: list<Story>({
-      root: "#hnmain",
-      items: "tr.athing",
-      key: row => row.id,
-      read: row => {
-        const link = row.querySelector(".titleline > a") as HTMLAnchorElement | null;
-        return { title: link?.textContent ?? "", url: link?.href ?? "" };
-      },
-      more: "a.morelink",
-    }),
+    stories: feed({ persist: true, max: 100 }),
+  },
+  start(page) {
+    page.net.block({ types: ["image", "media", "font"] });
+    page.net.tap(["/api/stories"], response => {
+      if (response.status !== 200) return;
+      try {
+        page.feed("stories").publish(readStories(JSON.parse(response.body)), { complete: true });
+      } catch {
+        // A body that does not parse publishes nothing.
+      }
+    });
   },
 });
 ```
 
-Readers must be synchronous and pure. They read only their element, its descendants and the nodes `extent` names.
+Normalizers are synchronous and pure. A `value()` reader still reads the document for facts such as the signed-in account.
 
 ### The applet UI with React
 
+The data layer opens a store on the feed, and screens render the store:
+
 ```tsx
 // src/main.tsx
-import { record } from "@nirvanacp/sdk";
-import { mount, useGenesis, useRouter, useWatch } from "@nirvanacp/sdk/react";
-import type { RouterRoute } from "@nirvanacp/sdk/router";
+import { connect } from "@nirvanacp/sdk";
+import { createScheduler, feedStore } from "@nirvanacp/sdk/data";
+import { GenesisProvider, useRouter, useStore } from "@nirvanacp/sdk/react";
+import { createRouter } from "@nirvanacp/sdk/router";
+import { createRoot } from "react-dom/client";
 import type { Story } from "./page";
 
-const ROUTES: RouterRoute[] = [{ id: "front", pattern: "/", screen: "front", context: "primary" }];
+async function start() {
+  const genesis = await connect();
+  const router = createRouter(genesis, { routes: [{ id: "front", pattern: "/", screen: "front", context: "primary" }] });
+  const stories = feedStore<Story>(genesis.context("primary"), "stories", { persist: true, scheduler: createScheduler() });
 
-function Front() {
-  const genesis = useGenesis();
-  const stories = useWatch<never, Story>("front:stories", { reader: "stories" }, { context: "primary", when: [{ pattern: "/" }] });
-  if (stories.status === "error") return <p role="alert">This page couldn't be read.</p>;
-  if (stories.status === "loading") return <p role="status">Loading…</p>;
-  return (
-    <ul>
-      {stories.order.map(key => (
-        <li key={key}>
-          <button onClick={() => genesis.context("primary").click(record("front:stories", key, ".titleline > a"), { navigates: true })}>
-            {stories.records[key].title}
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
+  function Front() {
+    const { items, keys, status } = useStore(stories);
+    const { navigate } = useRouter();
+    if (items.length === 0) {
+      if (status === "error") return <p role="alert">This page couldn't be read.</p>;
+      return <p role="status">{status === "ready" ? "No stories." : "Loading…"}</p>;
+    }
+    return (
+      <ul>
+        {items.map((story, i) => (
+          <li key={keys[i]}>
+            <button type="button" onClick={() => navigate({ url: story.url })}>{story.title}</button>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  function App() {
+    const { screen } = useRouter();
+    return screen?.id === "front" ? <Front /> : null;
+  }
+
+  createRoot(document.getElementById("root")!).render(<GenesisProvider genesis={genesis} router={router}><App /></GenesisProvider>);
+  requestAnimationFrame(() => requestAnimationFrame(() => genesis.ready()));
 }
 
-function App() {
-  const { screen } = useRouter();
-  return screen?.id === "front" ? <Front /> : null;
-}
-
-void mount(<App />, { router: { routes: ROUTES } });
+void start();
 ```
 
-A URL without a route shows the website itself, so `App` renders only the routed screens.
+A URL without a route shows the website itself, so `App` renders only the routed screens. `let-applet create` scaffolds the full layout: the data layer in `src/data`, the presentation rule, and a renderer behind one seam.
 
 ### Without React
 
@@ -428,7 +452,7 @@ When none of these applies, Android Back leaves the applet. In-app `back()` neve
 
 ### Presentation
 
-By default a context shows the applet's screen when its URL matches a route and its page is ready or still loading within its deadline. It shows the website when no route matches, when the route says `website`, when the user chose View website, or, for a route with `onError: "website"`, when the page fails or stays loading past its deadline. Otherwise the applet screen stays and draws its own loading and error states.
+Pass `decide(context, route)` to state when the website shows: when the person is signed out of a page that needs an account, when they chose View website, and for a URL with no applet screen. A slow or failed page keeps the applet screen, which draws its own loading and error states. `let-applet create` writes this rule in `src/data/presentation.ts`. Without `decide` the router applies a default table that also shows the website for a route with `onError: "website"` when its page fails or stays loading past its deadline.
 
 ## API: `@nirvanacp/sdk/react`
 
@@ -438,9 +462,10 @@ By default a context shows the applet's screen when its URL matches a route and 
 | `GenesisProvider({ genesis, router?, children })` | Provides both to the hooks when you do not use `mount` |
 | `useGenesis()` | The `Genesis` object |
 | `useContextState(contextId?)` | The context's `ContextState`, re-rendering on change |
-| `useWatch(id, spec, { when?, persist?, context? })` | Opens a watch and returns its `WatchValue`. Until the watch opens it returns an empty `loading` value |
+| `useStore(store)` | The snapshot of a `@nirvanacp/sdk/data` store, such as a feed store, re-rendering when it changes. Screens read feeds this way |
+| `useWatch(id, spec, { when?, persist?, context? })` | Opens a watch and returns its `WatchValue`, for a `value()` reader. Until the watch opens it returns an empty `loading` value |
 | `useWatchStatus(id, spec, options?)` | The watch's `DataStatus` |
-| `useRecord(watchId, key, contextId?)` | One record of an open list watch; re-renders only when that record changes |
+| `useRecord(watchId, key, contextId?)` | One record of an open list watch opened with `useWatch`; re-renders only when that record changes |
 | `useEntity(kind, key)` | The newest record of an entity filed by a watch with `entity`, from any context; re-renders only when it changes |
 | `useScreenData({ watches, select, emptyWhen?, waitWhen?, seed?, context? })` | Opens a screen's watches and returns `{ phase, data, refreshing, error }`: `phase` is `auth`, `fresh`, `empty`, `error`, `stale`, `seed` or `loading`, the first that applies. A visit of the screen that reached `fresh` stays `fresh` while the page reads again. While it is in front and a required watch has no bound data, and `emptyWhen` has not proven the page empty, or while `waitWhen(values)` returns true because the page still owes the screen something although every required watch is bound, the router holds the page (so a screen whose required watch is a list must pass `emptyWhen`; without it an empty list is `fresh` and stays held), also past the readiness deadline: awake for at most 30 s per visit, then `running` |
 | `useCommand(name, contextId?)` | `(args, options) => Promise<ActionResult & { value? }>` that runs a page module command. It never rejects |
@@ -462,17 +487,32 @@ By default a context shows the applet's screen when its URL matches a route and 
 
 Hooks that take an optional `contextId` use the router's active context without one, or the first context when there is no router. Hooks used outside `mount` or `GenesisProvider` throw "Genesis hooks need mount or GenesisProvider".
 
+## API: `@nirvanacp/sdk/data`
+
+The data layer between the client and a renderer. It imports no UI framework.
+
+| Export | Meaning |
+| --- | --- |
+| `feedStore(context, name, { key?, persist?, scheduler?, id? })` | A store over a page feed: `subscribe`, `getSnapshot`, `watch` and `close()`. The snapshot is `{ status, keys, items, value, complete, truncated, updatedAt, error }`, with `status` `loading`, `stale`, `ready` or `error`. The last items stay while the next page loads. With `persist`, Genesis shows the copy kept from the last run at once |
+| `createScheduler()` | Collects changes and notifies once per animation frame, or after 100 ms without frames. Stores that share one change together |
+| `derived(scheduler, compute(previous), equal?)` | A store computed at most once per flush, keeping its previous snapshot while `equal` holds |
+| `sameItems(a, b)` | Two arrays hold the same items by reference |
+| `createEntities({ id, max? })` | One object per entity id: `intern`, `get` and `size`, dropping the least recently interned past `max` |
+
 ## API: `@nirvanacp/sdk/page`
 
 | Export | Meaning |
 | --- | --- |
-| `definePageModule({ readers?, commands? })` | Checks the module and returns it. The source file's default export must be its result. It throws `Page module <path> <message>` at the first bad field |
-| `list({ root, items, key, read, extent?, more?, virtualized? })` | A list reader: `items` inside `root`, each keyed by `key(item)` and read by `read(item, args)` |
-| `one({ root, read })` | A reader of one element; no match reads `null` |
-| `value(read, { root? })` | A reader of any JSON value from `read(document, args)` |
+| `definePageModule({ readers?, commands?, start? })` | Checks the module and returns it. The source file's default export must be its result. It throws `Page module <path> <message>` at the first bad field. `start(page)` runs once when the agent starts in a page |
+| `feed({ shape?, keyed?, persist?, max? })` | A reader whose records the module publishes from `start` with `page.feed(name, key?).publish(records, { complete?, replace? })`, each record `{ key, value }`. `keyed` keeps one state per entity key; `max` caps a list feed's records |
+| `value(read, { root? })` | A reader of any JSON value from `read(document, args)`, for facts such as the signed-in account |
+| `list(...)`, `one(...)` | DOM list and single-element readers, deprecated for screen data; `check` warns on each |
+| `FEED_RECORDS_MAX`, `FEED_PUBLISH_BYTES_MAX`, `FEED_KEYS_MAX`, `NET_BODY_MAX` | The most records a list feed keeps (150), the most JSON one feed holds (200,000 bytes), the most keys a keyed feed keeps (50), and the largest response body a tap copies (4 MiB) |
 | `startAgent` | Starts the page agent. The build injects it; applets do not call it |
 
-Every reader also takes `dependsOn` (selectors outside the root that the read depends on), `fields` (read again on `input` and `change` events) and `measure` (read again when an element changes size).
+`start` receives the page runtime: `feed(name, key?)`, `onDocument(handler)` with each parsed document, and `net`. `net.tap(patterns, handler)` copies the page's own `fetch` and `XMLHttpRequest` responses whose URL contains a pattern, as `{ url, method, status, body }`; `net.block({ types?, urls? })` cancels the images, media, fonts or URLs the covered page would load, and Genesis lifts it while the website shows; `net.supported` says whether this engine taps. In WebView, requests from service workers and workers are not tapped, requests made before the block are not cancelled, and a page script can detect the wrap.
+
+A `value()` reader also takes `dependsOn` (selectors the read depends on), `fields` (read again on `input` and `change` events) and `measure` (read again when an element changes size).
 
 A command is `(ctx, args) => result`, where `ctx` is `{ document, url, element, args }` and `element` is the element of the call's `target`. It must be synchronous and change nothing itself. It returns one of:
 
