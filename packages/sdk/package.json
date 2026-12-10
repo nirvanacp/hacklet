@@ -48,7 +48,7 @@
     "dist"
   ],
   "dependencies": {
-    "@nirvanacp/let": "0.0.2"
+    "@nirvanacp/let": "0.0.3"
   },
   "devDependencies": {
     "@types/react": "19.3.0",
