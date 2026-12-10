@@ -19,7 +19,8 @@ import { observe, type Observer } from "./engine/observe.js";
 import { debug } from "./debug.js";
 import { errorBody, PageError } from "./errors.js";
 import { reach } from "./locate.js";
-import { OBSERVES_ALL, type Compiled, type CompiledList, type Observes } from "./read.js";
+import { OBSERVES_ALL, type Compiled, type CompiledFeed, type CompiledList, type Observes } from "./read.js";
+import type { Feeds } from "./feed.js";
 
 /** Past this many unprocessed changes a batch re-reads every watch instead of tracking them. */
 const CHANGES_MAX = 10000;
@@ -33,6 +34,8 @@ export interface WatchHost {
   compile(spec: ReadSpec): Compiled;
   /** Sends one `page.emit`. Rejects when the host refuses it. */
   emit(params: PageEmitParams): Promise<unknown>;
+  /** The module's feeds; a change emits to their watches at once, without the DOM batch's debounce. */
+  feeds?: Feeds;
 }
 
 /** What a watch read last. List records are `{ key, data }` in page order. */
@@ -83,7 +86,10 @@ export interface Watches {
    */
   resync(id?: string, kept?: PageRecord[]): void;
   closeAll(): void;
-  /** The element of one record of a list watch: `null` without such a watch, `undefined` when the record is not on the page. */
+  /**
+   * The element of one record of a list watch: `null` without such a watch, `undefined` when the
+   * record is not on the page. Throws `INVALID_ARGUMENT` for a feed's watch, whose records have no element.
+   */
   record(id: string, key: string): Element | null | undefined;
   /** Processes pending changes now, so records reach the client before an action's result. */
   flush(): void;
@@ -164,6 +170,7 @@ export function createWatches(host: WatchHost): Watches {
   /** Resolves the root and the `dependsOn` nodes, then reads everything. */
   function readAll(watch: Watch) {
     const { compiled } = watch;
+    if (compiled.kind === "feed") return readFeed(watch, compiled);
     watch.dependsOn = [];
     watch.dependsOnMissing = false;
     for (const selector of compiled.dependsOn) {
@@ -178,6 +185,29 @@ export function createWatches(host: WatchHost): Watches {
       if (compiled.kind === "one") return ready(watch.root ? compiled.read(watch.root) : null);
       return ready(compiled.read());
     }));
+  }
+
+  /**
+   * A feed's watch takes the feed's state as it is now; before the first publish it keeps loading,
+   * or reports the error when the module's start failed.
+   */
+  function readFeed(watch: Watch, compiled: CompiledFeed) {
+    const feed = compiled.state();
+    if (!feed.published) {
+      if (feed.failed) watch.state = { status: "error", error: feed.failed, value: null, records: [] };
+      return;
+    }
+    if (compiled.shape === "value") {
+      watch.state = ready(feed.value);
+      return;
+    }
+    const state: State = { status: "ready", value: null, records: feed.records, complete: feed.complete };
+    if (feed.truncated) state.truncated = true;
+    if (feed.records.length > compiled.limit) {
+      state.records = feed.records.slice(0, compiled.limit);
+      state.truncated = true;
+    }
+    watch.state = state;
   }
 
   function ready(value: unknown): State {
@@ -293,7 +323,9 @@ export function createWatches(host: WatchHost): Watches {
     // The open already serialized this state to check it; it is not serialized again.
     const reuse = checked && checked.state === state;
     let data = reuse ? checked.data : snapshotData(watch, state);
-    for (let size = reuse ? checked.size : fits(data, limits.pageMaxBytes); size === null || size > limits.pageMaxBytes; size = fits(data, limits.pageMaxBytes)) {
+    let size = reuse ? checked.size : fits(data, limits.pageMaxBytes);
+    if (size !== null && size > limits.pageMaxBytes && isListFeed(watch) && snapshotInParts(watch, state)) return;
+    for (; size === null || size > limits.pageMaxBytes; size = fits(data, limits.pageMaxBytes)) {
       const smaller = size === null ? null : shrink(watch, state);
       if (!smaller) {
         state = { ...state, status: "error", error: size === null ? NOT_JSON : TOO_LARGE, records: [], value: null };
@@ -308,9 +340,35 @@ export function createWatches(host: WatchHost): Watches {
     post(watch, "snapshot", data);
   }
 
+  /**
+   * A list feed too large for one snapshot: a snapshot of its first records, then patches with
+   * the rest and the full order, each within the patch limits. False when even that cannot fit.
+   */
+  function snapshotInParts(watch: Watch, state: State): boolean {
+    const budget = limits.pageMaxBytes / 2;
+    const head: PageRecord[] = [];
+    let size = 0;
+    for (const record of state.records) {
+      size += encoder.encode(json(record)).length + 1;
+      if (size > budget) break;
+      head.push(record);
+    }
+    if (head.length === 0) return false;
+    const first: State = { ...state, records: head };
+    const patch = diffRegion(region(first), region(state));
+    const patches = patch?.kind === "collection" ? split(patch.upsert ?? [], { remove: patch.remove, order: patch.order, complete: patch.complete }) : [];
+    if (patches.some(item => (fits(item, limits.patchMaxBytes) ?? Infinity) > limits.patchMaxBytes)) return false;
+    watch.state = state;
+    watch.sent = state;
+    post(watch, "snapshot", snapshotData(watch, first));
+    for (const item of patches) post(watch, "patch", item);
+    if (debug.on) debug.add("feed.parts", { watch: watch.id, records: state.records.length, head: head.length, patches: patches.length });
+    return true;
+  }
+
   function snapshotData(watch: Watch, state: State): WatchSnapshot {
     const data: WatchSnapshot = { status: state.status };
-    if (watch.compiled.kind === "list") {
+    if (isList(watch)) {
       data.order = state.records.map(record => record.key);
       data.records = Object.fromEntries(state.records.map(record => [record.key, record.data]));
       if (state.complete !== undefined) data.complete = state.complete;
@@ -345,7 +403,7 @@ export function createWatches(host: WatchHost): Watches {
     if (watch.snapshot || !sent || sent.status !== state.status || !sameError(sent.error, state.error) || Boolean(sent.truncated) !== Boolean(state.truncated)) {
       return snapshot(watch);
     }
-    if (watch.compiled.kind !== "list") {
+    if (!isList(watch)) {
       if (!sameValue(sent.value, state.value)) snapshot(watch);
       return;
     }
@@ -441,15 +499,16 @@ export function createWatches(host: WatchHost): Watches {
     const regions: { [id: string]: RegionIndex } = {};
     for (const watch of watches.values()) {
       if (!active(watch)) continue;
+      // A feed's watch is read here only for a snapshot; its changes come through `flushFeeds`.
       if (watch.snapshot || whole || !watch.sent) isolated(watch, () => readAll(watch));
-      else regions[watch.id] = watch.index;
+      else if (watch.compiled.kind !== "feed") regions[watch.id] = watch.index;
     }
     for (const [id, change] of invalidate(regions, changes, document)) {
       const watch = watches.get(id)!;
       isolated(watch, () => apply(watch, change));
     }
     for (const watch of watches.values()) {
-      if (watch.idle) continue;
+      if (watch.idle || unpublished(watch)) continue;
       // The "more" link may sit outside every item; check it on every batch.
       if (watch.compiled.kind === "list" && watch.state.status === "ready") {
         try { watch.state = { ...watch.state, complete: watch.compiled.complete() }; } catch { /* the next read reports it */ }
@@ -460,6 +519,38 @@ export function createWatches(host: WatchHost): Watches {
     observeScopes();
     if (debug.on && emitted > 0) debug.add("publish", { changes: changes.length, emits: emitted, ms: Math.round(performance.now() - started) });
   }
+
+  /**
+   * Emits the feed watches' changes; runs once per task however many publishes it had. `id` names
+   * the feed state that changed; without one, every feed watch reads again.
+   */
+  let feedsScheduled = false;
+  let feedsChanged: Set<string> | null = new Set();
+  function scheduleFeeds(id?: string) {
+    if (stopped) return;
+    if (id === undefined) feedsChanged = null;
+    else feedsChanged?.add(id);
+    if (feedsScheduled) return;
+    feedsScheduled = true;
+    queueMicrotask(flushFeeds);
+  }
+
+  function flushFeeds() {
+    const changed = feedsChanged;
+    feedsScheduled = false;
+    feedsChanged = new Set();
+    if (stopped) return;
+    const started = debug.on ? performance.now() : 0;
+    emitted = 0;
+    for (const watch of watches.values()) {
+      if (watch.compiled.kind !== "feed" || !active(watch)) continue;
+      if (changed && !changed.has(watch.compiled.id)) continue;
+      isolated(watch, () => readAll(watch));
+      if (!unpublished(watch)) isolated(watch, () => update(watch));
+    }
+    if (debug.on && emitted > 0) debug.add("feed.publish", { emits: emitted, ms: Math.round(performance.now() - started) });
+  }
+  const unlisten = host.feeds?.listen(id => scheduleFeeds(id));
 
   /** Runs one watch's step of a batch; a throw becomes that watch's error, and the other watches go on. */
   function isolated(watch: Watch, run: () => void) {
@@ -519,7 +610,9 @@ export function createWatches(host: WatchHost): Watches {
       // Read and serialize before registering: a value that is not JSON data fails the open and leaves no watch behind.
       const reads = !when || matchesGuard(location.href, when);
       let checked: { state: State; data: WatchSnapshot; size: number | null } | undefined;
-      if (reads) {
+      if (reads && unpublished(watch)) {
+        // A feed not yet published: the watch loads until the module's first publish.
+      } else if (reads) {
         readAll(watch);
         const data = snapshotData(watch, watch.state);
         const size = fits(data, limits.pageMaxBytes);
@@ -528,9 +621,9 @@ export function createWatches(host: WatchHost): Watches {
       }
       watches.set(id, watch);
       reindex();
-      startObserving();
+      if (compiled.kind !== "feed") startObserving();
       observeScopes();
-      if (!active(watch)) return;
+      if (!active(watch) || unpublished(watch)) return;
       snapshot(watch, checked);
       measure();
     },
@@ -539,7 +632,7 @@ export function createWatches(host: WatchHost): Watches {
       if (watch) keep(watch);
       watches.delete(id);
       reindex();
-      if (watches.size === 0) stopObserving();
+      if (![...watches.values()].some(other => other.compiled.kind !== "feed")) stopObserving();
       else observeScopes();
     },
     resync(id, kept) {
@@ -567,6 +660,9 @@ export function createWatches(host: WatchHost): Watches {
     },
     record(id, key) {
       const watch = watches.get(id);
+      if (watch?.compiled.kind === "feed") {
+        throw new PageError("INVALID_ARGUMENT", `The watch ${id} reads a feed, and feed records have no element on the page: a record locator finds only a list() watch's records. Locate the element with css, role or text, or in a page module command`);
+      }
       if (!watch || watch.compiled.kind !== "list") return null;
       const compiled = watch.compiled;
       const known = watch.elements.get(key);
@@ -582,19 +678,25 @@ export function createWatches(host: WatchHost): Watches {
     viewChanged() {
       for (const watch of watches.values()) keep(watch);
       viewKey = entryKey(location.href);
+      let doms = false;
       for (const watch of watches.values()) {
         watch.snapshot = true;
         watch.sent = null;
+        // A feed keeps its state across views; its watch sends it again for the new view at once.
+        if (watch.compiled.kind === "feed") continue;
+        doms = true;
         watch.elements = new Map();
         watch.state = { status: "ready", value: null, records: [] };
         watch.kept = kept.get(keptKey(watch)) ?? null;
       }
       // The website renders the new route after it changes the URL; read once the DOM settles.
       batch.cancel();
-      if (watches.size) batch.schedule();
+      if (doms) batch.schedule();
+      if (watches.size) scheduleFeeds();
     },
     stop() {
       stopped = true;
+      unlisten?.();
       watches.clear();
       reindex();
       stopObserving();
@@ -612,6 +714,25 @@ function regionIndex(watch: Watch): RegionIndex {
     fields: watch.compiled.fields,
     measure: watch.compiled.measure,
   };
+}
+
+/** A watch whose records are a keyed list: a DOM list or a list feed. */
+function isList(watch: Watch): boolean {
+  return watch.compiled.kind === "list" || isListFeed(watch);
+}
+
+function isListFeed(watch: Watch): boolean {
+  return watch.compiled.kind === "feed" && watch.compiled.shape === "list";
+}
+
+/**
+ * A feed's watch before the module's first publish: it emits nothing, so the client keeps loading.
+ * A feed the failed start left unpublished emits its error instead.
+ */
+function unpublished(watch: Watch): boolean {
+  if (watch.compiled.kind !== "feed") return false;
+  const state = watch.compiled.state();
+  return !state.published && !state.failed;
 }
 
 /** A list state in the region shape `diffRegion` compares. */

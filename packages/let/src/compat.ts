@@ -18,7 +18,7 @@ export const COMPAT = {
 export type Compat = typeof COMPAT;
 
 /** The version of @nirvanacp/sdk, @nirvanacp/applet-tools, @nirvanacp/servelet-tools and the kit. @nirvanacp/let has its own version. */
-export const FRAMEWORK_VERSION = "0.3.1";
+export const FRAMEWORK_VERSION = "0.4.0";
 
 /** The version of the Let repository, in its root package.json; its release tag is `v<LET_VERSION>`. */
 export const LET_VERSION = "0.0.2";

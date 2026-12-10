@@ -7,10 +7,10 @@ The command is `let-servelet`. It creates a servelet, builds it to `servelet.was
 ## Install
 
 ```sh
-npm install --save-dev --save-exact @nirvanacp/servelet-tools@0.3.1
+npm install --save-dev --save-exact @nirvanacp/servelet-tools@0.4.0
 ```
 
-Or run it once with `npx @nirvanacp/servelet-tools@0.3.1 <command>`.
+Or run it once with `npx @nirvanacp/servelet-tools@0.4.0 <command>`.
 
 You need Node 24.15.0 or later, and Go 1.24 or later on `PATH` for `build`, `check` and `run`. The package carries the Let Go library (`github.com/nirvanacp/let/go/servelet`) and the templates. `@nirvanacp/applet-tools` depends on it, so applet repositories already have it.
 
@@ -186,7 +186,7 @@ Errors print as `CODE: message`. A usage error exits with 2, and every other err
 
 ## Compatibility
 
-Version 0.3.1 builds servelets for Genesis 0.3.1. The tools build format 1 `servelet.json` and the servelet interface version 1, which Genesis checks before it runs a module. The Go library's reference is in the Let repository at `go/servelet/README.md`.
+Version 0.4.0 builds servelets for Genesis 0.4.0. The tools build format 1 `servelet.json` and the servelet interface version 1, which Genesis checks before it runs a module. The Go library's reference is in the Let repository at `go/servelet/README.md`.
 
 ## Licence
 

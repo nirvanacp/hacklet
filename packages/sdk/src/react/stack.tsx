@@ -11,8 +11,8 @@ import {
   type ReactNode,
 } from "react";
 import type { CoordinatorState } from "@nirvanacp/let";
-import type { CurrentScreen, ScreenTransition, TransitionKind } from "../router/router.js";
-import { debug } from "../client/debug.js";
+import type { CurrentScreen, Router, ScreenTransition, TransitionKind } from "../router/router.js";
+import { debug, longestFrame } from "../client/debug.js";
 import { createGate, GateContext, logFresh, requireRouter, setGate, StackScreenContext, useRouterValue, useRuntime, visitFields, visitId, visitLog, type Gate } from "./runtime.js";
 
 /**
@@ -24,11 +24,36 @@ import { createGate, GateContext, logFresh, requireRouter, setGate, StackScreenC
  */
 export type ScreenPresentation = "page" | "sheet" | "drawer" | "modal" | "viewer";
 
+/** A change between two screens, as a `ScreenStack`'s `motion` sees it. */
+export interface StackChange {
+  /** The router's kind of change. */
+  kind: TransitionKind;
+  /** The screen in front before the change, or null for the first one. */
+  from: CurrentScreen | null;
+  to: CurrentScreen;
+}
+
+/**
+ * How a change between two pages moves: `push` slides the new page in from the end edge, `pop`
+ * slides the old one out towards it, `fade` fades through, `none` swaps at once.
+ */
+export type StackMotion = "push" | "pop" | "fade" | "none";
+
 export interface ScreenStackProps {
   /** The component of each screen id. A screen id without one renders `fallback`. */
   screens: Record<string, ComponentType>;
-  /** How each screen id shows; `page` by default. */
-  presentations?: Record<string, ScreenPresentation>;
+  /**
+   * How each screen id shows; `page` by default. A function decides per screen, from its params
+   * too, such as a screen that is a page on its own route and a sheet on another. It is read once,
+   * when the screen first shows.
+   */
+  presentations?: Record<string, ScreenPresentation> | ((screen: CurrentScreen) => ScreenPresentation | undefined);
+  /**
+   * The motion of a change between two pages, overriding the one the router's kind gives: an
+   * applet whose tabs are pages of one context makes a tab change `fade` instead of `push`.
+   * Returning undefined keeps the default. Sheets, drawers, modals and viewers keep their own.
+   */
+  motion?: (change: StackChange) => StackMotion | undefined;
   /** Rendered for a screen whose id has no component. */
   fallback?: ReactNode;
   /** Classes of the stack element, beside `nv-stack`. */
@@ -89,7 +114,7 @@ const OVERLAID = new Set<ScreenPresentation>(["sheet", "drawer", "modal", "viewe
  * switch or a replace fades through, and sheets, drawers, modals and viewers open and close by
  * their presentation. It fills its nearest positioned ancestor.
  */
-export function ScreenStack({ screens, presentations, fallback, className, screenClassName }: ScreenStackProps) {
+export function ScreenStack({ screens, presentations, motion, fallback, className, screenClassName }: ScreenStackProps) {
   const runtime = useRuntime();
   const router = requireRouter(runtime.router, "ScreenStack");
   injectStyle();
@@ -101,13 +126,16 @@ export function ScreenStack({ screens, presentations, fallback, className, scree
   const fallbackRef = useRef(fallback);
   fallbackRef.current = fallback;
   const lastSource = useRef<{ element: Element; at: number } | null>(null);
-  const presentationOf = (screen: CurrentScreen): ScreenPresentation => presentations?.[screen.id] ?? "page";
+  const presentationOf = (screen: CurrentScreen): ScreenPresentation =>
+    (typeof presentations === "function" ? presentations(screen) : presentations?.[screen.id]) ?? "page";
+  const motionRef = useRef(motion);
+  motionRef.current = motion;
 
   const model = useRef<Model | null>(null);
   if (!model.current) {
     const first = router.screen();
     model.current = {
-      entries: first ? [entry(first, presentationOf(first), true)] : [],
+      entries: first ? [entry(router, first, presentationOf(first), true)] : [],
       seq: transition.seq,
       transition,
       change: null,
@@ -121,7 +149,7 @@ export function ScreenStack({ screens, presentations, fallback, className, scree
     m.transition = transition;
     if (m.seq !== transition.seq) {
       m.seq = transition.seq;
-      const change = follow(m, transition, router.state, presentationOf);
+      const change = follow(m, router, transition, presentationOf);
       if (change) m.change = change;
     } else if (transition.to) {
       refresh(m, transition.to);
@@ -189,8 +217,14 @@ export function ScreenStack({ screens, presentations, fallback, className, scree
       settle();
       return;
     }
+    const chosen = from && from.presentation === "page" && change.to.presentation === "page"
+      ? motionRef.current?.({ kind, from: from.screen, to: change.to.screen }) : undefined;
+    if (chosen === "none") {
+      settle();
+      return;
+    }
     const animations = play({
-      kind, from, to: change.to, shown: change.shown,
+      kind: chosen === "fade" ? "select" : chosen ?? kind, from, to: change.to, shown: change.shown,
       fromElement: elements.get(from!.key) ?? null, toElement: toElement!,
       root: root.current, source: lastSource.current,
     });
@@ -245,12 +279,21 @@ export function ScreenStack({ screens, presentations, fallback, className, scree
     if (!e) return;
     shownVisit.current = id;
     const screen = e.screen;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const log = visitLog(runtime, visit);
-      log.shownAs = log.phase;
-      debug.add("screen.shown", { ...visitFields(router, screen, visit, Date.now()), phase: log.phase });
-      logFresh(router, screen, visit, log, true);
-    }));
+    // The longest frame of the visit: the gaps from the commit to each of the two frames, and any
+    // long animation frame the browser reported between the visit's start and the shown frame.
+    const committed = Date.now();
+    requestAnimationFrame(() => {
+      const first = Date.now();
+      requestAnimationFrame(() => {
+        const now = Date.now();
+        const log = visitLog(runtime, visit);
+        log.shownAs = log.phase;
+        const gaps = Math.max(first - committed, now - first);
+        const longMs = Math.round(Math.max(gaps, longestFrame(visit.startedAt, now)));
+        debug.add("screen.shown", { ...visitFields(router, screen, visit, now), longMs, phase: log.phase });
+        logFresh(router, screen, visit, log, true);
+      });
+    });
   });
 
   return <div ref={root} className={className ? `nv-stack ${className}` : "nv-stack"} onClickCapture={onClickCapture}>
@@ -281,8 +324,9 @@ const Slot = memo(function Slot({ entry: e, Component, fallback, className, regi
   </div>;
 });
 
-function entry(screen: CurrentScreen, presentation: ScreenPresentation, active: boolean): Entry {
-  return { key: screen.key, screen, presentation, gate: createGate(active), leaving: false, source: null };
+function entry(router: Router, screen: CurrentScreen, presentation: ScreenPresentation, active: boolean): Entry {
+  const key = screen.key;
+  return { key, screen, presentation, gate: createGate(active, () => router.screen()?.key === key), leaving: false, source: null };
 }
 
 /** The keys in view: the front screen and, under an overlaid one, the screens down to a page. */
@@ -318,7 +362,8 @@ function refresh(m: Model, screen: CurrentScreen) {
  * screen the router no longer has (an overlay screen closed, a context entry gone back from or
  * replaced) leaves too.
  */
-function follow(m: Model, transition: ScreenTransition, state: CoordinatorState, presentationOf: (screen: CurrentScreen) => ScreenPresentation): Change | null {
+function follow(m: Model, router: Router, transition: ScreenTransition, presentationOf: (screen: CurrentScreen) => ScreenPresentation): Change | null {
+  const state: CoordinatorState = router.state;
   const to = transition.to;
   if (!to) return null;
   const from = front(m.entries);
@@ -333,7 +378,7 @@ function follow(m: Model, transition: ScreenTransition, state: CoordinatorState,
     entries.splice(entries.indexOf(target), 1);
     target = { ...target, screen: to, leaving: false };
   } else {
-    target = entry(to, presentationOf(to), false);
+    target = entry(router, to, presentationOf(to), false);
   }
   const overlay = new Set(state.overlay.map(screen => screen.key));
   const gone = (e: Entry) => {
@@ -384,9 +429,10 @@ function arrange(entries: Entry[], elements: Map<string, HTMLElement>, shown: Se
     if (element) {
       element.style.zIndex = String(index + 1);
       element.toggleAttribute("data-covered", !shown.has(e.key));
+      // `inert` alone takes a screen out of the accessibility tree and focus; `aria-hidden` on a
+      // screen that still holds the focus is blocked by the WebView with a console warning.
       element.inert = e !== top;
-      if (e !== top) element.setAttribute("aria-hidden", "true");
-      else element.removeAttribute("aria-hidden");
+      element.removeAttribute("aria-hidden");
     }
     setGate(e.gate, e === top);
   });
@@ -607,7 +653,8 @@ const SLOP = 10;
 /**
  * A panel over a backdrop: a sheet on the bottom edge with a grip, a drawer on the start edge, or
  * a modal at the center. A sheet follows a drag on its grip and a drawer one across it, closing
- * past a quarter of the panel or on a flick and springing back otherwise. Focus moves into the
+ * past a quarter of the panel or on a flick and springing back otherwise; past that quarter the
+ * panel carries `data-armed`, and while dragged the class `nv-dragging`. Focus moves into the
  * panel when it mounts and returns to the element that had it when it unmounts. A `ScreenStack`
  * puts the screens it presents as `sheet`, `drawer` or `modal` in one and plays its motion;
  * rendered elsewhere it rises by itself, and its owner unmounts it to close it.
@@ -653,6 +700,8 @@ export function SheetHost({ children, variant = "sheet", onClose, label, classNa
     const rtl = getComputedStyle(element).direction === "rtl";
     element.style.transform = distance === 0 ? "" : axis === "y" ? `translateY(${distance}px)` : `translateX(${rtl ? distance : -distance}px)`;
     if (backdrop.current) backdrop.current.style.opacity = distance === 0 ? "" : String(Math.max(0, 1 - distance / (drag.current?.size || 1)));
+    // Past the closing share the panel says so, for an applet that styles the moment of no return.
+    element.toggleAttribute("data-armed", distance > 0 && distance > (drag.current?.size ?? Infinity) * CLOSE_SHARE);
   };
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (!axis || !panel.current || (event.pointerType === "mouse" && event.button !== 0)) return;
@@ -685,6 +734,7 @@ export function SheetHost({ children, variant = "sheet", onClose, label, classNa
     drag.current = null;
     if (!d.moved) return;
     panel.current?.classList.remove("nv-dragging");
+    panel.current?.removeAttribute("data-armed");
     if (event.type === "pointerup" && (d.last > d.size * CLOSE_SHARE || d.speed > FLICK)) {
       // The closing motion starts from where the drag left the panel.
       close();

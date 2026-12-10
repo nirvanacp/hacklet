@@ -49,12 +49,37 @@ export function startClientDebug(session: Session, covered: () => boolean): void
   });
   startScrollFrames(covered);
   if (typeof PerformanceObserver === "undefined" || !PerformanceObserver.supportedEntryTypes?.includes("long-animation-frame")) return;
-  new PerformanceObserver(list => {
-    for (const entry of list.getEntries()) {
-      if (entry.duration <= LONG_FRAME_MS || covered()) continue;
+  const take = (entries: PerformanceEntryList) => {
+    for (const entry of entries) {
+      if (entry.duration <= LONG_FRAME_MS) continue;
+      const start = performance.timeOrigin + entry.startTime;
+      recent.push({ start, end: start + entry.duration });
+      if (recent.length > RECENT_MAX) recent.shift();
+      if (covered()) continue;
       debug.add("frame.long", longFrame(entry as LongFrame));
     }
-  }).observe({ type: "long-animation-frame" });
+  };
+  const observer = new PerformanceObserver(list => take(list.getEntries()));
+  observer.observe({ type: "long-animation-frame" });
+  pending = () => take(observer.takeRecords());
+}
+
+/** Long frames recorded lately, in epoch ms, for `longestFrame`. */
+const RECENT_MAX = 32;
+const recent: { start: number; end: number }[] = [];
+let pending: (() => void) | null = null;
+
+/**
+ * The longest animation frame over `LONG_FRAME_MS` that overlaps `from` to `to` (epoch ms), or 0
+ * when none did or the log is off. Frames the browser has not reported yet are read first.
+ */
+export function longestFrame(from: number, to: number): number {
+  pending?.();
+  let longest = 0;
+  for (const frame of recent) {
+    if (frame.end >= from && frame.start <= to) longest = Math.max(longest, frame.end - frame.start);
+  }
+  return longest;
 }
 
 /**

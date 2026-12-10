@@ -143,14 +143,15 @@ img { display: block; max-width: 100%; height: auto; } /* width and height attri
 .pull-indicator { position: absolute; top: -44px; left: 50%; z-index: 3; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--canvas); color: var(--ink-3); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); pointer-events: none; }
 .pull-indicator.armed, .pull-indicator.active { color: var(--accent); }
 .pull-indicator.active { transition: transform .25s var(--ease-out); }
+.pull-indicator span { display: block; width: 22px; height: 22px; transform: rotate(var(--turn, 0deg)); }
 .pull-indicator.active span { animation: spin .8s linear infinite; }
-.pull-indicator svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.pull-indicator svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes shimmer { to { transform: translateX(100%); } }
 @keyframes progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin { from { transform: rotate(var(--turn, 0deg)); } to { transform: rotate(calc(var(--turn, 0deg) + 360deg)); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(24px) scale(.96); } }
 @keyframes toast-out { to { opacity: 0; transform: translateY(16px) scale(.96); } }
 
@@ -345,7 +346,7 @@ export function LoadError({ error, site }: { error: ErrorBody | null | undefined
 
 ```tsx
 // src/ui/pull.tsx
-import { useEffect, useRef, useState, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import { useRouter } from "@nirvanacp/sdk/react";
 
 const PULL_TRIGGER = 72; // px of indicator travel that arms a refresh
@@ -396,8 +397,8 @@ export function PullIndicator({ state }: { state: PullState }) {
   const turn = Math.min(1, pull / PULL_TRIGGER);
   return <div className={`pull-indicator${active ? " active" : ""}${pull >= PULL_TRIGGER ? " armed" : ""}`} aria-hidden="true"
     style={{ transform: `translate(-50%, ${active ? 56 : pull}px)`, opacity: active ? 1 : turn }}>
-    <span style={active ? undefined : { transform: `rotate(${turn * 270}deg)` }}>
-      <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+    <span style={{ "--turn": `${(active ? 1 : turn) * 270}deg` } as CSSProperties}>
+      <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 0-2.3 5.7M20 5v7h-7" /></svg>
     </span>
   </div>;
 }
@@ -412,7 +413,7 @@ The shell renders the screen stack, the tab bar on tab roots and the toast regio
 ```tsx
 // src/app.tsx
 import type { ComponentType } from "react";
-import { ScreenStack, useRouterActions, useScreen, type ScreenPresentation } from "@nirvanacp/sdk/react";
+import { ScreenStack, useRouterActions, useScreen, type ScreenPresentation, type StackChange, type StackMotion } from "@nirvanacp/sdk/react";
 import { ToastProvider, ToastRegion } from "./ui/feedback";
 import { FeedScreen } from "./screens/feed";
 import { ItemScreen } from "./screens/item";
@@ -422,6 +423,9 @@ import { ShareScreen } from "./screens/share";
 const SCREENS: Record<string, ComponentType> = { feed: FeedScreen, item: ItemScreen, saved: SavedScreen, share: ShareScreen };
 const PRESENTATIONS: Record<string, ScreenPresentation> = { share: "sheet" };
 const TAB_ROOTS = new Set(["feed", "saved"]); // the screens the tab bar opens
+// A change between two tab roots is a tab switch: it fades through instead of sliding.
+const tabFade = ({ from, to }: StackChange): StackMotion | undefined =>
+  from && TAB_ROOTS.has(from.id) && TAB_ROOTS.has(to.id) ? "fade" : undefined;
 
 export function App() {
   return <ToastProvider><Shell /></ToastProvider>;
@@ -435,7 +439,7 @@ function Shell() {
 
   return <div className={`app${tab ? " has-tabs" : ""}`}>
     <main className="content">
-      <ScreenStack screens={SCREENS} presentations={PRESENTATIONS} />
+      <ScreenStack screens={SCREENS} presentations={PRESENTATIONS} motion={tabFade} />
     </main>
     {tab && <nav className="tabs" aria-label="Sections">
       <button type="button" className="tab" aria-current={screen!.id === "feed" ? "page" : undefined} onClick={() => select("primary")}>Feed</button>
@@ -450,23 +454,32 @@ A screen renders its states in a fixed order: error with nothing to show, a conf
 
 ```tsx
 // src/screens/feed.tsx
-import { ScrollMemory, useRouter, useWatch } from "@nirvanacp/sdk/react";
+import { memo } from "react";
+import { ScrollMemory, useRouter, useStore } from "@nirvanacp/sdk/react";
+import type { Post } from "../shared/types";
+import { useData } from "../ui/data";
 import { ProgressBar } from "../ui/feedback";
 import { LoadError, Notice, Skeleton, useSawLoading } from "../ui/states";
 import { PullIndicator, usePullToRefresh } from "../ui/pull";
 
+const PostRow = memo(function PostRow({ post, open }: { post: Post; open: (url: string) => void }) {
+  // Open the detail from its URL: the router shows the item screen and its skeleton at once.
+  return <li><button type="button" className="row" onClick={() => open(post.url)}>{post.title}</button></li>;
+});
+
 export function FeedScreen() {
   const { status, navigate, reload } = useRouter();
   const page = status();
-  const posts = useWatch<never, Post>("feed:posts", { reader: "posts" });
-  const refreshing = page.status === "loading" || page.stale;
+  const posts = useStore(useData().posts);
+  const refreshing = page.status === "loading" || posts.status === "stale";
   const pull = usePullToRefresh(refreshing);
-  const none = posts.order.length === 0;
+  const none = posts.items.length === 0;
   const fadeIn = useSawLoading(none);
+  const open = (url: string) => navigate({ url });
 
   if (none) {
-    if (page.status === "error" || posts.status === "error") return <LoadError error={page.error ?? posts.error} site="Example" />;
-    if (page.status === "ready" && !page.stale && posts.status === "ready") return <Notice title="No posts yet">
+    if (posts.status === "error") return <LoadError error={posts.error} site="Example" />;
+    if (posts.status === "ready") return <Notice title="No posts yet">
       <button type="button" className="button secondary" onClick={() => reload()}>Refresh</button>
     </Notice>;
     return <Skeleton label="Loading posts" />;
@@ -478,16 +491,11 @@ export function FeedScreen() {
       <span className="menu-corner" aria-hidden="true" />
       {page.status === "error" && <p className="inline-error" role="alert">Couldn't refresh. Showing the last copy.</p>}
       <ul className={fadeIn ? "reveal" : undefined}>
-        {posts.order.map(key => <li key={key}>
-          {/* Open the detail from its URL: the router shows the item screen and its skeleton at once. */}
-          <button type="button" className="row" onClick={() => navigate({ url: posts.records[key]!.url })}>
-            {posts.records[key]!.title}
-          </button>
-        </li>)}
+        {posts.items.map((post, i) => <PostRow key={posts.keys[i]} post={post} open={open} />)}
       </ul>
     </ScrollMemory>
   </>;
 }
 ```
 
-`Post` is the screen's record type, with a `url` the reader resolved and validated. Opening a row stays enabled on a stale copy, because it only navigates; disable controls that act on the page (vote, save, archive) while `page.stale` is true.
+`Post` is the feed's record type in `src/shared/types.ts`, with a `url` the normalizer validated, and `posts` is a feed store of the [data layer](patterns.md#the-data-layer). The feed store keeps the last posts while the next page loads, so a reload never blanks the list. Opening a row stays enabled on a stale copy, because it only navigates; a write control stays enabled too, because the write targets the post itself, not the page on screen ([interactions](interactions.md#writes)).

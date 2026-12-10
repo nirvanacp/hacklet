@@ -684,7 +684,12 @@ export function createContext(id: string, startUrl: string, session: Session, en
     session.request("watch.subscribe", params).catch(error => {
       if (error instanceof GenesisError && error.code === "RETIRED") return;
       entry.subscribed = false;
-      entry.store.failed({ code: (error?.code ?? "NOT_READY") as ErrorCode, message: messageOf(error) });
+      const code = (error?.code ?? "NOT_READY") as ErrorCode;
+      // A refusal, such as QUOTA_EXCEEDED past `limits.watchesMax`, is an error the screen shows,
+      // never a watch that stays loading; the next navigation of the context subscribes again.
+      if (debug.on) debug.add("error", { message: `watch.subscribe refused: ${messageOf(error)}`, code, context: id, watch: entry.id });
+      if (code === "QUOTA_EXCEEDED") console.warn(`Genesis watch ${entry.id} was refused: ${messageOf(error)}. Close watches a screen no longer shows.`);
+      entry.store.failed({ code, message: messageOf(error) });
     });
     continueWatch(entry);
   }
@@ -1132,6 +1137,8 @@ export function createContext(id: string, startUrl: string, session: Session, en
         url: data.url, index: data.index, canGoBack: data.canGoBack, canGoForward: data.canGoForward, loading: false,
         ...(newer ? { bound: false, view: null } : {}),
       });
+      // A watch the host refused (its subscribe failed) would stay loading at the new entry: it asks again.
+      for (const entry of watches.values()) if (entry.refs > 0 && !entry.subscribed && !entry.closing) subscribeWatch(entry);
       // The document may have bound before its navigation was reported.
       for (const entry of watches.values()) continueWatch(entry);
       for (const listener of [...navigationListeners]) call(() => listener(data));

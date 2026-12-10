@@ -198,12 +198,18 @@ const SAME_ON_BOTH = 'page modules run the same in WebView and GeckoView and do 
  * so a selector or a message that names one of these words passes. A rule with `strings` also
  * matches inside strings, because its name is read by a string key, such as `el["__reactFiber$x"]`.
  */
+/**
+ * An import of a UI framework, matched with strings kept: `from "x"`, `import "x"`, `import("x")`
+ * and `require("x")`, including the framework's subpaths and scoped packages.
+ */
+const UI_FRAMEWORK_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](react|react-dom|preact|vue|svelte|solid-js|lit|lit-html|lit-element|mithril|inferno|@angular\/[^"'/]+|@(?:preact|vue|sveltejs|lit)\/[^"'/]+|@nirvanacp\/sdk\/react)(?:\/[^"']*)?["']/;
+
 const PAGE_MODULE_RULES = [
-  { strings: true, pattern: /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](react|react-dom|vue|svelte|solid-js|preact|@nirvanacp\/sdk\/react)(?:\/[^"']*)?["']/, reason: name => `imports ${name}; page modules run in the website page and use no UI framework` },
+  { strings: true, pattern: UI_FRAMEWORK_IMPORT, reason: name => `imports ${name}; page modules run in the website page and use no UI framework` },
   { pattern: /\beval\s*\(/, reason: () => 'calls eval' },
   { pattern: /\bnew\s+Function\b/, reason: () => 'uses new Function' },
-  { pattern: /\bfetch\s*\(/, reason: () => 'calls fetch; page modules make no network calls' },
-  { pattern: /\bXMLHttpRequest\b/, reason: () => 'uses XMLHttpRequest; page modules make no network calls' },
+  { pattern: /\bfetch\s*\(/, reason: () => 'calls fetch; page modules issue no requests of their own (they may copy the website\'s own responses with page.net.tap)' },
+  { pattern: /\bXMLHttpRequest\b/, reason: () => 'uses XMLHttpRequest; page modules issue no requests of their own (they may copy the website\'s own responses with page.net.tap)' },
   { pattern: /\bdocument\.cookie\b/, reason: () => 'reads document.cookie' },
   { pattern: /\b(localStorage|sessionStorage|indexedDB)\b/, reason: name => `uses ${name}; page modules keep no storage` },
   { pattern: /\b(wrappedJSObject|unsafeWindow|cloneInto|exportFunction)\b/, reason: name => `uses ${name}; ${PAGE_WORLD}` },
@@ -342,6 +348,153 @@ async function checkPageModuleFiles(base, files) {
   if (problems.length > 0) throw toolError('PAGE_MODULE_INVALID', `The page module breaks the page module rules (checked in the applet's own files only):\n${problems.join('\n')}`);
 }
 
+/** The folders of the data layer: what a renderer reads, and what the page module is made of. */
+const DATA_LAYER = ['src/data', 'src/shared', 'src/page'];
+/** The page module's own file beside `src/page/`, such as `src/page.ts`, which `src/page` covers too. */
+const PAGE_FILE = /^page\.(?:[cm]?[jt]sx?|vue|svelte)$/;
+/** Source files the data layer may hold; component files belong to a renderer. */
+const DATA_LAYER_SOURCE = /\.(?:[cm]?[jt]s)$/;
+const COMPONENT_FILE = /\.(?:tsx|jsx|vue|svelte)$/;
+
+/** The files under `directory`, relative to `base`, without `node_modules`. */
+async function listFiles(base, directory) {
+  const files = [];
+  const walk = async relative => {
+    let entries;
+    try { entries = await readdir(path.join(base, relative), { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const name = `${relative}/${entry.name}`;
+      if (entry.isDirectory() && entry.name !== 'node_modules') await walk(name);
+      else if (entry.isFile()) files.push(name);
+    }
+  };
+  await walk(directory);
+  return files.sort();
+}
+
+/**
+ * Checks the renderer seam: the files under `src/data`, `src/shared` and `src/page`, and the page
+ * module file `src/page.ts` (or `.js`) beside `src/page/`, import no UI framework and are no component files, so a renderer other than the shipped one can read the
+ * same data layer.
+ */
+async function checkDataLayer(base) {
+  const problems = [];
+  let pageFiles = [];
+  try { pageFiles = (await readdir(path.join(base, 'src'), { withFileTypes: true })).filter(entry => entry.isFile() && PAGE_FILE.test(entry.name)).map(entry => `src/${entry.name}`); } catch {}
+  for (const directory of DATA_LAYER) {
+    const files = await listFiles(base, directory);
+    if (directory === 'src/page') files.unshift(...pageFiles);
+    for (const file of files) {
+      const area = pageFiles.includes(file) ? file : directory;
+      if (COMPONENT_FILE.test(file)) {
+        problems.push(`  ${file}: is a UI component file; ${area} holds no UI code`);
+        continue;
+      }
+      if (!DATA_LAYER_SOURCE.test(file)) continue;
+      const { code, text } = maskSource(await readFile(path.join(base, file), 'utf8'));
+      const codeLines = code.split('\n');
+      text.split('\n').forEach((line, i) => {
+        const match = UI_FRAMEWORK_IMPORT.exec(line);
+        // The keyword must be code: an import written inside a string or a template is text.
+        if (match && codeLines[i][match.index] === line[match.index]) problems.push(`  ${file}:${i + 1}: imports ${match[1]}; ${area} uses no UI framework`);
+      });
+    }
+  }
+  if (problems.length > 0) {
+    throw toolError('DATA_LAYER_INVALID', `The data layer imports a UI framework (src/data, src/shared, src/page and src/page.ts stay renderer-free):\n${problems.join('\n')}`);
+  }
+}
+
+/** `page.feed("name")` and `page.feed("name", key)` with a literal name, matched with strings kept. */
+const FEED_CALL = /\.\s*feed\s*\(\s*(["'`])([^"'`$\\]+)\1/g;
+
+/**
+ * Warnings for a page module that reads the website's DOM with `list()` or `one()` readers, and
+ * for a `.feed("name")` call in its files whose literal name no `feed()` reader declares. Names
+ * built at run time are not seen.
+ */
+async function pageModuleWarnings(base, definition, files) {
+  const warnings = [];
+  const feeds = new Set();
+  for (const [name, reader] of Object.entries(definition.readers ?? {})) {
+    if (reader?.kind === 'list' || reader?.kind === 'one') {
+      warnings.push(`Reader ${name}: ${reader.kind}() reads the website's DOM; declare a feed() reader and publish it from the module's start`);
+    }
+    if (reader?.kind === 'feed') feeds.add(name);
+  }
+  for (const file of files) {
+    const { text } = maskSource(await readFile(path.join(base, file), 'utf8'));
+    text.split('\n').forEach((line, i) => {
+      for (const match of line.matchAll(FEED_CALL)) {
+        if (!feeds.has(match[2])) warnings.push(`${file}:${i + 1}: page.feed("${match[2]}") names no feed() reader of the page module`);
+      }
+    });
+  }
+  return warnings;
+}
+
+/** Source files of the UI side that may open a feed store. */
+const UI_SOURCE = /\.(?:[cm]?[jt]sx?)$/;
+
+/**
+ * The arguments of each `feedStore(...)` call in `text`, split at top-level commas. `code` is the
+ * same text with strings blanked, so brackets and commas inside strings do not count.
+ */
+function feedStoreCalls(code, text) {
+  const calls = [];
+  for (const match of code.matchAll(/\bfeedStore\s*(?:<[^>()]*>\s*)?\(/g)) {
+    const args = [];
+    let depth = 0, start = match.index + match[0].length, i = start;
+    for (; i < code.length; i++) {
+      const c = code[i];
+      if (c === '(' || c === '[' || c === '{') depth++;
+      else if (c === ')' || c === ']' || c === '}') {
+        if (depth === 0) break;
+        depth--;
+      } else if (c === ',' && depth === 0) {
+        args.push(text.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    args.push(text.slice(start, i).trim());
+    calls.push({ args, line: code.slice(0, match.index).split('\n').length });
+  }
+  return calls;
+}
+
+/**
+ * Warnings for a feed whose `persist` on the page module's `feed()` disagrees with the
+ * `feedStore(context, name, { persist })` calls of the UI side, which decide whether Genesis keeps
+ * a copy. A feed name is read from a string literal or from the property of a member expression
+ * such as `FEEDS.home`; a call whose name or `persist` is not literal is skipped.
+ */
+async function persistWarnings(base, definition, pageFiles) {
+  const declared = new Map();
+  for (const [name, reader] of Object.entries(definition.readers ?? {})) {
+    if (reader?.kind === 'feed') declared.set(name, reader.persist === true);
+  }
+  if (declared.size === 0) return [];
+  const skip = new Set(pageFiles);
+  const warnings = [];
+  for (const file of await listFiles(base, 'src')) {
+    if (!UI_SOURCE.test(file) || skip.has(file)) continue;
+    const { code, text } = maskSource(await readFile(path.join(base, file), 'utf8'));
+    if (!code.includes('feedStore')) continue;
+    for (const { args, line } of feedStoreCalls(code, text)) {
+      const nameArg = args[1] ?? '';
+      const name = /^(["'`])([^"'`$\\]+)\1$/.exec(nameArg)?.[2] ?? /^[\w$]+\s*\.\s*([\w$]+)$/.exec(nameArg)?.[1];
+      if (name === undefined || !declared.has(name)) continue;
+      const options = args[2] ?? '';
+      const persist = /\bpersist\s*:\s*true\b/.test(options) ? true : /\bpersist\b/.test(options) && !/\bpersist\s*:\s*false\b/.test(options) ? null : false;
+      if (persist === null || persist === declared.get(name)) continue;
+      warnings.push(persist
+        ? `${file}:${line}: feedStore persists the feed ${name}, but its feed() reader does not declare persist: true`
+        : `${file}:${line}: the feed ${name} declares persist: true, but this feedStore does not pass persist: true, so Genesis keeps no copy for it`);
+    }
+  }
+  return warnings;
+}
+
 /** A file input in built UI code: `type="file"` in markup, `type: "file"` in compiled JSX. */
 const FILE_INPUT = /\btype\s*[:=]\s*["'`]file["'`]/;
 
@@ -379,7 +532,8 @@ async function checkLocalServices(manifest, services) {
 /**
  * Checks an applet: compatibility with these tools first, then the manifest and its `build`
  * section, the type check, and the page module named by `build.page`, which is bundled and
- * imported in Node and checked against the page module rules. Returns the applet with the
+ * imported in Node and checked against the page module rules, and the renderer seam: no UI
+ * framework under `src/data`, `src/shared` or `src/page`. Returns the applet with the
  * module's reader and command names (null without a page module) and the warnings, which include
  * the size budgets: the page script's, and with `lastBuild` the UI's from the last build in `dist/` when there is one.
  */
@@ -388,6 +542,7 @@ export async function checkApplet(directory, { servelets, lastBuild = true } = {
   const applet = await readApplet(directory, { servelets });
   const { base, manifest, build: config } = applet;
   if (manifest.shell?.icon !== undefined) await checkIcon(base, manifest.shell.icon);
+  await checkDataLayer(base);
   typeCheck(base, config.check);
 
   let module = null, warnings = [];
@@ -400,6 +555,8 @@ export async function checkApplet(directory, { servelets, lastBuild = true } = {
     module = described.module;
     warnings = described.asyncReads.map(name => `Reader ${name}: a function is async; readers must return data synchronously`);
     await checkPageModuleFiles(base, files);
+    warnings.push(...await pageModuleWarnings(base, definition, files));
+    warnings.push(...await persistWarnings(base, definition, files));
   }
   const page = await bundlePageScript(base, config.page);
   warnings.push(...sizeWarnings({ page }));

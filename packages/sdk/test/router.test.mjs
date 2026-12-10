@@ -23,7 +23,7 @@ const routes = [
  * A host that records every request and answers it with an empty result, or with what
  * `respond(message)` returns: `{ result }`, `{ error }`, or `null` for no answer.
  */
-function fakeHost({ limits = {}, respond = () => ({ result: {} }) } = {}) {
+function fakeHost({ limits = {}, respond = () => ({ result: {} }), session = null } = {}) {
   const listeners = new Set();
   const requests = [];
   const hellos = [];
@@ -38,7 +38,7 @@ function fakeHost({ limits = {}, respond = () => ({ result: {} }) } = {}) {
           contextId: null, role: "foreground", generation: 0,
           manifest: { origins: [ORIGIN], contexts: [{ id: "primary", startUrl: START }] },
           limits: { rpcDeadlineMs: 1000, actionTimeoutMs: 1000, documentReadyMs: READY_MS, historyEntriesMax: 8, backAnswerMs: 500, ...limits },
-          session: null,
+          session,
         }));
         return;
       }
@@ -430,6 +430,63 @@ describe("router", () => {
     await tick();
     assert.deepEqual(answers(), [true, true, false]);
     router.destroy();
+  });
+
+  test("Android Back on a restored entry with no history goes to the start page, then leaves", async () => {
+    const item = `${ORIGIN}/item?id=3`;
+    const session = { version: COMPAT.sessionState, state: { router: { active: "primary", overlay: [], contexts: { primary: { url: item } } } } };
+    const { host, router } = await start({}, { session });
+    load(host, item);
+    await tick();
+    const answers = () => host.requests.filter(r => r.method === "back.handled").map(r => r.params.handled);
+    host.event("back", {});
+    await tick();
+    const navigate = host.requests.findLast(r => r.method === "context.navigate");
+    assert.equal(navigate.params.url, START);
+    load(host, START);
+    await tick();
+    host.event("back", {});
+    await tick();
+    assert.deepEqual(answers(), [true, false]);
+    router.destroy();
+  });
+
+  test("Android Back on a page a link opened leaves, though the saved state names it", async () => {
+    const item = `${ORIGIN}/item?id=3`;
+    const session = { version: COMPAT.sessionState, state: { router: { active: "primary", overlay: [], contexts: { primary: { url: item } } } } };
+    const { host, router } = await start({}, { session });
+    host.event("user.showContext", { id: "primary" });
+    load(host, item);
+    await tick();
+    host.event("back", {});
+    await tick();
+    assert.deepEqual(host.requests.filter(r => r.method === "back.handled").map(r => r.params.handled), [false]);
+    assert.ok(!host.methods().includes("context.navigate"));
+    router.destroy();
+  });
+
+  test("a ready watch the host refuses is an error, and stays one after the next navigation", async () => {
+    const refuse = message => message.method === "watch.subscribe"
+      ? { error: { code: "QUOTA_EXCEEDED", message: "At most 32 watches can be open" } }
+      : { result: {} };
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      const { host, router } = await start({}, { respond: refuse });
+      load(host, `${ORIGIN}/item?id=7`);
+      await tick();
+      assert.equal(router.status().status, "error");
+      assert.equal(router.status().error.code, "QUOTA_EXCEEDED");
+      const subscribes = () => host.requests.filter(r => r.method === "watch.subscribe" && r.params.id === "router:ready:item").length;
+      const before = subscribes();
+      load(host, `${ORIGIN}/item?id=8`, { index: 1 });
+      await tick();
+      assert.equal(subscribes(), before + 1);
+      assert.equal(router.status().status, "error");
+      router.destroy();
+    } finally {
+      console.warn = warn;
+    }
   });
 
   test("a leave guard asks before Back leaves the screen", async () => {

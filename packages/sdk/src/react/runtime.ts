@@ -121,24 +121,36 @@ export interface Gate {
   readonly held: Set<() => void>;
   /** Listeners of the gate itself, for `useScreenActive`. */
   readonly listeners: Set<() => void>;
+  /**
+   * Whether the screen is still the router's front screen. A `ScreenStack` sets it, so an update
+   * that moves the router to another screen is held for the screen it leaves at once, before the
+   * stack closes its gate: the outgoing screen never renders with the next screen's route.
+   */
+  front?: () => boolean;
 }
 
 export const OPEN_GATE: Gate = { active: true, held: new Set(), listeners: new Set() };
 
-export function createGate(active: boolean): Gate {
-  return { active, held: new Set(), listeners: new Set() };
+export function createGate(active: boolean, front?: () => boolean): Gate {
+  return { active, held: new Set(), listeners: new Set(), front };
 }
 
-/** Opens or closes a gate. Opening it delivers the updates it held. */
+/** Opens or closes a gate. Opening it, or setting an open one open again, delivers the updates it held. */
 export function setGate(gate: Gate, active: boolean) {
-  if (gate === OPEN_GATE || gate.active === active) return;
-  gate.active = active;
-  if (active) {
-    const held = [...gate.held];
-    gate.held.clear();
-    for (const listener of held) listener();
+  if (gate === OPEN_GATE) return;
+  if (gate.active === active) {
+    if (active && gate.held.size > 0) deliver(gate);
+    return;
   }
+  gate.active = active;
+  if (active) deliver(gate);
   for (const listener of [...gate.listeners]) listener();
+}
+
+function deliver(gate: Gate) {
+  const held = [...gate.held];
+  gate.held.clear();
+  for (const listener of held) listener();
 }
 
 export const GateContext = createContext<Gate>(OPEN_GATE);
@@ -153,7 +165,7 @@ export function useGated(subscribe: (listener: () => void) => () => void): (list
     if (gate === OPEN_GATE) return subscribe;
     return (listener: () => void) => {
       const stop = subscribe(() => {
-        if (gate.active) listener();
+        if (gate.active && (!gate.front || gate.front())) listener();
         else gate.held.add(listener);
       });
       return () => {

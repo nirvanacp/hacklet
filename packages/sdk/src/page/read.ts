@@ -1,5 +1,6 @@
 import { TEXT_MAX, type Field, type Fields, type ListValue, type Locator, type ReadSpec, type Take } from "@nirvanacp/let";
 import { PageError } from "./errors.js";
+import { feedId, type FeedState, type Feeds } from "./feed.js";
 import { locate, locateAll, type RecordLookup } from "./locate.js";
 import type { PageModule, Reader } from "./module.js";
 
@@ -51,13 +52,27 @@ export interface CompiledValue extends Common {
   read(): unknown;
 }
 
-export type Compiled = CompiledList | CompiledOne | CompiledValue;
+/** A feed reader: no DOM, its state comes from the module's `publish` and `set`. */
+export interface CompiledFeed extends Common {
+  kind: "feed";
+  /** The feed state's id (`feedId`): the reader's name, and the key of a keyed feed's entity. */
+  id: string;
+  shape: "list" | "value";
+  state(): FeedState;
+  limit: number;
+}
+
+export type Compiled = CompiledList | CompiledOne | CompiledValue | CompiledFeed;
+
+/** Nothing in the DOM: what a feed's watch observes. */
+const OBSERVES_NONE: Observes = { attributes: [], characterData: false };
 
 export interface CompileContext {
   module?: PageModule;
   records: RecordLookup;
   /** The largest list a read returns: `patchRecordsMax` times 5. */
   listMax: number;
+  feeds?: Feeds;
 }
 
 /** Compiles a validated read specification. An unknown reader is `NOT_FOUND`. */
@@ -65,6 +80,8 @@ export function compile(spec: ReadSpec, context: CompileContext): Compiled {
   if ("reader" in spec) {
     const reader = context.module?.readers?.[spec.reader];
     if (!reader) throw new PageError("NOT_FOUND", `The page module has no reader ${spec.reader}`);
+    if (reader.kind === "feed") return compileFeed(spec.reader, spec.key, context);
+    if (spec.key !== undefined) throw new PageError("INVALID_ARGUMENT", `The reader ${spec.reader} is not a keyed feed; it takes no key`);
     return compileReader(reader, spec.args, context.listMax);
   }
   const { records } = context;
@@ -107,7 +124,28 @@ function readsForm(fields: Fields): boolean {
   return Object.values(fields).some(field => field.take === "value" || field.take === "checked" || (field.fields !== undefined && readsForm(field.fields)));
 }
 
-function compileReader(reader: Reader, args: unknown, listMax: number): Compiled {
+/** A feed reader's read: its state, looked up at each read, since a keyed entity can be evicted and written again. */
+function compileFeed(name: string, key: string | undefined, context: CompileContext): CompiledFeed {
+  const definition = context.feeds?.definition(name);
+  if (!definition) throw new PageError("NOT_FOUND", `The page module has no feed ${name}`);
+  if (definition.keyed && key === undefined) throw new PageError("INVALID_ARGUMENT", `The feed ${name} is keyed; the read needs a key`);
+  if (!definition.keyed && key !== undefined) throw new PageError("INVALID_ARGUMENT", `The feed ${name} is not keyed; it takes no key`);
+  const feeds = context.feeds!;
+  return {
+    kind: "feed",
+    id: feedId(name, key),
+    shape: definition.shape,
+    state: () => feeds.get(name, key)!,
+    limit: context.listMax,
+    root: () => null,
+    dependsOn: [],
+    fields: false,
+    measure: false,
+    observes: OBSERVES_NONE,
+  };
+}
+
+function compileReader(reader: Exclude<Reader, { kind: "feed" }>, args: unknown, listMax: number): Compiled {
   const common = { dependsOn: reader.dependsOn ?? [], fields: reader.fields === true, measure: reader.measure === true, observes: OBSERVES_ALL };
   if (reader.kind === "value") {
     const selector = reader.root;
@@ -142,6 +180,7 @@ function compileReader(reader: Reader, args: unknown, listMax: number): Compiled
 
 /** Runs a compiled read once: a record (or null), a value, or a list. */
 export function readOnce(compiled: Compiled): unknown {
+  if (compiled.kind === "feed") return readFeedOnce(compiled);
   const root = compiled.root();
   if (compiled.kind === "value") return json(compiled.read());
   if (compiled.kind === "one") return root ? json(compiled.read(root)) : null;
@@ -160,6 +199,18 @@ export function readOnce(compiled: Compiled): unknown {
   }
   const complete = compiled.complete();
   if (complete !== undefined) value.complete = complete;
+  return value;
+}
+
+/** A feed's state as a read returns it; a feed not yet published reads null, or an empty list. */
+function readFeedOnce(compiled: CompiledFeed): unknown {
+  const state = compiled.state();
+  if (compiled.shape === "value") return json(state.value);
+  const records = state.records.slice(0, compiled.limit);
+  const value: ListValue & { complete?: boolean } = { order: records.map(record => record.key), records: Object.create(null) };
+  for (const record of records) value.records[record.key] = record.data;
+  if (records.length < state.records.length || state.truncated) value.truncated = true;
+  if (state.complete !== undefined) value.complete = state.complete;
   return value;
 }
 
