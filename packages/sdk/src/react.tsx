@@ -578,7 +578,10 @@ export interface VirtualListProps {
    * `useRecord`, so scrolling and other rows' changes do not render it again.
    */
   renderItem(key: string): ReactNode;
-  /** Rows rendered beyond each edge of the visible area; 8 by default. */
+  /**
+   * Rows rendered beyond each edge of the visible area, past the view heights every list renders
+   * there (`OVERSCAN_VIEWS`); 2 by default.
+   */
   overscan?: number;
   className?: string;
   /** Grid mode: this many cells per row, equal widths. Default 1 (a list). */
@@ -605,6 +608,13 @@ export interface VirtualListProps {
   recycle?: boolean;
 }
 
+/**
+ * View heights rendered above and below the visible area, whatever the rows' height: a fling
+ * moves several screens before the main thread draws again, and a row count alone covers too
+ * little of a list of short rows and more than needed of tall ones.
+ */
+const OVERSCAN_VIEWS = 1.5;
+
 /** Measured row heights of named lists, kept across mounts. The oldest list is dropped first. */
 const listHeights = new Map<string, Map<string, number>>();
 const LIST_HEIGHTS_MAX = 16;
@@ -625,11 +635,12 @@ function keptHeights(id: string | undefined): Map<string, number> {
 /**
  * A long list that renders only the rows near the visible area, with spacers for the rest. It
  * scrolls with its nearest scrolling ancestor, such as a `ScrollMemory` container, or the page.
- * Rows are measured once rendered and skip their painting while off screen
- * (`content-visibility: auto`). With `columns` above 1 it is a grid: keys fill rows of equal-width
+ * Rows are measured once rendered. Rendered rows paint in full, with no `content-visibility`: a
+ * row that skipped its painting waits for the main thread when a fling brings it in, and shows
+ * blank until then. With `columns` above 1 it is a grid: keys fill rows of equal-width
  * cells left to right, and a row is as tall as its tallest cell.
  */
-export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, className, id, columns = 1, gap = 0, recycle = false }: VirtualListProps) {
+export function VirtualList({ keys, estimateHeight, renderItem, overscan = 2, className, id, columns = 1, gap = 0, recycle = false }: VirtualListProps) {
   const list = useRef<HTMLDivElement>(null);
   // With `recycle`, the slot each shown row (a key, or a grid row's index) holds.
   const slots = useRef<ReadonlyMap<string, number>>(new Map());
@@ -651,7 +662,7 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
     const at = view.current;
     if (!at.ready) return;
     const top = (at.scroller ? at.scroller.scrollTop : scrollY) - at.offset;
-    const next = visibleRange(rows, top, at.height, overscan);
+    const next = visibleRange(rows, top, at.height, overscan, at.height * OVERSCAN_VIEWS);
     setRange(current => (current.start === next.start && current.end === next.end ? current : next));
   }, [rows, overscan]);
   const latest = useRef(update);
@@ -777,7 +788,7 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
     slots.current = held;
     if (cols === 1) {
       for (const key of ids) {
-        shown.push(<VirtualRow key={`slot:${held.get(key)}`} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />);
+        shown.push(<VirtualRow key={`slot:${held.get(key)}`} rowKey={key} render={renderItem} observer={observer} />);
       }
     } else {
       for (let row = range.start; row < end; row++) {
@@ -787,14 +798,14 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
             alignItems: "start", paddingBottom: row < rows.length - 1 ? space : 0,
           }}>
             {keys.slice(row * cols, (row + 1) * cols).map((key, cell) =>
-              <VirtualRow key={`cell:${cell}`} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+              <VirtualRow key={`cell:${cell}`} rowKey={key} render={renderItem} observer={observer} />)}
           </div>,
         );
       }
     }
   } else if (cols === 1) {
     for (const key of keys.slice(range.start, end)) {
-      shown.push(<VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />);
+      shown.push(<VirtualRow key={key} rowKey={key} render={renderItem} observer={observer} />);
     }
   } else {
     for (let row = range.start; row < end; row++) {
@@ -804,7 +815,7 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
           alignItems: "start", paddingBottom: row < rows.length - 1 ? space : 0,
         }}>
           {keys.slice(row * cols, (row + 1) * cols).map(key =>
-            <VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+            <VirtualRow key={key} rowKey={key} render={renderItem} observer={observer} />)}
         </div>,
       );
     }
@@ -818,10 +829,9 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
   );
 }
 
-const VirtualRow = memo(function VirtualRow({ rowKey, render, estimate, observer }: {
+const VirtualRow = memo(function VirtualRow({ rowKey, render, observer }: {
   rowKey: string;
   render(key: string): ReactNode;
-  estimate: number;
   observer: ResizeObserver | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -834,7 +844,7 @@ const VirtualRow = memo(function VirtualRow({ rowKey, render, estimate, observer
     return () => observer.unobserve(element);
   }, [observer, rowKey]);
   return (
-    <div ref={ref} data-key={rowKey} style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${estimate}px` }}>
+    <div ref={ref} data-key={rowKey}>
       {render(rowKey)}
     </div>
   );
