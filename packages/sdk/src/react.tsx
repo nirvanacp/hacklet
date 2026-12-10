@@ -507,7 +507,13 @@ export function useScrollMemory() {
   const context = router ? (screen && !screen.overlay ? screen.context : null) : state.id;
   // A history index is reused by the next page pushed or replaced there: a position recorded on
   // another URL under the same key belongs to that earlier page.
-  const url = router ? entryUrl(router, screen) : state.url;
+  // A screen another covers keeps the URL it had in front: the context's URL is then the covering
+  // page's, and taking it would run the callback again on cover and on Back, setting `scrollTop`
+  // (a forced layout of the whole screen) on every Back.
+  const lastUrl = useRef<{ key: string; url: string } | null>(null);
+  const covered = !!own && !!router && router.screen()?.key !== own.key && lastUrl.current?.key === key;
+  const url = !router ? state.url : covered ? lastUrl.current!.url : entryUrl(router, screen);
+  lastUrl.current = { key, url };
   // The element and key the callback last ran with: a new URL on the same key and element is the
   // same entry whose URL changed (`replaceState`, a redirect), which keeps its position.
   const shown = useRef<{ element: HTMLElement; key: string } | null>(null);
