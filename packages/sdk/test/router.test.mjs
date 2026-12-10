@@ -465,6 +465,30 @@ describe("router", () => {
     router.destroy();
   });
 
+  test("a ready watch the host refuses is an error, and stays one after the next navigation", async () => {
+    const refuse = message => message.method === "watch.subscribe"
+      ? { error: { code: "QUOTA_EXCEEDED", message: "At most 32 watches can be open" } }
+      : { result: {} };
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      const { host, router } = await start({}, { respond: refuse });
+      load(host, `${ORIGIN}/item?id=7`);
+      await tick();
+      assert.equal(router.status().status, "error");
+      assert.equal(router.status().error.code, "QUOTA_EXCEEDED");
+      const subscribes = () => host.requests.filter(r => r.method === "watch.subscribe" && r.params.id === "router:ready:item").length;
+      const before = subscribes();
+      load(host, `${ORIGIN}/item?id=8`, { index: 1 });
+      await tick();
+      assert.equal(subscribes(), before + 1);
+      assert.equal(router.status().status, "error");
+      router.destroy();
+    } finally {
+      console.warn = warn;
+    }
+  });
+
   test("a leave guard asks before Back leaves the screen", async () => {
     const { host, router } = await start();
     load(host, START);
