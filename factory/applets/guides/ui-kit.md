@@ -413,7 +413,7 @@ The shell renders the screen stack, the tab bar on tab roots and the toast regio
 ```tsx
 // src/app.tsx
 import type { ComponentType } from "react";
-import { ScreenStack, useRouterActions, useScreen, type ScreenPresentation } from "@nirvanacp/sdk/react";
+import { ScreenStack, useRouterActions, useScreen, type ScreenPresentation, type StackChange, type StackMotion } from "@nirvanacp/sdk/react";
 import { ToastProvider, ToastRegion } from "./ui/feedback";
 import { FeedScreen } from "./screens/feed";
 import { ItemScreen } from "./screens/item";
@@ -423,6 +423,9 @@ import { ShareScreen } from "./screens/share";
 const SCREENS: Record<string, ComponentType> = { feed: FeedScreen, item: ItemScreen, saved: SavedScreen, share: ShareScreen };
 const PRESENTATIONS: Record<string, ScreenPresentation> = { share: "sheet" };
 const TAB_ROOTS = new Set(["feed", "saved"]); // the screens the tab bar opens
+// A change between two tab roots is a tab switch: it fades through instead of sliding.
+const tabFade = ({ from, to }: StackChange): StackMotion | undefined =>
+  from && TAB_ROOTS.has(from.id) && TAB_ROOTS.has(to.id) ? "fade" : undefined;
 
 export function App() {
   return <ToastProvider><Shell /></ToastProvider>;
@@ -436,7 +439,7 @@ function Shell() {
 
   return <div className={`app${tab ? " has-tabs" : ""}`}>
     <main className="content">
-      <ScreenStack screens={SCREENS} presentations={PRESENTATIONS} />
+      <ScreenStack screens={SCREENS} presentations={PRESENTATIONS} motion={tabFade} />
     </main>
     {tab && <nav className="tabs" aria-label="Sections">
       <button type="button" className="tab" aria-current={screen!.id === "feed" ? "page" : undefined} onClick={() => select("primary")}>Feed</button>

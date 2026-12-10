@@ -108,16 +108,20 @@ tap  ─▶ overlay set, row redrawn ─▶ queue (one write at a time)
 ```tsx
 const SCREENS = { feed: FeedScreen, story: StoryScreen, reply: ReplyScreen };
 const PRESENTATIONS = { reply: "sheet" } as const;
+const TAB_ROOTS = new Set(["feed", "saved"]);
+// One tab root to another fades through, as a tab change; the router's push and pop slide.
+const motionOf = ({ from, to }: StackChange): StackMotion | undefined =>
+  from && TAB_ROOTS.has(from.id) && TAB_ROOTS.has(to.id) ? "fade" : undefined;
 
 export function App() {
   return <div className="app">
-    <main className="content"><ScreenStack screens={SCREENS} presentations={PRESENTATIONS} /></main>
+    <main className="content"><ScreenStack screens={SCREENS} presentations={PRESENTATIONS} motion={motionOf} /></main>
     <Tabs />
   </div>;
 }
 ```
 
-`ScreenStack` renders the router's screen and keeps the few under it mounted, frozen and hidden, so Back returns to a screen with its state. While the active context shows a page without a route the website shows, and the stack keeps its screens out of sight under it. Each history entry gets its own screen element, so a new entry gets fresh component state. The stack animates push, pop, tab and sheet changes from the router's transition record; [motion](motion.md#the-screen-stack) covers it. `.content` needs `position: relative` and a height, because the stack fills it.
+`ScreenStack` renders the router's screen and keeps the few under it mounted, frozen and hidden, so Back returns to a screen with its state. While the active context shows a page without a route the website shows, and the stack keeps its screens out of sight under it. Each history entry gets its own screen element, so a new entry gets fresh component state. The stack animates push, pop, tab and sheet changes from the router's transition record, and `motion` turns a change between two tab roots into a fade; `presentations` may also be a function of the screen. [Motion](motion.md#the-screen-stack) covers both. `.content` needs `position: relative` and a height, because the stack fills it.
 
 ## Screens
 

@@ -57,9 +57,25 @@ const PRESENTATIONS = { compose: "sheet", menu: "drawer", photo: "viewer" } as c
 <ScreenStack screens={SCREENS} presentations={PRESENTATIONS} />
 ```
 
+`presentations` may also be a function of the screen, for a screen whose presentation depends on its params or route; it is read once, when the screen first shows. The `motion` prop picks the motion of a change between two pages from a `StackChange` (`{ kind, from, to }`), returning a `StackMotion` (`push`, `pop`, `fade` or `none`) or undefined for the router's default. Use it for tabs that are pages of one context, where the router reports a push or a pop but the change is a tab switch and fades through:
+
+```tsx
+import { ScreenStack, type CurrentScreen, type StackChange, type StackMotion } from "@nirvanacp/sdk/react";
+
+const TAB_ROOTS = new Set(["feed", "saved", "profile"]);
+const presentationOf = (screen: CurrentScreen) => screen.id === "photo" ? "viewer" : screen.params.as === "sheet" ? "sheet" : "page";
+const motionOf = ({ from, to }: StackChange): StackMotion | undefined =>
+  from && TAB_ROOTS.has(from.id) && TAB_ROOTS.has(to.id) ? "fade" : undefined;
+
+<ScreenStack screens={SCREENS} presentations={presentationOf} motion={motionOf} />
+```
+
+Sheets, drawers, modals and viewers keep their own motion whatever `motion` returns.
+
 - **Screens under the front one stay mounted.** Back returns to a screen as it was, with its state and scroll position. The stack keeps up to 3 screens per context (the overlay screens count as one) and 6 in all; older ones unmount and render fresh when they return.
 - **Covered screens are frozen.** The SDK's page and router hooks inside them (`useWatch`, `useRecord`, `useContextState` and the router hooks) hold their updates until the screen is in front again. `useStore` does not, so a covered screen that reads a feed store still re-renders when the store changes; keep its rows memoized so that costs little. The screen is hidden with `visibility: hidden` and `content-visibility: hidden`, so it costs no layout or paint. `useScreenActive()` tells a screen whether it is in front, for work of its own such as a timer or a video.
 - **A screen under a sheet, drawer, modal or viewer stays in view and inert.**
+- **A leaving screen keeps its own route.** A screen renders the router's state only while it is the router's front screen, so the screen that slides or fades out never draws the route it is leaving for.
 - **Motion never holds a screen back.** The new screen is live from its first frame. Changes within 90 ms of each other play as one, so a key change followed by a page change does not animate twice. While the website is revealed, or the document is hidden, the stack finishes its motion at once.
 - **The stack fills its nearest positioned ancestor.** Give `#root` (or the shell element around the stack) `position: relative` and a height. Each screen is a flex column with the theme's `--canvas` background, so a screen's own scroller takes `flex: 1; min-height: 0`.
 
@@ -72,7 +88,7 @@ Read the router in a screen through the narrow hooks: `useScreen()` is the scree
 A screen presented as `sheet`, `drawer` or `modal` renders inside a `SheetHost`: a panel over a backdrop, labelled as a modal dialog. The screen component renders only the panel's content.
 
 - A tap on the backdrop, Escape and Android Back close it through `router.back()`.
-- A sheet follows a drag on its grip, and a drawer a horizontal drag across it: the panel moves with the finger, closes past about a quarter of its size or on a fast flick, and springs back otherwise. The closing motion starts from wherever the drag left it.
+- A sheet follows a drag on its grip, and a drawer a horizontal drag across it: the panel moves with the finger, closes past about a quarter of its size or on a fast flick, and springs back otherwise. The closing motion starts from wherever the drag left it. While dragged the panel carries the class `nv-dragging`, and past the closing quarter the attribute `data-armed`, so a style can mark the moment a release would close it, such as `.nv-sheet[data-armed] { opacity: .9 }`.
 - Focus moves into the panel when it opens and returns to the element that had it when it closes.
 
 A sheet that is not a routed screen, such as a confirmation inside one screen, can render `<SheetHost onClose={…}>` itself; it rises when it mounts, and its owner unmounts it to close it.

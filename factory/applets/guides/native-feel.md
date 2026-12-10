@@ -53,6 +53,8 @@ Each routed screen draws every state below, in this order of precedence ([presen
 | Content, refresh failed | The content and an inline "Couldn't refresh" message | Dropping the content |
 | Signed out | The site's sign-in under the website bar, chosen by the router | An applet screen that pretends to be signed in |
 
+**Nothing flickers.** Data arriving never remounts what shows: rows and comment trees keep stable keys from the feed, and a seeded screen (a story drawn from the list) keeps its nodes and layout when the real record replaces the seed. A loader shows only after a short delay (about 250 ms) and, once shown, stays a minimum time (about 500 ms), so it never blinks on and off. A re-render never restarts an animation: start it from a class added once, not from a `key` or inline style that changes.
+
 **Unknown is not empty.** A field the site has not sent yet is missing, and the screen shows a placeholder for it, not a fallback text. Render a fallback such as "(no subject)" only once the feed is `ready` and the field is still missing ([presentation](presentation.md#loaders-and-skeletons)).
 
 ## Taps and actions
@@ -110,6 +112,7 @@ Measure against the official app on the same phone, from 60 fps screen recording
 | Cached rows on a cold open | no later than the official app | |
 | A tap's pressed state | within 100 ms | |
 | Tap to destination's first frame (`screen.shown`) | within 100 ms | |
+| Longest frame of a tap or Back (`screen.shown` `longMs`) | | at most 50 ms |
 | The website over the applet | never | |
 
 [Patterns](patterns.md#performance) lists what gets there: persisted feeds, a blocked hidden page, small records, one render per frame.

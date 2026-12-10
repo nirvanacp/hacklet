@@ -24,6 +24,7 @@ Check the code before the device, so the device time goes to what only the devic
 | Writes | Each write shows its new state at once from the data layer's overlay, settles by the tapped response, and rolls back on failure ([interactions](../../guides/interactions.md#writes)) |
 | Skeletons | One per destination; only one class paints and animates the shimmer, on a pseudo-element with `transform`; shown only while the feed is `loading` with no cached copy, never over kept data |
 | Press and motion cost | `grep -rn "transition:\|animation:" src`: pressed states and shimmer change only `transform` and `opacity` |
+| Flicker | No `key` built from an index, a status or a render count; a seeded screen and its real data render the same nodes; loaders wait about 250 ms before showing and stay about 500 ms; no animation restarts on a re-render ([native feel](../../guides/native-feel.md#screen-states)) |
 | Long lists and images | Lists over 50 rows use `VirtualList`; each `<img>` has `width`, `height`, `loading="lazy"` and `decoding="async"` |
 | Kept data | First-screen feeds set `persist` in the page module and the feed store; sign-out calls `genesis.forgetCached()`; no website data copied into storage or a servelet as a cache |
 | Budgets | `npm run check` and `npm run build` print no size warnings |
@@ -55,7 +56,7 @@ Then inspect every screen in light and dark, read-only. A screen is broken when 
 1. The website where a screen belongs, states that never end (endless skeleton, stuck spinner), and a response-to-paint median over 0.3 s.
 2. Taps that show nothing or land late: missing pressed states, busy states and outcomes, and long frames during taps.
 3. Wrong states: fallbacks shown as content, empty shown while loading, another destination's skeleton.
-4. Motion: missing direction, leftover copies, animations that run under reduced motion.
+4. Motion: flicker (a remount on data arrival, a loader blinking on and off, an animation restarting), missing direction, leftover copies, animations that run under reduced motion.
 5. Visual detail: layout shift, truncation, contrast, spacing against the product's app.
 
 Fix the owner, as [verification](../../guides/verification.md#diagnosing) describes: a missing route goes in `src/routes.ts`, a wrong tap or normalizer in the page module, a store in `src/data`, a state in the screen. Prefer the kit's code to new code. When the platform is at fault, record the capability and a sanitized reproduction instead of working around it.
