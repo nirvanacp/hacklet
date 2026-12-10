@@ -165,14 +165,23 @@ jobs:
             -f object="$GITHUB_SHA" -f type=commit --jq .sha)"
           gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$object" >/dev/null
           echo "Created tag $TAG on $GITHUB_SHA."
+      # A rerun after a failed publish finds its own draft and replaces the assets.
       - name: Create a draft release
         run: |
+          set -euo pipefail
           prerelease=()
           case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
-          gh release create "$TAG" --repo "$REPOSITORY" --draft --verify-tag --title "$APPLET_ID $VERSION" \
-            --notes "$APPLET_ID $VERSION from $APPLET_PATH at $GITHUB_SHA." "${prerelease[@]}"
-          gh release upload "$TAG" --repo "$REPOSITORY" "out/applet-$APPLET_ID.bundle.json" "out/applet-$APPLET_ID.release.json"
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+          if [ "$(gh release view "$TAG" --repo "$REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)" = true ]; then
+            echo "Draft release $TAG exists; replacing its assets."
+          else
+            gh release create "$TAG" --repo "$REPOSITORY" --draft --verify-tag --title "$APPLET_ID $VERSION" \
+              --notes "$APPLET_ID $VERSION from $APPLET_PATH at $GITHUB_SHA." "${prerelease[@]}"
+          fi
+          gh release upload "$TAG" --repo "$REPOSITORY" --clobber "out/applet-$APPLET_ID.bundle.json" "out/applet-$APPLET_ID.release.json"
+      # GitHub stores attestations for public repositories on every plan; a private repository on a
+      # plan without them releases without attestations.
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             out/applet-${{ fromJSON(needs.plan.outputs.matrix)[0].appletId }}.bundle.json
