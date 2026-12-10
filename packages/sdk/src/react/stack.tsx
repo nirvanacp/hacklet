@@ -429,9 +429,10 @@ function arrange(entries: Entry[], elements: Map<string, HTMLElement>, shown: Se
     if (element) {
       element.style.zIndex = String(index + 1);
       element.toggleAttribute("data-covered", !shown.has(e.key));
+      // `inert` alone takes a screen out of the accessibility tree and focus; `aria-hidden` on a
+      // screen that still holds the focus is blocked by the WebView with a console warning.
       element.inert = e !== top;
-      if (e !== top) element.setAttribute("aria-hidden", "true");
-      else element.removeAttribute("aria-hidden");
+      element.removeAttribute("aria-hidden");
     }
     setGate(e.gate, e === top);
   });
