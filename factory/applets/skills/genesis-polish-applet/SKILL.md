@@ -18,7 +18,7 @@ Check the code before the device, so the device time goes to what only the devic
 | Details open at once | `grep -rn "navigates: true" src` — each site link click that opens a routed page should be `navigate({ url })` when the record carries the URL |
 | Data path | `grep -rn "list(\|one(" src/page.ts src/page` — screen data comes from feeds, not DOM list readers; `grep -rn "fetch(\|XMLHttpRequest" src` finds no request of the applet's own; `npm run check` reports no `DATA_LAYER_INVALID` |
 | Presentation | `src/data/presentation.ts` holds `decide` and the router receives it; no timer shows the website |
-| Busy feedback | `grep -rn "useCommand\|useInput\|reload(" src` — each tapped call runs through `useBusy` or shows its ongoing state and an outcome |
+| Busy feedback | `grep -rn "useCommand\|reload(" src` — each tapped call runs through `useBusy` or shows its ongoing state and an outcome |
 | Website cue | `grep -rn "viewWebsite" src` — each control carries the cue or says "View on website" |
 | Fallback text | `grep -rn "no subject\|?? 0\|No results" src` — each is rendered only when the feed is `ready` |
 | Writes | Each write shows its new state at once from the data layer's overlay, settles by the tapped response, and rolls back on failure ([interactions](../../guides/interactions.md#writes)) |

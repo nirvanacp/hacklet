@@ -102,7 +102,7 @@ A keyed feed's entity key is usually the site's id too, such as a thread's post 
 | JSON of one publish or one value | `FEED_PUBLISH_BYTES_MAX` (200,000 bytes) | As above for a list; `set` throws |
 | JSON of one record | `FEED_RECORD_BYTES_MAX` (48,000 bytes) | The record is dropped, with a console warning |
 | Entity keys of a keyed feed | `FEED_KEYS_MAX` (50) | The key used longest ago is forgotten |
-| One tapped response body | `NET_BODY_MAX` (4 MiB) | The response is not delivered; the debug log notes it |
+| One tapped response body | `NET_BODY_MAX` (4 MiB) | The response is not delivered. The debug log has `net.drop` only when the body passed the limit as UTF-8 bytes; a longer one leaves no line |
 
 Set `max` to what the screen needs. A timeline that the person scrolls through for a while can keep a few hundred records; a list the screen shows in full should keep that many.
 
@@ -120,8 +120,9 @@ What the tap copies, on both engines:
 
 - the response's final URL, method, status and text body, for the document's own `fetch` and `XMLHttpRequest`;
 - responses that arrive between the document's start and `start`, kept up to 8 MiB for at most 10 seconds and replayed to the taps in order, so the first response of a page is not lost.
+- Only the taps made while `start` runs get the kept responses. Call `page.net.tap` directly in `start`, never from a timer, an `onDocument` handler or a command.
 
-What it does not copy: bodies over 4 MiB, opaque cross-origin responses, event streams, binary and media content, and failed or aborted requests. A handler that throws is logged and never disturbs the page.
+What it does not copy: bodies over 4 MiB, opaque cross-origin responses, event streams, WebSocket messages, binary and media content, failed or aborted requests, the response that is the document itself (read that with `page.onDocument`), requests made inside frames, and requests a service worker or web worker makes. It runs only on the manifest's origins. A handler that throws is logged and never disturbs the page.
 
 ## Documents as a source
 
@@ -296,7 +297,7 @@ An applet's websites run in Android WebView or in GeckoView, the engine of Firef
 
 Known differences and limits of the tap and the block:
 
-- On WebView, requests a service worker or a web worker makes are not tapped. A site that loads its records from a worker needs the document as its source there.
+- On both engines, requests a service worker or a web worker makes are not tapped: the tap sees only the `fetch` and `XMLHttpRequest` calls of the document itself. A site that loads its records from a worker needs the document as its source.
 - A request the page started before `start` set the block rule is not cancelled.
 - The tap wraps the page's `fetch` and `XMLHttpRequest`. The wrappers keep their names, lengths and native `toString`, but a page determined to find them could in principle.
 
@@ -319,7 +320,7 @@ Keep the module's code in three framework-free folders:
 - The default export must come from `definePageModule`, or the check fails with `PAGE_MODULE_INVALID`. `definePageModule` rejects names that do not match `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`, readers not made with `feed`, `value`, `list` or `one`, a `feed` `max` that is not a positive integer, commands that are not functions, and a `start` that is not a function.
 - It warns about each `list()` and `one()` reader, about a `page.feed("name")` call whose literal name no `feed()` reader declares, about a feed whose `persist` differs from a `feedStore(context, name, { persist })` call with a literal name or `FEEDS.name`, about a reader with an `async` function, and when the page script is over 100 KiB gzip.
 - Each of the module's own files is checked line by line, skipping comments and the contents of strings. A line fails with `PAGE_MODULE_INVALID` when it:
-  - imports a UI framework or `@nirvanacp/sdk/react`;
+  - imports a UI framework or `@nirvanacp/sdk/react` (reported as `DATA_LAYER_INVALID`);
   - calls `fetch` or uses `XMLHttpRequest` ("page modules issue no requests of their own (they may copy the website's own responses with page.net.tap)"). `page.net.tap` reads the page's own responses without either and passes the check;
   - calls `eval` or uses `new Function`;
   - reads `document.cookie`, or uses `localStorage`, `sessionStorage` or `indexedDB` ("page modules keep no storage");

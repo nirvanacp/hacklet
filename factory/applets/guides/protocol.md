@@ -375,7 +375,7 @@ open ─▶ snapshot ─▶ patch* ─▶ snapshot (new view, resync, refused pa
 - Changes are batched: the agent sends a batch after `limits.publishQuietMs` without changes, and at least every `limits.publishMaxDelayMs`.
 - The agent splits a change into patches of at most `limits.patchRecordsMax` upserts and `limits.patchMaxBytes`. Only the last patch carries `remove`, `order` and `complete`, so the client gets the new order only after every record it names. A patch the host refuses makes the next message a snapshot.
 - A list feed's snapshot over `limits.pageMaxBytes` is sent in parts: a snapshot of the first records that fit in half of it, then patches that add the rest. A virtualized DOM list drops a quarter of its records farthest from those on screen until it fits. Otherwise the watch reports `status: "error"` with `PAGE_TOO_LARGE`.
-- `truncated: true` means the list has more items than it keeps: a feed's `max` (at most 150 records) or 200,000 bytes of JSON, a DOM list's `limit`, or the agent's maximum of five times `limits.patchRecordsMax`.
+- `truncated: true` means the list has more items than it keeps: a feed's `max` (150 records by default) or 200,000 bytes of JSON, a DOM list's `limit`, or the agent's maximum of five times `limits.patchRecordsMax`.
 - In a `virtualized` DOM list, records whose elements left the DOM stay in the view's list with `present: false` added to their data. The agent keeps the list of a view it leaves or whose watch closes (the last 8), and a watch that reads that view again in the same document continues from it once the page shows one of its records.
 - `complete` is present for a list feed, as the module's last `publish` set it (false while the site has more), and for a page module list reader that names a "more" selector, false while the "more" element is on the page.
 
@@ -579,7 +579,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 
 - An entry is `{ t, ev, d? }`: epoch milliseconds, an event name of at most 64 characters, and fields of names, counts, durations and error codes. Strings are cut to 300 characters. Never put page text, stored data, typed text, cookies or query strings in an entry.
 - One call writes at most 200 entries and 16 KiB; the rest are counted, not written.
-- A page module's feeds log `feed.trim` when records are dropped past the limits and `feed.parts` when a snapshot is sent in parts; `net.drop` marks a tapped response over 4 MiB that was not copied.
+- A page module's feeds log `feed.trim` when records are dropped past the limits and `feed.parts` when a snapshot is sent in parts; `net.drop` marks a tapped response the agent refused for size; one the engine refused leaves no line.
 - The host and the shell add their own events, such as page calls, emits and `service.result` with each service request's duration and status. The host writes everything to JSON lines in the app's files directory, and the user shares the file from the same screen.
 - With the log off, `debug.log` is accepted and ignored.
 - Each website page's agent logs `agent.start` with the page's origin only, and once per document, 20 seconds after it starts, `page.timing`: `responseEnd`, `domContentLoaded` and `load` in milliseconds from the navigation's start (null if not reached), `resources` with the count of resource entries, and `longTaskMs` with the summed long-task time (null where the engine does not report long tasks). Neither carries a path, URL or resource name.

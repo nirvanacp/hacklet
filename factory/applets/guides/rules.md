@@ -45,6 +45,7 @@ Read the latest request, local instructions, `.specs/current.md`, relevant decis
 - The UI renders website strings as text. Rich text uses an applet-defined model of text runs, links and emphasis, never upstream HTML. Validate link and media URLs before use.
 - One page module serves every context, and each feed holds only its own page's records. A data layer that combines contexts opens a feed store on each.
 - A route match permits reading; it does not prove the page holds valid content. Sign-in pages, challenges, error pages and changed markup can appear at any declared URL, so a normalizer publishes only records it recognized, and a `ready` reader needs positive evidence.
+- A normalizer never publishes a promoted or sponsored entry as an ordinary record. Skip it, or publish it with a field the screen draws as the site's own label. Record the choice in the current spec.
 - Feeds and watches are bounded: a feed keeps at most `FEED_RECORDS_MAX` records and a keyed feed at most `FEED_KEYS_MAX` keys, a context page holds at most `limits.watchesMax` open watches, and Genesis keeps a bounded copy of each ([page modules](page-modules.md#limits)). Give every record a stable unique key.
 
 ## User-paced writes

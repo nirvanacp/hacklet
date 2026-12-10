@@ -244,10 +244,9 @@ By default, a context shows the website when:
 
 - it is pinned to the website or its route says `website`;
 - its URL has no route;
-- its page is loading past its deadline;
-- its page reports an error.
+- its page is `auth` or `unsupported`.
 
-An `error` keeps the applet screen when the route has `onError: "applet"`, or when the screen has a stale value still within its deadline. In every other case a routed page shows the applet's screen.
+A route with `onError: "website"` also shows the website once its page loads past its deadline, and on an error unless a stale value is still within its deadline. In every other case a routed page shows the applet's screen.
 
 ### Protocol constants
 

@@ -119,12 +119,14 @@ A URL without a route shows the website itself, so `App` renders only the routed
 ### Without React
 
 ```ts
-import { connect, css } from "@nirvanacp/sdk";
+import { connect } from "@nirvanacp/sdk";
+import { feedStore } from "@nirvanacp/sdk/data";
 
 const genesis = await connect();
-const primary = genesis.context();
-const title = await primary.read<{ text: string } | null>({ one: css("h1"), fields: { text: { take: "text" } } });
-document.body.textContent = title?.text ?? "";
+const stories = feedStore<{ title: string }>(genesis.context("primary"), "stories", { persist: true });
+stories.subscribe(() => {
+  document.body.textContent = stories.getSnapshot().items.map(story => story.title).join("\n");
+});
 genesis.ready();
 ```
 
@@ -366,7 +368,7 @@ const genesis = await connect();
 const router = createRouter(genesis, {
   routes: [
     { id: "front", pattern: "/", screen: "front", context: "primary" },
-    { id: "item", pattern: "/item", query: ["id"], screen: "item", ready: { one: { css: ".fatitem" }, fields: { ok: { take: "exists" } } } },
+    { id: "item", pattern: "/item", query: ["id"], screen: "item" },
     { id: "submit", pattern: "/submit", website: true },
   ],
   screens: ["settings"],
@@ -507,7 +509,7 @@ The data layer between the client and a renderer. It imports no UI framework.
 | `feed({ shape?, keyed?, persist?, max? })` | A reader whose records the module publishes from `start` with `page.feed(name, key?).publish(records, { complete?, replace? })`, each record `{ key, value }`. `keyed` keeps one state per entity key; `max` caps a list feed's records |
 | `value(read, { root? })` | A reader of any JSON value from `read(document, args)`, for facts such as the signed-in account |
 | `list(...)`, `one(...)` | DOM list and single-element readers, deprecated for screen data; `check` warns on each |
-| `FEED_RECORDS_MAX`, `FEED_PUBLISH_BYTES_MAX`, `FEED_RECORD_BYTES_MAX`, `FEED_KEYS_MAX`, `NET_BODY_MAX` | The most records a list feed keeps (150), the most JSON one feed holds (200,000 bytes), the most JSON one record holds (48,000 bytes), the most keys a keyed feed keeps (50), and the largest response body a tap copies (4 MiB) |
+| `FEED_RECORDS_MAX`, `FEED_PUBLISH_BYTES_MAX`, `FEED_RECORD_BYTES_MAX`, `FEED_KEYS_MAX`, `NET_BODY_MAX` | The most records a list feed keeps when it names no `max` (150), the most JSON one feed holds (200,000 bytes), the most JSON one record holds (48,000 bytes), the most keys a keyed feed keeps (50), and the largest response body a tap copies (4 MiB) |
 | `startAgent` | Starts the page agent. The build injects it; applets do not call it |
 
 `start` receives the page runtime: `feed(name, key?)`, `onDocument(handler)` with each parsed document, and `net`. `net.tap(patterns, handler)` copies the page's own `fetch` and `XMLHttpRequest` responses whose URL contains a pattern, as `{ url, method, status, body }`; `net.block({ types?, urls? })` cancels the images, media, fonts or URLs the covered page would load, and Genesis lifts it while the website shows; `net.supported` says whether this engine taps. In WebView, requests from service workers and workers are not tapped, requests made before the block are not cancelled, and a page script can detect the wrap.

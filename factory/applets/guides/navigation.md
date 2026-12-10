@@ -124,6 +124,8 @@ Use one context by default. Every other context is a second website in memory, a
 
 A lazy context starts the first time the applet uses it: a navigation to it, a `select`, a hold or a page call that names it. Until then it costs nothing. The first context cannot be lazy.
 
+Where `limits.discard` is true, Genesis releases a started lazy context that had no page call, hold or load for 60 seconds, and starts it again on its next use; its watches keep their last data, stale, meanwhile. The SDK has no call that releases a context, so do not design for one: hold the context (`context.hold()`) while it must stay, and otherwise let Genesis release it.
+
 A lazy context also serves writes whose target no open page shows: send it to the target's own page, run the command there, and leave it hidden. The person never sees it ([interactions](interactions.md#writes)).
 - Choose a `startUrl` the website does not redirect: open it on the device, note the URL the page settles on, and use that one. A redirect loads the site twice before the first screen. Keep route patterns for both addresses.
 

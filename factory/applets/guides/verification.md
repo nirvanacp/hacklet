@@ -16,7 +16,7 @@ Check the change you made, on the journeys it affects, and report exactly what t
 
 Label each piece of evidence by its kind. Never present a synthetic or partial check as acceptance.
 
-There is no fixture runner for page modules: the live website on a device is the only evidence that tap patterns, normalizers, readers and commands work. The normalizers in `src/page` are plain functions, so a unit test can feed them a saved response when the user asks for test coverage.
+There is no fixture runner for page modules: the live website on a device is the only evidence that tap patterns, normalizers, readers and commands work. The normalizers in `src/page` are plain functions, so a unit test can feed them a saved response when the user asks for test coverage. The data layer runs in Node too: `@nirvanacp/sdk/data` imports no DOM or UI framework. A document normalizer needs a DOM library such as `linkedom` in the test.
 
 ## Static checks
 
@@ -144,10 +144,10 @@ Start from the evidence: what the screen shows, the route's status and error cod
 
 | Symptom | Usually |
 | --- | --- |
-| The website appears after 15 seconds | The route's `ready` reader never returned a truthy value for this page |
-| The website appears at once on a routed URL | The page is `auth`, or an error with no stale copy |
+| The screen shows its error state with `NOT_READY` after 15 seconds | The page never bound, or the route's `ready` reader never returned a truthy value for this page |
+| The website appears at once on a routed URL | The page is `auth`, or the route is marked `website: true` |
 | `NOT_FOUND` from a watch, read or command | The reader or command name is missing from the page module |
-| A feed stays `loading` | The tap pattern does not match the site's request, the engine sent it from a service worker or worker, or the body passed the size cap (`net.drop` in the debug log); see [page modules](page-modules.md#website-engines) |
+| A feed stays `loading` | The tap pattern does not match the site's request, the engine sent it from a service worker or worker, or the body is over 4 MiB, which may leave no line in the debug log; see [page modules](page-modules.md#website-engines) |
 | `feed.trim` or `feed.parts` in the debug log | The feed passed its record cap or the publish size; lower `max`, or carry fewer fields per record |
 | `INVALID_ARGUMENT` from a feed watch | A keyed feed read without a key, or a key passed to a feed that is not keyed |
 | `PAGE_TOO_LARGE` | A value read's snapshot passed the size limit; read fewer fields |
