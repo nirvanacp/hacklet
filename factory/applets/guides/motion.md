@@ -46,7 +46,7 @@ An applet with a `ScreenStack` leaves the router's `viewTransitions` option off,
 
 ### The screen stack
 
-`ScreenStack` from `@nirvanacp/sdk/react` renders the router's screens, each in its own element, and animates the real elements with the Web Animations API. Give it a component per screen id, and a presentation for the screens that are not plain pages:
+`ScreenStack` from `@nirvanacp/sdk/react` renders the router's screens, each in its own element, and animates the real elements with the Web Animations API. Use the stack. A hand-written transition that copies the outgoing screen costs the tap its first frames. Give it a component per screen id, and a presentation for the screens that are not plain pages:
 
 ```tsx
 import { ScreenStack } from "@nirvanacp/sdk/react";
@@ -125,13 +125,15 @@ When content replaces a skeleton, fade it in once (about 240 ms). Do not fade in
 
 The delays matter: a fast load shows no loader at all, and a slow one shows it before the user wonders. Never show two loaders for the same work, and never put a spinner in the middle of a screen that has a skeleton.
 
+A spinner turns around the centre of its ring: centre the glyph in its view box and give the turning element a square box. Skeletons animate only `transform` or `opacity`, never a `background` on each bar ([design](design.md#skeletons)).
+
 ### Pull to refresh
 
 On a scrolling list whose product has pull to refresh:
 
 1. Only when the scroller is at the top, follow a downward touch with half the finger's distance, up to a maximum (about 112 px). Show a round indicator that follows, turning with the pull.
 2. Past a trigger distance (about 72 px), mark it armed (accent color). Releasing before then springs it back.
-3. On release when armed, call `reload()` (or `reload(contextId)`) and keep the indicator spinning at a rest position until the page has started loading and finished again, with a time limit of about 10 seconds. Show the progress bar while it runs.
+3. On release when armed, call `reload()` (or `reload(contextId)`) and keep the indicator spinning at a rest position until the page has started loading and finished again, with a time limit of about 10 seconds. The spin continues from the angle the pull reached. Show the progress bar while it runs.
 4. Keep a labeled Refresh control too (at the end of the list, or in the empty state) for people who do not pull.
 
 Do not handle the pull on inputs, horizontal scrollers or nested scrollers, and never let it fire during a swipe on a row.

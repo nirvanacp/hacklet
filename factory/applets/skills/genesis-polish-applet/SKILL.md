@@ -46,7 +46,7 @@ Record the screen during each probe and step through the recording frame by fram
 - a refused or failing service call, when the applet has a backend;
 - reduced motion, dark theme, 200% text and the narrowest width on each changed screen;
 - cold opens timed against the official app, and response-to-paint, as [verification](../../guides/verification.md#performance) measures them;
-- with the applet's debug log on, the same journeys, then read the log for errors and `frame.long` lines during taps ([verification](../../guides/verification.md#diagnosing)).
+- with the applet's debug log on, the same journeys, then read the log for errors and `frame.long` lines during taps ([verification](../../guides/verification.md#diagnosing)); each tap's `screen.shown` is at most 100 ms, with no `frame.long` over 100 ms after it.
 
 Then inspect every screen in light and dark, read-only. A screen is broken when it shows clipped or overlapping text; an image or avatar missing where the official app shows one; a control under the Genesis menu corner or a tap target under 48 px; a skeleton over 5 s with data present; a count or time that differs from the official app; a theme color not applied; a dead control; a layout jump when rows arrive; or the website where a screen exists. Repeat the pass after fixing until it finds nothing broken.
 

@@ -16,7 +16,7 @@ A control in the UI performs a real action on the website, in the applet's own d
 | Saving an image, video or file | `genesis.downloads.save` with the media URL, or `allow("download")` and a trusted click on the site's button ([recipe](website-features.md#save-an-image-or-video)) |
 | Sharing a post or page | `genesis.share` with the page's canonical URL ([recipe](website-features.md#share)) |
 | Opening a link in another app | `genesis.links.openExternal`, or `allow("handoff")` and a trusted click ([recipe](website-features.md#open-in-another-app)) |
-| Playing a video fullscreen | `allow("fullscreen")` and a trusted click on the site's player ([recipe](website-features.md#play-a-video-fullscreen)) |
+| Playing a video | With a file URL in the record, the applet's own player ([video in a feed](#video-in-a-feed)); otherwise `allow("fullscreen")` and a trusted click on the site's player ([recipe](website-features.md#play-a-video-fullscreen)) |
 | A "Sign in with ..." button on an applet screen | `allow("window")` and a trusted click; the window shows in a sheet over the applet ([recipe](website-features.md#sign-in-with-another-provider)) |
 | A website `confirm`, `alert`, `prompt` or leave question | Nothing: Genesis shows it over the applet ([Website dialogs](#website-dialogs)) |
 | Using the location | `allow("location")` and a trusted click on the site's control ([recipe](website-features.md#location)) |
@@ -212,9 +212,24 @@ A site with a "more" link loads the next page with a navigating click and `expec
 
 ## Controls
 
-Every element that looks interactive does something: a menu icon opens a real menu, an image opens that image, a quoted post opens the quote, a username opens the profile. Do not invent destinations from appearance; use the URLs the page module read. Mark controls that open the website with the [website cue](defaults.md). Label icon buttons with what they do and their current state ("Upvote", "Remove upvote").
+Every element that looks interactive does something: a menu icon opens a real menu, an image opens that image, a quoted post opens the quote, a username opens the profile. Do not invent destinations from appearance; use the URLs the page module read. Mark controls that open the website with the [website cue](defaults.md). Label icon buttons with what they do and their current state ("Upvote", "Remove upvote"). The whole row opens its item: padding and gaps between controls are not dead zones.
 
 Pull to refresh and the Refresh control reload the current page with `useRouter().reload()`, so the site fetches again and the tap copies its answer. The screen keeps showing the last copy, marked `stale`, until the module publishes; show the outcome then. `reload(contextId)` reloads another context, for example an account context after the app resumes.
+
+### Video in a feed
+
+The default for a row whose video record carries a file the applet can play:
+
+| Tap | Result |
+| --- | --- |
+| The play button, a round badge in the centre of the video with a 48 dp target | Plays in the row, muted, with a sound button |
+| Anywhere else on the video | Opens the full-screen player, an applet screen presented as `viewer` |
+| Anywhere else on the row, except its links and controls | Opens the item |
+
+- One video plays at a time. It pauses when less than half of it shows, when its screen is covered (`useScreenActive()`) and when the website shows, and does not resume by itself. Only looping clips without sound (GIFs) play by themselves.
+- A tap on a playing video opens the player at the same position; Back returns to the row, paused where the player stopped.
+- A video in a grid tile opens the player; a quoted card opens its item.
+- A video without a playable file opens its item at once, and the site's player starts from there ([website features](website-features.md#play-a-video-fullscreen)). A row never awaits the page to play.
 
 ## Interaction inventory
 

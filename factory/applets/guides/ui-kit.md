@@ -143,14 +143,15 @@ img { display: block; max-width: 100%; height: auto; } /* width and height attri
 .pull-indicator { position: absolute; top: -44px; left: 50%; z-index: 3; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--canvas); color: var(--ink-3); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); pointer-events: none; }
 .pull-indicator.armed, .pull-indicator.active { color: var(--accent); }
 .pull-indicator.active { transition: transform .25s var(--ease-out); }
+.pull-indicator span { display: block; width: 22px; height: 22px; transform: rotate(var(--turn, 0deg)); }
 .pull-indicator.active span { animation: spin .8s linear infinite; }
-.pull-indicator svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.pull-indicator svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes shimmer { to { transform: translateX(100%); } }
 @keyframes progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin { from { transform: rotate(var(--turn, 0deg)); } to { transform: rotate(calc(var(--turn, 0deg) + 360deg)); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(24px) scale(.96); } }
 @keyframes toast-out { to { opacity: 0; transform: translateY(16px) scale(.96); } }
 
@@ -345,7 +346,7 @@ export function LoadError({ error, site }: { error: ErrorBody | null | undefined
 
 ```tsx
 // src/ui/pull.tsx
-import { useEffect, useRef, useState, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import { useRouter } from "@nirvanacp/sdk/react";
 
 const PULL_TRIGGER = 72; // px of indicator travel that arms a refresh
@@ -396,8 +397,8 @@ export function PullIndicator({ state }: { state: PullState }) {
   const turn = Math.min(1, pull / PULL_TRIGGER);
   return <div className={`pull-indicator${active ? " active" : ""}${pull >= PULL_TRIGGER ? " armed" : ""}`} aria-hidden="true"
     style={{ transform: `translate(-50%, ${active ? 56 : pull}px)`, opacity: active ? 1 : turn }}>
-    <span style={active ? undefined : { transform: `rotate(${turn * 270}deg)` }}>
-      <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+    <span style={{ "--turn": `${(active ? 1 : turn) * 270}deg` } as CSSProperties}>
+      <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 0-2.3 5.7M20 5v7h-7" /></svg>
     </span>
   </div>;
 }

@@ -156,6 +156,8 @@ Content tabs, filters and sort controls belong inside the screen. When they corr
 
 `router.transition` describes the latest change as `{ seq, kind, from, to }`. `kind` is `push` or `pop` for deeper or back, in a context's history (by `screen.index`) or in the overlay; `replace` for a screen swapped in place; `select` for a tab switch; and `reveal` or `cover` when the website shows or the applet returns. The [`ScreenStack`](motion.md#the-screen-stack) animates from it; an applet that draws its own motion reads it instead of comparing screen keys.
 
+A screen opened from a list reads the record the list already holds until its own feed delivers; `status === "loading"` alone is never a reason for a full skeleton.
+
 ## Pins: View website and Done
 
 The user can look at the website for any page: the Genesis menu's View website item, or a screen control that calls `viewWebsite()`. The router pins the context to the website and shows it under the website bar. Viewing the website closes any overlay screens above that context; a screen with a leave guard asks first, and Done returns to the context's route screen, not the overlay. Done on the bar (or `done()`) unpins it and shows the applet screen again, and so does Back while the page has a route: the page's history behind it belongs to the applet's screens. When the website page has no route, Done goes back one entry, or to the context's start page when there is none.

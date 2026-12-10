@@ -8,7 +8,7 @@ This guide is the bar for every applet and the order of work that reaches it. It
 
 1. **The website never flashes.** A routed page shows its applet screen from the first frame. The website appears only when the person asks for it, for sign-in, and for pages the applet does not customize; a slow, failed or empty page never shows it ([presentation](presentation.md#the-rule)).
 2. **It is as fast as the official app.** A cold start paints cached rows no later than the official app does, and a response's records reach the screen within 0.3 s at the median, 0.2 s as the goal ([performance](#performance)).
-3. **Every tap answers within about 100 ms** with a pressed state, and every action ends in an outcome the user can see.
+3. **Every tap answers within about 100 ms** with a pressed state, and shows its destination within two frames, before the hidden page answers. Every action ends in an outcome the user can see.
 4. **Every change has a direction.** Forward pushes, Back pops, tabs fade through, sheets rise. Nothing waits for an animation.
 5. **The screen tells the truth.** Loading, empty, stale, error, sign-in and unknown look different. Nothing shows a value the site has not sent, and nothing claims a success the site's response did not confirm.
 6. **Nothing is lost.** Back restores the previous screen at once with its scroll position. Drafts, filters and selections survive Back, reloads, the website and the keyboard.
@@ -35,7 +35,7 @@ The website shows when the router has no screen for the page the context is on. 
 
 ## Opening screens
 
-- **Open details from their URL.** `navigate({ url })` with the URL the record carries shows the destination screen with its skeleton at once, while the page loads. A click on the website's own link keeps the previous screen until the new page arrives, which looks like a dead tap, and can show the website in between. Click the link only when the URL is unknown or the click itself does something the URL does not ([presentation](presentation.md#opening-a-screen)).
+- **Open details from their URL.** `navigate({ url })` with the URL the record carries shows the destination screen with its skeleton at once, while the page loads. A click on the website's own link keeps the previous screen until the new page arrives, which looks like a dead tap, and can show the website in between. Click the link only when the URL is unknown or the click itself does something the URL does not ([presentation](presentation.md#opening-a-screen)). Pass what the row knows to the destination (a table of known records keyed by id), so the screen opens drawn, not as a skeleton.
 - **Tabs and overlay screens are instant.** A tab selects its context or opens its overlay screen with `mode: "root"` ([navigation](navigation.md)).
 - **Done after a required sign-in leaves the applet** when nothing else is behind it, so the user is never stuck on the sign-in page ([navigation](navigation.md#pins-view-website-and-done)).
 
@@ -109,6 +109,7 @@ Measure against the official app on the same phone, from 60 fps screen recording
 | A response's records painted, from the end of the response | median at most 0.3 s | at most 0.2 s |
 | Cached rows on a cold open | no later than the official app | |
 | A tap's pressed state | within 100 ms | |
+| Tap to destination's first frame (`screen.shown`) | within 100 ms | |
 | The website over the applet | never | |
 
 [Patterns](patterns.md#performance) lists what gets there: persisted feeds, a blocked hidden page, small records, one render per frame.
@@ -122,6 +123,7 @@ Copy this list into the current spec's Native feel section and mark each item ve
 - [ ] Every core journey's landing URLs are routed or recorded as website pages on purpose.
 - [ ] Every routed screen has its own destination-shaped, shimmering skeleton, an error with Retry and View website, a confirmed empty state and a stale state.
 - [ ] Opening a detail shows its screen and skeleton at once.
+- [ ] A detail opened from a list shows the tapped record on its first frame.
 - [ ] Every control shows a pressed state; every write shows its new state at once and settles by the site's response; removals offer Undo.
 - [ ] Back closes overlays first, restores the previous screen at once with its scroll position, and the system gesture works.
 - [ ] Screen changes push, pop, fade through and rise as [motion](motion.md) describes; no copy stays on screen after rapid Back.
