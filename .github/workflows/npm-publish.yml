@@ -5,6 +5,8 @@
 # the root version equals LET_VERSION, both in packages/let/src/compat.ts; they must agree.
 # A run does nothing when every package is already on npm at its version and the tag and
 # release exist, so merging to `main` without raising a version releases nothing.
+# npm trusts this workflow through trusted publishing (OIDC): each package names nirvanacp/let and
+# npm-publish.yml as its trusted publisher on npmjs.com, so no npm token is stored or needed.
 # A publish is permanent: the job stops at the first failure, and a rerun skips each package
 # whose version is already on npm, then creates the tag and the release that are missing.
 name: Publish npm packages
@@ -119,20 +121,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Node and npm match `engines` in package.json.
+      # Node and npm match `engines` in package.json. Without a registry URL, setup-node writes no
+      # placeholder token into .npmrc; trusted publishing needs none (npm 11.5.1 or later).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.15.0
-          registry-url: https://registry.npmjs.org
       - run: npm install -g npm@11.14.1
       # The repository has no lockfile; its third-party dependencies are pinned exactly.
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test -w packages/let -w packages/sdk
       # Dependency order: @nirvanacp/let first, then the packages that depend on it.
+      # npm exchanges the run's GitHub identity token for a short-lived publish token.
       - name: Publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           for name in let servelet-tools sdk applet-tools; do
