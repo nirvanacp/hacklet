@@ -20,7 +20,7 @@ Most applets never import it directly. `@nirvanacp/sdk`, `@nirvanacp/applet-tool
 ## Install
 
 ```sh
-npm install @nirvanacp/let@0.0.3 --save-exact
+npm install @nirvanacp/let@0.1.0 --save-exact
 ```
 
 It is an ES module with TypeScript types and needs Node 24.15.0 or later, or any modern browser.
@@ -81,8 +81,8 @@ console.log("errors" in result ? result.errors : result.value.id);
 | Export | Value | Meaning |
 | --- | --- | --- |
 | `COMPAT` | object, below | The version of every serialized boundary |
-| `FRAMEWORK_VERSION` | `"0.4.0"` | The version of `@nirvanacp/sdk`, `@nirvanacp/applet-tools`, `@nirvanacp/servelet-tools` and the guidance kit. `@nirvanacp/let` has its own version |
-| `LET_VERSION` | `"0.0.3"` | The Let repository version; its release tag `v0.0.3` holds the reusable workflows applets pin |
+| `FRAMEWORK_VERSION` | `"0.5.0"` | The version of `@nirvanacp/sdk`, `@nirvanacp/applet-tools`, `@nirvanacp/servelet-tools` and the guidance kit. `@nirvanacp/let` has its own version |
+| `LET_VERSION` | `"0.1.0"` | The Let repository version; its release tag `v0.1.0` holds the reusable workflows applets pin |
 | `MANIFEST_SCHEMA_VERSION` | `6` | `COMPAT.manifestSchema` |
 | `BUNDLE_FORMAT` | `3` | `COMPAT.bundleFormat` |
 | `RELEASE_FORMAT` | `1` | The format of a release record |
@@ -313,7 +313,7 @@ The validators never throw for bad input. `parseManifest`, `parseSourceManifest`
 
 ## Compatibility
 
-Version 0.0.3. `@nirvanacp/let` has its own version; the SDK and the tools, at `FRAMEWORK_VERSION` 0.4.0, depend on exactly this version. The package has no dependencies.
+Version 0.1.0. `@nirvanacp/let` has its own version; the SDK and the tools, at `FRAMEWORK_VERSION` 0.5.0, depend on exactly this version. The package has no dependencies.
 
 ## Licence
 

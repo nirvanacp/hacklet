@@ -9,7 +9,7 @@ Publish an applet so people can add it to Genesis from its GitHub repository and
 | Version | `version` in the applet's `package.json`: `MAJOR.MINOR.PATCH` with an optional `-prerelease`, such as `1.2.0` or `1.3.0-beta.1`. Build metadata (`+...`) is refused. It is yours to choose and independent of the Genesis and Let versions; it must rise with every release |
 | Published build | `published/applet-<id>.bundle.json` and `published/applet-<id>.release.json` inside the applet, committed with the sources |
 | Tag | An annotated git tag on the commit that holds the published build, created by the release workflow |
-| GitHub Release | The release CI creates with the tag, with the bundle, the release record and build provenance attestations |
+| GitHub Release | The release CI creates with the tag, with the bundle, the release record and, for a public repository, build provenance attestations |
 
 The release record names the applet, its version, the bundle's SHA-256 and size, the compatibility values, the origins and capabilities Genesis shows before installing, the toolchain that built it (the `@nirvanacp/applet-tools` and `@nirvanacp/sdk` versions and the Node version), and `builtAt`. Records written by older tools also name a Genesis commit; they stay valid. Leave both files exactly as `publish` wrote them.
 

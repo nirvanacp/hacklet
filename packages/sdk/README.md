@@ -17,7 +17,7 @@ The package has five entry points:
 ## Install
 
 ```sh
-npm install @nirvanacp/sdk@0.4.0 --save-exact
+npm install @nirvanacp/sdk@0.5.0 --save-exact
 ```
 
 React is an optional peer dependency (`react` and `react-dom` 19.3.1 or a later 19.x). Only `@nirvanacp/sdk/react` needs it. The package is an ES module with TypeScript types and depends only on `@nirvanacp/let`.
@@ -539,7 +539,7 @@ Calls reject with a `GenesisError` whose `code` is one of the codes listed in `@
 
 ## Compatibility
 
-Version 0.4.0 works with Genesis 0.4.0. An applet must depend on exactly the version its tools check, and `let-applet check` fails with `APPLET_INCOMPATIBLE` when the installed SDK differs. Genesis refuses a bundle built for another protocol or page control API version.
+Version 0.5.0 works with Genesis 0.5.0. An applet must depend on exactly the version its tools check, and `let-applet check` fails with `APPLET_INCOMPATIBLE` when the installed SDK differs. Genesis refuses a bundle built for another protocol or page control API version.
 
 ## Licence
 
