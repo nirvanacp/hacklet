@@ -9,7 +9,7 @@
 <br>
 [![Publish](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml)
 [![Latest release](https://img.shields.io/github/v/release/nirvanacp/let?include_prereleases&label=release)](https://github.com/nirvanacp/let/releases)
-[![Genesis 0.3.1](https://img.shields.io/badge/Genesis-0.3.1-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/runtime/releases)
+[![Genesis 0.4.0](https://img.shields.io/badge/Genesis-0.4.0-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/runtime/releases)
 [![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![MIT licence](https://img.shields.io/github/license/nirvanacp/let)](https://github.com/nirvanacp/let/blob/main/LICENSE)
@@ -46,12 +46,12 @@ You need:
 
 The tools are tested on macOS. Linux is expected to work. Windows is untested.
 
-1. Install Genesis Dev. Download `genesis-0.3.1-developer.apk` from the [Genesis releases](https://github.com/nirvanacp/runtime/releases) and run `adb -s <serial> install genesis-0.3.1-developer.apk` (`adb devices` lists the serials). Genesis Dev installs beside the regular Genesis app and accepts development installs; the regular app refuses them.
+1. Install Genesis Dev. Download `genesis-0.4.0-developer.apk` from the [Genesis releases](https://github.com/nirvanacp/runtime/releases) and run `adb -s <serial> install genesis-0.4.0-developer.apk` (`adb devices` lists the serials). Genesis Dev installs beside the regular Genesis app and accepts development installs; the regular app refuses them.
 
 2. Create an applet, build it and put it on the device:
 
    ```sh
-   npx @nirvanacp/applet-tools@0.3.1 create my-applet --origin https://news.ycombinator.com
+   npx @nirvanacp/applet-tools@0.4.0 create my-applet --origin https://news.ycombinator.com
    cd my-applet
    npm install
    npx let-applet check .
@@ -79,48 +79,63 @@ Run `npx let-applet kit export --out <directory>` to copy the same instructions 
 
 ## What the code looks like
 
-A page module runs inside the website's page. Its readers turn the page into keyed records:
+A page module runs inside the website's page. It copies the responses the site's own page receives, turns them into small keyed records with a pure normalizer, and publishes them to a feed. It never sends a request of its own:
 
 ```ts
 // src/page.ts
-import { definePageModule, list } from "@nirvanacp/sdk/page";
+import { definePageModule, feed } from "@nirvanacp/sdk/page";
+import { readStories } from "./page/stories";
 
 export default definePageModule({
   readers: {
-    stories: list<{ title: string; url: string }>({
-      root: "body",
-      items: "tr.athing",
-      key: row => row.id,
-      read: row => {
-        const link = row.querySelector<HTMLAnchorElement>(".titleline > a")!;
-        return { title: link.textContent ?? "", url: link.href };
-      },
-    }),
+    stories: feed({ persist: true, max: 100 }),
+  },
+  start(page) {
+    page.net.tap(["/api/stories"], response => {
+      if (response.status !== 200) return;
+      try {
+        page.feed("stories").publish(readStories(JSON.parse(response.body)), { complete: true });
+      } catch {
+        // A body that does not parse publishes nothing.
+      }
+    });
   },
 });
 ```
 
-Your screens watch a reader. A watch reads the page once and then sends only the records that change. Actions like `click` act on the real page:
+A data layer with no UI framework opens a store on the feed. Genesis shows the copy kept from the last run at once, then what the page publishes:
+
+```ts
+// src/data/index.ts
+import type { Genesis } from "@nirvanacp/sdk";
+import { feedStore } from "@nirvanacp/sdk/data";
+
+export interface Story { title: string; url: string }
+
+export function createAppData(genesis: Genesis) {
+  return { stories: feedStore<Story>(genesis.context("primary"), "stories", { persist: true }) };
+}
+```
+
+Screens render the store. Opening a story asks the router, which shows the story's own screen at once:
 
 ```tsx
-// src/main.tsx
-import { record } from "@nirvanacp/sdk";
-import { useGenesis, useWatch } from "@nirvanacp/sdk/react";
+// src/screens/stories.tsx
+import { useRouter, useStore } from "@nirvanacp/sdk/react";
+import { useData } from "../ui/data";
 
-function Stories() {
-  const genesis = useGenesis();
-  const stories = useWatch<never, { title: string; url: string }>(
-    "home:stories", { reader: "stories" }, { context: "primary", when: [{ pattern: "/" }] },
-  );
-  if (stories.status === "error") return <p role="alert">This page couldn't be read.</p>;
-  if (stories.status === "loading") return <p role="status">Loading…</p>;
+export function Stories() {
+  const stories = useStore(useData().stories);
+  const { navigate } = useRouter();
+  if (stories.items.length === 0) {
+    if (stories.status === "error") return <p role="alert">This page couldn't be read.</p>;
+    return <p role="status">{stories.status === "ready" ? "No stories." : "Loading…"}</p>;
+  }
   return (
     <ul>
-      {stories.order.map(key => (
-        <li key={key}>
-          <button onClick={() => genesis.context("primary").click(record("home:stories", key), { navigates: true })}>
-            {stories.records[key].title}
-          </button>
+      {stories.items.map((story, i) => (
+        <li key={stories.keys[i]}>
+          <button type="button" onClick={() => navigate({ url: story.url })}>{story.title}</button>
         </li>
       ))}
     </ul>
@@ -159,9 +174,9 @@ The applet declares the servelet as a service and calls it like any HTTP backend
 
 | Package | Version | What it is |
 | --- | --- | --- |
-| [`@nirvanacp/sdk`](https://github.com/nirvanacp/let/blob/main/packages/sdk/README.md) | 0.3.1 | What your applet imports: the client, page modules (`/page`), the router (`/router`) and React bindings (`/react`) |
-| [`@nirvanacp/applet-tools`](https://github.com/nirvanacp/let/blob/main/packages/applet-tools/README.md) | 0.3.1 | The `let-applet` command |
-| [`@nirvanacp/servelet-tools`](https://github.com/nirvanacp/let/blob/main/packages/servelet-tools/README.md) | 0.3.1 | The `let-servelet` command, with the Go library |
+| [`@nirvanacp/sdk`](https://github.com/nirvanacp/let/blob/main/packages/sdk/README.md) | 0.4.0 | What your applet imports: the client, page modules (`/page`), the data layer (`/data`), the router (`/router`) and React bindings (`/react`) |
+| [`@nirvanacp/applet-tools`](https://github.com/nirvanacp/let/blob/main/packages/applet-tools/README.md) | 0.4.0 | The `let-applet` command |
+| [`@nirvanacp/servelet-tools`](https://github.com/nirvanacp/let/blob/main/packages/servelet-tools/README.md) | 0.4.0 | The `let-servelet` command, with the Go library |
 | [`@nirvanacp/let`](https://github.com/nirvanacp/let/blob/main/packages/let/REFERENCE.md) | 0.0.2 | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
 | [`github.com/nirvanacp/let/go/servelet`](https://github.com/nirvanacp/let/blob/main/go/servelet/README.md) | | The Go library every servelet imports |
 
@@ -225,7 +240,7 @@ The tools refuse a choice that isn't available and tell you which ones are.
 
 ## Versions and compatibility
 
-The SDK and the tools share a version line with Genesis: SDK and tools 0.3.1 build applets for Genesis 0.3.1. Pin them exactly in your applet; `create` does this for you. `@nirvanacp/let` has its own version, 0.0.2, and the SDK and tools depend on the exact version they need.
+The SDK and the tools share a version line with Genesis: SDK and tools 0.4.0 build applets for Genesis 0.4.0. Pin them exactly in your applet; `create` does this for you. `@nirvanacp/let` has its own version, 0.0.2, and the SDK and tools depend on the exact version they need.
 
 If your applet and Genesis don't match, you find out early:
 

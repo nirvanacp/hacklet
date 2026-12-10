@@ -26,7 +26,7 @@ export type Fields = Record<string, Field>;
 export type ReadSpec =
   | { one: Locator; fields: Fields; measure?: boolean }
   | { list: Locator; key: Field; fields: Fields; within?: Locator; virtualized?: boolean; limit?: number }
-  | { reader: string; args?: unknown };
+  | { reader: string; args?: unknown; key?: string };
 
 /** A URL a watch is limited to, with the pattern syntax of routes. */
 export interface UrlGuard {
@@ -44,7 +44,7 @@ const TAKES = new Set(["text", "ownText", "exists", "count", "number", "url", "v
 const FIELD_KEYS = new Set(["at", "take", "all", "fields", "max"]);
 const ONE_KEYS = new Set(["one", "fields", "measure"]);
 const LIST_KEYS = new Set(["list", "key", "fields", "within", "virtualized", "limit"]);
-const READER_KEYS = new Set(["reader", "args"]);
+const READER_KEYS = new Set(["reader", "args", "key"]);
 
 /** Checks that `value` is a read specification. Throws `InvalidSpecError`, which carries `INVALID_ARGUMENT`. */
 export function validateReadSpec(value: unknown, path = "spec"): asserts value is ReadSpec {
@@ -52,6 +52,8 @@ export function validateReadSpec(value: unknown, path = "spec"): asserts value i
   if ("reader" in value) {
     onlyKeys(value, READER_KEYS, path);
     if (typeof value.reader !== "string" || value.reader === "") throw new InvalidSpecError(`${path}.reader`, "must be a non-empty string");
+    // One entity of a keyed feed reader.
+    if (value.key !== undefined && (typeof value.key !== "string" || value.key === "")) throw new InvalidSpecError(`${path}.key`, "must be a non-empty string");
     return;
   }
   if ("one" in value) {

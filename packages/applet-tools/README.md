@@ -18,7 +18,7 @@ The command is `let-applet`, also installed as `genesis-applet`. Both names run 
 Create a new applet without installing anything first:
 
 ```sh
-npx @nirvanacp/applet-tools@0.3.1 create hn-reader --origin https://news.ycombinator.com
+npx @nirvanacp/applet-tools@0.4.0 create hn-reader --origin https://news.ycombinator.com
 ```
 
 A created applet lists the tools as an exact dev dependency. Inside its folder, run them through npm:
@@ -34,7 +34,7 @@ npx let-applet dev install . --device <serial>
 To add the tools to an existing project:
 
 ```sh
-npm install --save-dev --save-exact @nirvanacp/applet-tools@0.3.1
+npm install --save-dev --save-exact @nirvanacp/applet-tools@0.4.0
 ```
 
 Requirements:
@@ -46,7 +46,7 @@ Requirements:
 ## Quick start
 
 ```sh
-npx @nirvanacp/applet-tools@0.3.1 create hn-reader --origin https://news.ycombinator.com
+npx @nirvanacp/applet-tools@0.4.0 create hn-reader --origin https://news.ycombinator.com
 cd hn-reader && npm install
 npm run check
 npm run build
@@ -88,11 +88,15 @@ It writes:
 
 | File | Content |
 | --- | --- |
-| `applet.json` | Schema 6: the id, name and origin, one context `primary` that starts at `<origin>/`, a web foreground `index.html`, no capabilities, and `build` pointing to `src/main.tsx` and `src/page.ts` |
+| `applet.json` | Schema 6: the id, name and origin, one context `primary` that starts at `<origin>/`, a web foreground `index.html`, no capabilities, and `build` pointing to `src/main.ts` and `src/page.ts` |
 | `package.json` | Version 0.1.0, the `check` and `build` scripts, `@nirvanacp/sdk` and React as exact dependencies, and these tools as an exact dev dependency |
-| `src/page.ts` | A page module with one `links` list reader |
+| `src/page.ts` | A page module whose `start` publishes one persisted list feed, `links`, from each parsed document |
+| `src/page/links.ts` | The feed's normalizer: a document in, keyed records out |
+| `src/shared/types.ts` | The feed names and record types shared by the page module and the data layer |
+| `src/data/index.ts`, `src/data/presentation.ts` | The data layer: a `feedStore` of `@nirvanacp/sdk/data` for the feed, and the explicit presentation rule the router uses |
+| `src/view/renderer.ts` | The renderer seam: what a UI receives from the data layer and the router |
 | `src/routes.ts` | One route, `home` on `/` |
-| `src/main.tsx` | A screen that lists the links and clicks one on the website |
+| `src/main.ts`, `src/ui/`, `src/screens/` | The entry, and the renderer with one screen that lists the links (React reads the store with `useStore`) and opens one with `navigate` |
 | `src/theme.css`, `tsconfig.json`, `.gitignore` | Styles, the type check settings (TypeScript only) and ignored files |
 | `AGENTS.md`, `README.md`, `.specs/`, `.changelog/` | Notes for people and coding agents |
 | `let/` | The guidance kit, as `kit export` writes it |
@@ -111,7 +115,9 @@ Checks an applet without building it. In order, it:
 4. Bundles the page module named by `build.page` with esbuild and imports it in Node, which checks its readers and commands.
 5. For each local service, runs `let-servelet check` on its servelet.
 
-It warns, without failing, when the page script is over 100 KiB gzip, or when the UI's JavaScript in the last build in `dist/` is over 350 KiB gzip.
+It fails with `DATA_LAYER_INVALID` when a file under `src/data`, `src/shared` or `src/page` imports a UI framework (React, Preact, Vue, Svelte, Solid, Lit, Angular and others, or `@nirvanacp/sdk/react`) or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`): these folders are the data layer every renderer reads.
+
+It warns, without failing, when the page script is over 100 KiB gzip, or when the UI's JavaScript in the last build in `dist/` is over 350 KiB gzip. It also warns on each `list()` and `one()` reader, which read the website's DOM, and on a `.feed("name")` call in the page module's files whose literal name no `feed()` reader declares.
 
 Check and build run the applet's own code in Node. This is not a sandbox: check only applets you trust.
 
@@ -258,7 +264,7 @@ The steps of the workflows that `create --ci` writes. `--source` defaults to the
 
 On a difference they fail with `APPLET_INCOMPATIBLE` and say what to change. Genesis makes its own check when it imports or loads a bundle. It compares the bundle's format, manifest schema, protocol and page control API versions with its own.
 
-The tools, the SDK and the guidance kit share one version. Version 0.3.1 builds bundles for Genesis 0.3.1.
+The tools, the SDK and the guidance kit share one version. Version 0.4.0 builds bundles for Genesis 0.4.0.
 
 ## Errors and exit codes
 
@@ -272,6 +278,7 @@ Errors print as `CODE: message`, or as JSON with `--json`. A usage error exits w
 | `INVALID_PACKAGE` | `package.json` is missing or not valid |
 | `APPLET_INCOMPATIBLE` | The applet and the tools, or the applet and Genesis, differ in version |
 | `PAGE_MODULE_INVALID` | The page module failed to bundle, import or validate |
+| `DATA_LAYER_INVALID` | A file under `src/data`, `src/shared` or `src/page` imports a UI framework or is a component file |
 | `NOT_IMPLEMENTED` | A `create` choice that is not implemented |
 | `DEVICE_REQUIRED` | No `--device` |
 | `DEVICE_UNAVAILABLE` | The device is not connected and authorized, or adb failed |

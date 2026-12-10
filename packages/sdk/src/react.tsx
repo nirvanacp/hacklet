@@ -507,7 +507,13 @@ export function useScrollMemory() {
   const context = router ? (screen && !screen.overlay ? screen.context : null) : state.id;
   // A history index is reused by the next page pushed or replaced there: a position recorded on
   // another URL under the same key belongs to that earlier page.
-  const url = router ? entryUrl(router, screen) : state.url;
+  // A screen another covers keeps the URL it had in front: the context's URL is then the covering
+  // page's, and taking it would run the callback again on cover and on Back, setting `scrollTop`
+  // (a forced layout of the whole screen) on every Back.
+  const lastUrl = useRef<{ key: string; url: string } | null>(null);
+  const covered = !!own && !!router && router.screen()?.key !== own.key && lastUrl.current?.key === key;
+  const url = !router ? state.url : covered ? lastUrl.current!.url : entryUrl(router, screen);
+  lastUrl.current = { key, url };
   // The element and key the callback last ran with: a new URL on the same key and element is the
   // same entry whose URL changed (`replaceState`, a redirect), which keeps its position.
   const shown = useRef<{ element: HTMLElement; key: string } | null>(null);
@@ -578,7 +584,10 @@ export interface VirtualListProps {
    * `useRecord`, so scrolling and other rows' changes do not render it again.
    */
   renderItem(key: string): ReactNode;
-  /** Rows rendered beyond each edge of the visible area; 8 by default. */
+  /**
+   * Rows rendered beyond each edge of the visible area, past the view heights every list renders
+   * there (`OVERSCAN_VIEWS`); 2 by default.
+   */
   overscan?: number;
   className?: string;
   /** Grid mode: this many cells per row, equal widths. Default 1 (a list). */
@@ -605,6 +614,19 @@ export interface VirtualListProps {
   recycle?: boolean;
 }
 
+/**
+ * View heights rendered above and below the visible area, whatever the rows' height: a fling
+ * moves several screens before the main thread draws again, and a row count alone covers too
+ * little of a list of short rows and more than needed of tall ones.
+ */
+const OVERSCAN_VIEWS = 1.5;
+/**
+ * View heights more on the side the list last scrolled towards: a fling outruns the main thread
+ * at its fastest, and the rows ahead are the ones it reaches. The other side keeps its margin for
+ * a fling the other way.
+ */
+const OVERSCAN_AHEAD_VIEWS = 1;
+
 /** Measured row heights of named lists, kept across mounts. The oldest list is dropped first. */
 const listHeights = new Map<string, Map<string, number>>();
 const LIST_HEIGHTS_MAX = 16;
@@ -625,11 +647,12 @@ function keptHeights(id: string | undefined): Map<string, number> {
 /**
  * A long list that renders only the rows near the visible area, with spacers for the rest. It
  * scrolls with its nearest scrolling ancestor, such as a `ScrollMemory` container, or the page.
- * Rows are measured once rendered and skip their painting while off screen
- * (`content-visibility: auto`). With `columns` above 1 it is a grid: keys fill rows of equal-width
+ * Rows are measured once rendered. Rendered rows paint in full, with no `content-visibility`: a
+ * row that skipped its painting waits for the main thread when a fling brings it in, and shows
+ * blank until then. With `columns` above 1 it is a grid: keys fill rows of equal-width
  * cells left to right, and a row is as tall as its tallest cell.
  */
-export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, className, id, columns = 1, gap = 0, recycle = false }: VirtualListProps) {
+export function VirtualList({ keys, estimateHeight, renderItem, overscan = 2, className, id, columns = 1, gap = 0, recycle = false }: VirtualListProps) {
   const list = useRef<HTMLDivElement>(null);
   // With `recycle`, the slot each shown row (a key, or a grid row's index) holds.
   const slots = useRef<ReadonlyMap<string, number>>(new Map());
@@ -645,13 +668,16 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
 
   // Where the list sits in its scroll container, measured on mount and when a size changes, so a
   // scroll frame reads only the scroll position: no style or layout reads on the scroll path.
-  const view = useRef<ListView>({ scroller: null, offset: 0, height: 0, ready: false });
+  const view = useRef<ListView>({ scroller: null, offset: 0, height: 0, ready: false, top: 0, ahead: 0 });
 
   const update = useCallback(() => {
     const at = view.current;
     if (!at.ready) return;
     const top = (at.scroller ? at.scroller.scrollTop : scrollY) - at.offset;
-    const next = visibleRange(rows, top, at.height, overscan);
+    if (top !== at.top) at.ahead = top > at.top ? 1 : -1;
+    at.top = top;
+    const more = at.height * OVERSCAN_AHEAD_VIEWS;
+    const next = visibleRange(rows, at.ahead < 0 ? top - more : top, at.height + (at.ahead === 0 ? 0 : more), overscan, at.height * OVERSCAN_VIEWS);
     setRange(current => (current.start === next.start && current.end === next.end ? current : next));
   }, [rows, overscan]);
   const latest = useRef(update);
@@ -777,7 +803,7 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
     slots.current = held;
     if (cols === 1) {
       for (const key of ids) {
-        shown.push(<VirtualRow key={`slot:${held.get(key)}`} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />);
+        shown.push(<VirtualRow key={`slot:${held.get(key)}`} rowKey={key} render={renderItem} observer={observer} />);
       }
     } else {
       for (let row = range.start; row < end; row++) {
@@ -787,14 +813,14 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
             alignItems: "start", paddingBottom: row < rows.length - 1 ? space : 0,
           }}>
             {keys.slice(row * cols, (row + 1) * cols).map((key, cell) =>
-              <VirtualRow key={`cell:${cell}`} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+              <VirtualRow key={`cell:${cell}`} rowKey={key} render={renderItem} observer={observer} />)}
           </div>,
         );
       }
     }
   } else if (cols === 1) {
     for (const key of keys.slice(range.start, end)) {
-      shown.push(<VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />);
+      shown.push(<VirtualRow key={key} rowKey={key} render={renderItem} observer={observer} />);
     }
   } else {
     for (let row = range.start; row < end; row++) {
@@ -804,7 +830,7 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
           alignItems: "start", paddingBottom: row < rows.length - 1 ? space : 0,
         }}>
           {keys.slice(row * cols, (row + 1) * cols).map(key =>
-            <VirtualRow key={key} rowKey={key} render={renderItem} estimate={estimateHeight} observer={observer} />)}
+            <VirtualRow key={key} rowKey={key} render={renderItem} observer={observer} />)}
         </div>,
       );
     }
@@ -818,10 +844,9 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 8, cl
   );
 }
 
-const VirtualRow = memo(function VirtualRow({ rowKey, render, estimate, observer }: {
+const VirtualRow = memo(function VirtualRow({ rowKey, render, observer }: {
   rowKey: string;
   render(key: string): ReactNode;
-  estimate: number;
   observer: ResizeObserver | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -834,7 +859,7 @@ const VirtualRow = memo(function VirtualRow({ rowKey, render, estimate, observer
     return () => observer.unobserve(element);
   }, [observer, rowKey]);
   return (
-    <div ref={ref} data-key={rowKey} style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${estimate}px` }}>
+    <div ref={ref} data-key={rowKey}>
       {render(rowKey)}
     </div>
   );
@@ -849,6 +874,10 @@ interface ListView {
   height: number;
   /** Measured and listening: false before mount and after unmount. */
   ready: boolean;
+  /** The view's top below the list's top when the range was last worked out. */
+  top: number;
+  /** The way the view last moved: 1 down the list, -1 up, 0 before any move. */
+  ahead: number;
 }
 
 /** The nearest ancestor that scrolls vertically, or null for the page. */
@@ -888,7 +917,8 @@ export { useScreenData } from "./react/screen-data.js";
 export { useEntity } from "./react/entities.js";
 export { useLoadMore } from "./react/load-more.js";
 export type { LoadMore, LoadMoreState } from "./react/load-more.js";
+export { useStore } from "./react/store.js";
 export type { EntitySpec } from "./client/entities.js";
 export type { ScreenData, ScreenDataOptions, ScreenPhase, ScreenWatch } from "./react/screen-data.js";
-export type { ScreenPresentation, ScreenStackProps, SheetHostProps } from "./react/stack.js";
+export type { ScreenPresentation, ScreenStackProps, SheetHostProps, StackChange, StackMotion } from "./react/stack.js";
 export type { DataStatus, WatchValue } from "./client/watch.js";

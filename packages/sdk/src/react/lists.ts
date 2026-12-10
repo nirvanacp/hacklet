@@ -49,14 +49,17 @@ export function rowHeights(keys: readonly string[], columns: number, gap: number
 
 /**
  * The rows a virtual list renders: those that overlap the view, which starts `top` pixels below
- * the list's top and is `height` pixels tall, plus `overscan` rows beyond each edge.
+ * the list's top and is `height` pixels tall, widened by `margin` pixels above and below, plus
+ * `overscan` rows beyond each edge.
  */
-export function visibleRange(rows: readonly number[], top: number, height: number, overscan: number): { start: number; end: number } {
+export function visibleRange(rows: readonly number[], top: number, height: number, overscan: number, margin = 0): { start: number; end: number } {
+  const from = top - margin;
+  const to = top + height + margin;
   let start = 0;
   let offset = 0;
-  while (start < rows.length && offset + rows[start]! < top) offset += rows[start++]!;
+  while (start < rows.length && offset + rows[start]! < from) offset += rows[start++]!;
   let end = start;
-  while (end < rows.length && offset < top + height) offset += rows[end++]!;
+  while (end < rows.length && offset < to) offset += rows[end++]!;
   return { start: Math.max(0, start - overscan), end: Math.min(rows.length, end + overscan) };
 }
 

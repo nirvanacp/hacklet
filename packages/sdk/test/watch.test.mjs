@@ -377,6 +377,9 @@ describe("lists", () => {
     assert.deepEqual(visibleRange(rows, -400, 500, 2), { start: 0, end: 3 });
     assert.deepEqual(visibleRange(rows, 5000, 500, 2), { start: 8, end: 10 });
     assert.deepEqual(visibleRange([], 0, 500, 8), { start: 0, end: 0 });
+    // A margin in pixels widens the view on both sides before the overscan rows.
+    assert.deepEqual(visibleRange(rows, 400, 200, 0, 150), { start: 2, end: 8 });
+    assert.deepEqual(visibleRange(rows, 400, 200, 1, 150), { start: 1, end: 9 });
   });
 
   test("recycled rows keep their slots, and rows scrolled in take the slots rows scrolled out left", () => {

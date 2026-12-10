@@ -1,6 +1,6 @@
 {
   "name": "@nirvanacp/sdk",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "license": "MIT",
   "homepage": "https://www.nirvana.computer",
   "type": "module",
@@ -20,6 +20,10 @@
     "./page": {
       "types": "./dist/types/page/index.d.ts",
       "default": "./dist/page.js"
+    },
+    "./data": {
+      "types": "./dist/types/data/index.d.ts",
+      "default": "./dist/data.js"
     }
   },
   "scripts": {

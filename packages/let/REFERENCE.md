@@ -81,7 +81,7 @@ console.log("errors" in result ? result.errors : result.value.id);
 | Export | Value | Meaning |
 | --- | --- | --- |
 | `COMPAT` | object, below | The version of every serialized boundary |
-| `FRAMEWORK_VERSION` | `"0.3.1"` | The version of `@nirvanacp/sdk`, `@nirvanacp/applet-tools`, `@nirvanacp/servelet-tools` and the guidance kit. `@nirvanacp/let` has its own version |
+| `FRAMEWORK_VERSION` | `"0.4.0"` | The version of `@nirvanacp/sdk`, `@nirvanacp/applet-tools`, `@nirvanacp/servelet-tools` and the guidance kit. `@nirvanacp/let` has its own version |
 | `LET_VERSION` | `"0.0.2"` | The Let repository version; its release tag `v0.0.2` holds the reusable workflows applets pin |
 | `MANIFEST_SCHEMA_VERSION` | `6` | `COMPAT.manifestSchema` |
 | `BUNDLE_FORMAT` | `3` | `COMPAT.bundleFormat` |
@@ -219,7 +219,7 @@ A `ReadSpec` is one of:
 | --- | --- |
 | `{ one, fields, measure? }` | One element, `one` being a locator, into an object of fields |
 | `{ list, key, fields, within?, virtualized?, limit? }` | Every element `list` matches, keyed by the `key` field |
-| `{ reader, args? }` | A reader of the applet's page module |
+| `{ reader, args?, key? }` | A reader of the applet's page module; `key` names one entity of a keyed feed reader |
 
 A field is `{ at?, take? | fields?, all?, max? }`. `take` is one of `text`, `ownText`, `exists`, `count`, `number`, `url`, `value`, `checked`, `visible`, `rect` or `{ attr }`.
 
@@ -244,10 +244,9 @@ By default, a context shows the website when:
 
 - it is pinned to the website or its route says `website`;
 - its URL has no route;
-- its page is loading past its deadline;
-- its page reports an error.
+- its page is `auth` or `unsupported`.
 
-An `error` keeps the applet screen when the route has `onError: "applet"`, or when the screen has a stale value still within its deadline. In every other case a routed page shows the applet's screen.
+A route with `onError: "website"` also shows the website once its page loads past its deadline, and on an error unless a stale value is still within its deadline. In every other case a routed page shows the applet's screen.
 
 ### Protocol constants
 
@@ -314,7 +313,7 @@ The validators never throw for bad input. `parseManifest`, `parseSourceManifest`
 
 ## Compatibility
 
-Version 0.0.2. `@nirvanacp/let` has its own version; the SDK and the tools, at `FRAMEWORK_VERSION` 0.3.1, depend on exactly this version. The package has no dependencies.
+Version 0.0.2. `@nirvanacp/let` has its own version; the SDK and the tools, at `FRAMEWORK_VERSION` 0.4.0, depend on exactly this version. The package has no dependencies.
 
 ## Licence
 
