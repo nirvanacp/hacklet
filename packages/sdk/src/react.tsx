@@ -614,6 +614,12 @@ export interface VirtualListProps {
  * little of a list of short rows and more than needed of tall ones.
  */
 const OVERSCAN_VIEWS = 1.5;
+/**
+ * View heights more on the side the list last scrolled towards: a fling outruns the main thread
+ * at its fastest, and the rows ahead are the ones it reaches. The other side keeps its margin for
+ * a fling the other way.
+ */
+const OVERSCAN_AHEAD_VIEWS = 1;
 
 /** Measured row heights of named lists, kept across mounts. The oldest list is dropped first. */
 const listHeights = new Map<string, Map<string, number>>();
@@ -656,13 +662,16 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 2, cl
 
   // Where the list sits in its scroll container, measured on mount and when a size changes, so a
   // scroll frame reads only the scroll position: no style or layout reads on the scroll path.
-  const view = useRef<ListView>({ scroller: null, offset: 0, height: 0, ready: false });
+  const view = useRef<ListView>({ scroller: null, offset: 0, height: 0, ready: false, top: 0, ahead: 0 });
 
   const update = useCallback(() => {
     const at = view.current;
     if (!at.ready) return;
     const top = (at.scroller ? at.scroller.scrollTop : scrollY) - at.offset;
-    const next = visibleRange(rows, top, at.height, overscan, at.height * OVERSCAN_VIEWS);
+    if (top !== at.top) at.ahead = top > at.top ? 1 : -1;
+    at.top = top;
+    const more = at.height * OVERSCAN_AHEAD_VIEWS;
+    const next = visibleRange(rows, at.ahead < 0 ? top - more : top, at.height + (at.ahead === 0 ? 0 : more), overscan, at.height * OVERSCAN_VIEWS);
     setRange(current => (current.start === next.start && current.end === next.end ? current : next));
   }, [rows, overscan]);
   const latest = useRef(update);
@@ -859,6 +868,10 @@ interface ListView {
   height: number;
   /** Measured and listening: false before mount and after unmount. */
   ready: boolean;
+  /** The view's top below the list's top when the range was last worked out. */
+  top: number;
+  /** The way the view last moved: 1 down the list, -1 up, 0 before any move. */
+  ahead: number;
 }
 
 /** The nearest ancestor that scrolls vertically, or null for the page. */
