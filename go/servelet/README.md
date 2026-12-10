@@ -187,7 +187,7 @@ The local runner sends no caller, so `Caller(r)` is empty there, and it never se
 
 ## Compatibility
 
-This library is version 0.4.0 of Let and speaks the servelet interface version 1 that Genesis 0.4.0 runs.
+This library is version 0.5.0 of Let and speaks the servelet interface version 1 that Genesis 0.5.0 runs.
 
 ## Licence
 
