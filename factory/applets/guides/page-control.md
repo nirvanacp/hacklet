@@ -155,14 +155,14 @@ A website the applet covers does not need to draw, so Genesis runs it at one of 
 | Level | The page | When |
 | --- | --- | --- |
 | Awake | Runs at full speed | While it loads and until the first data reaches an open watch, during a call, an input or a navigation and for a few seconds after, during a one-time grant, and while the website is shown |
-| Running | Scripts, timers and media run; nothing is drawn | While a watch of the page is open, and while the applet holds it with `context.hold()` |
+| Running | Scripts, requests and media run; nothing is drawn. On GeckoView the document is hidden to the website: timers fire at most about once a second, and animations and frame callbacks stop | While a watch of the page is open, and while the applet holds it with `context.hold()` |
 | Resting | Timers and drawing are paused; the network and the page's state stay | The rest of the time |
 
 - Every call, input and navigation wakes the page first, so an action works on the first tap. Nothing in the applet has to wake a page.
 - Once the first data reaches an open watch, the page drops from awake to running, so a page whose responses keep arriving keeps feeding its watches without drawing.
 - The router also holds the page of the active context while its route loads and while a navigation it started is open.
 - Contexts start one after another, the one on screen first, and a context declared `"start": "lazy"` starts only when the applet first uses it (see [navigation](navigation.md#lazy-contexts)).
-- Page module code must not depend on `requestAnimationFrame`, `IntersectionObserver`, `document.hidden` or short timers outside a call: a resting page does not run them on time.
+- Page module code must not depend on `requestAnimationFrame`, `IntersectionObserver`, `document.hidden` or short timers outside a call: a resting page does not run them on time, and neither does a running page on GeckoView.
 - A module's `net.block` rule keeps a covered page from downloading images, media and fonts; Genesis lifts it while the website shows. A module never reads an image's size, pixels or load state.
 - The host reopens every subscribed watch in each new page of the context. A page module never opens or reopens watches itself.
 - For work the page does alone, such as playing music, hold it: `const release = context.hold()` keeps it running until `release()`, and `useHold(active)` does the same from a component. `hold("awake")` is full speed for at most 30 seconds. See the [SDK reference](sdk-reference.md#holds).
