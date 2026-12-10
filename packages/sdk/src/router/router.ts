@@ -273,6 +273,18 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   let resumed = true;
 
   let state = restore(savedSession(genesis.saved?.router), table);
+  /**
+   * The entry each context was restored to from the saved state, by context, when that entry is
+   * off the context's start page. Genesis loads it as a fresh document with no history behind it,
+   * so Android Back there goes to the start page rather than leaving. A link from outside the
+   * applet drops the context's entry: Back from a page the person was sent to leaves.
+   */
+  const restoredEntries = new Map<string, string | null>();
+  for (const id of contextIds) {
+    const url = state.contexts[id]?.url ?? null;
+    const start = manifest.contexts.find(context => context.id === id)?.startUrl;
+    if (url !== null && start !== undefined && entryKey(url) !== entryKey(start)) restoredEntries.set(id, entryKey(url));
+  }
   let confirmLeave: ((message: string, leave: () => void) => void) | null = null;
   const scrollTopListeners = new Set<(contextId: string) => void>();
   const doneListeners = new Set<(contextId: string) => void>();
@@ -644,7 +656,8 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   /**
    * Runs Back. Returns whether it was handled inside the applet. In-app Back on the first entry of
    * a context that is off its start page, such as a page restored or opened by a link, goes to
-   * that start page, replacing the entry; only Android Back leaves the applet.
+   * that start page, replacing the entry. Android Back does the same on a restored entry, and
+   * leaves the applet on a page a link opened.
    */
   function back(fromHost: boolean): boolean {
     askVisit("back");
@@ -656,7 +669,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     }
     let handled = true;
     for (const effect of dispatch({ type: "back" })) {
-      if (effect.type === "leave") handled = !fromHost && backToStart();
+      if (effect.type === "leave") handled = (!fromHost || onRestoredEntry()) && backToStart();
       else if (effect.type === "confirmLeave") {
         const leave = () => {
           dispatch({ type: "guard", guard: null });
@@ -667,6 +680,13 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       }
     }
     return handled;
+  }
+
+  /** Whether the active context shows the first entry of its history, restored from the saved state. */
+  function onRestoredEntry(): boolean {
+    const context = state.contexts[state.active];
+    const restored = restoredEntries.get(state.active);
+    return restored !== undefined && context?.index === 0 && context.url !== null && entryKey(context.url) === restored;
   }
 
   /** Navigates the active context to its start page in place. Returns false when it is already there. */
@@ -1034,7 +1054,10 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   // View website from the menu names no context while the UI shows: the active one is meant.
   stops.push(genesis.website.on("viewWebsite", id => viewWebsite(id ?? state.active)));
   // The person opened a link from outside the applet; it already restarted, so no guard asks.
-  stops.push(genesis.website.on("showContext", id => { dispatch({ type: "user.showContext", id: id ?? state.active }); }));
+  stops.push(genesis.website.on("showContext", id => {
+    restoredEntries.delete(id ?? state.active);
+    dispatch({ type: "user.showContext", id: id ?? state.active });
+  }));
   stops.push(genesis.website.on("done", id => done(id ?? state.active)));
   stops.push(genesis.onBack(() => back(true)));
   show();

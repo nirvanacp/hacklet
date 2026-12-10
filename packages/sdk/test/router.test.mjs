@@ -23,7 +23,7 @@ const routes = [
  * A host that records every request and answers it with an empty result, or with what
  * `respond(message)` returns: `{ result }`, `{ error }`, or `null` for no answer.
  */
-function fakeHost({ limits = {}, respond = () => ({ result: {} }) } = {}) {
+function fakeHost({ limits = {}, respond = () => ({ result: {} }), session = null } = {}) {
   const listeners = new Set();
   const requests = [];
   const hellos = [];
@@ -38,7 +38,7 @@ function fakeHost({ limits = {}, respond = () => ({ result: {} }) } = {}) {
           contextId: null, role: "foreground", generation: 0,
           manifest: { origins: [ORIGIN], contexts: [{ id: "primary", startUrl: START }] },
           limits: { rpcDeadlineMs: 1000, actionTimeoutMs: 1000, documentReadyMs: READY_MS, historyEntriesMax: 8, backAnswerMs: 500, ...limits },
-          session: null,
+          session,
         }));
         return;
       }
@@ -429,6 +429,39 @@ describe("router", () => {
     host.event("back", {});
     await tick();
     assert.deepEqual(answers(), [true, true, false]);
+    router.destroy();
+  });
+
+  test("Android Back on a restored entry with no history goes to the start page, then leaves", async () => {
+    const item = `${ORIGIN}/item?id=3`;
+    const session = { version: COMPAT.sessionState, state: { router: { active: "primary", overlay: [], contexts: { primary: { url: item } } } } };
+    const { host, router } = await start({}, { session });
+    load(host, item);
+    await tick();
+    const answers = () => host.requests.filter(r => r.method === "back.handled").map(r => r.params.handled);
+    host.event("back", {});
+    await tick();
+    const navigate = host.requests.findLast(r => r.method === "context.navigate");
+    assert.equal(navigate.params.url, START);
+    load(host, START);
+    await tick();
+    host.event("back", {});
+    await tick();
+    assert.deepEqual(answers(), [true, false]);
+    router.destroy();
+  });
+
+  test("Android Back on a page a link opened leaves, though the saved state names it", async () => {
+    const item = `${ORIGIN}/item?id=3`;
+    const session = { version: COMPAT.sessionState, state: { router: { active: "primary", overlay: [], contexts: { primary: { url: item } } } } };
+    const { host, router } = await start({}, { session });
+    host.event("user.showContext", { id: "primary" });
+    load(host, item);
+    await tick();
+    host.event("back", {});
+    await tick();
+    assert.deepEqual(host.requests.filter(r => r.method === "back.handled").map(r => r.params.handled), [false]);
+    assert.ok(!host.methods().includes("context.navigate"));
     router.destroy();
   });
 
