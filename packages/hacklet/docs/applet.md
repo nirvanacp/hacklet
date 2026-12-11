@@ -18,7 +18,7 @@ The command is `hacklet applet`.
 Create a new applet without installing anything first:
 
 ```sh
-npx hacklet@0.0.1 applet create hn-reader --origin https://news.ycombinator.com
+npx hacklet@0.0.2 applet create hn-reader --origin https://news.ycombinator.com
 ```
 
 A created applet lists `hacklet` as an exact dependency. Inside its folder, run them through npm:
@@ -34,7 +34,7 @@ npx hacklet applet dev install . --device <serial>
 To add `hacklet` to an existing project:
 
 ```sh
-npm install --save-exact hacklet@0.0.1
+npm install --save-exact hacklet@0.0.2
 ```
 
 Requirements:
@@ -46,7 +46,7 @@ Requirements:
 ## Quick start
 
 ```sh
-npx hacklet@0.0.1 applet create hn-reader --origin https://news.ycombinator.com
+npx hacklet@0.0.2 applet create hn-reader --origin https://news.ycombinator.com
 cd hn-reader && npm install
 npm run check
 npm run build
