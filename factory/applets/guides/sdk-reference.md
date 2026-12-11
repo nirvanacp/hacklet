@@ -6,7 +6,7 @@ This kit matches the `hacklet` version it was released with, and the manifest sc
 | --- | --- | --- |
 | `hacklet/sdk` | The UI | The client. It connects, drives contexts, watches pages, and gives storage, services, notifications and the locator and field builders. It uses no UI framework. |
 | `hacklet/sdk/page` | The website page | The page module with its feeds, readers, commands and `start` (see [page modules](page-modules.md)). |
-| `hacklet/sdk/data` | The UI | The data layer: feed stores, derived stores, a shared scheduler and entity tables. It uses no UI framework (see [the data layer](#nirvanacpsdkdata)). |
+| `hacklet/sdk/data` | The UI | The data layer: feed stores, derived stores, a shared scheduler and entity tables. It uses no UI framework (see [the data layer](#hackletsdkdata)). |
 | `hacklet/sdk/router` | The UI | The optional router helper for routes, screens, Back and when the website shows. |
 | `hacklet/sdk/react` | The UI | React bindings over the client, the router and the data layer's stores. React and React DOM `^19.3.1` are optional peer dependencies, needed only for this entry. |
 
@@ -47,7 +47,7 @@ Nothing else is public. The page module and the data layer (`src/page`, `src/sha
 | `build.page` | Optional. The page module file, bundled into `page.js` with the page agent. |
 | `build.check` | Optional. A type check command that replaces `tsc -p tsconfig.json --noEmit`. |
 
-The `build` section stays out of the bundled manifest. Routes and screens are code (see [`hacklet/sdk/router`](#nirvanacpsdkrouter)). A manifest that still has `routes`, `foreground.screens` or `adapter` fails with one message that says where each moved. Unknown fields are errors. `hacklet applet check` reports each error with a JSON pointer such as `/contexts/1/startUrl`.
+The `build` section stays out of the bundled manifest. Routes and screens are code (see [`hacklet/sdk/router`](#hackletsdkrouter)). A manifest that still has `routes`, `foreground.screens` or `adapter` fails with one message that says where each moved. Unknown fields are errors. `hacklet applet check` reports each error with a JSON pointer such as `/contexts/1/startUrl`.
 
 ## `hacklet/sdk`
 
