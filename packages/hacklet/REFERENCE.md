@@ -158,7 +158,6 @@ Hacklet compares a bundle's bundle format, manifest schema, protocol and page co
 | --- | --- | --- |
 | `parseSourceManifest(json, exists)` | function | Validates a source `applet.json`, with its `build` section. Returns `{ manifest, build }` or `{ errors }` |
 | `parseManifest(json, exists)` | function | Validates a bundled manifest, without `build`. Returns `{ manifest }` or `{ errors }` |
-| `MAX_CONTEXTS` | `3` | The most contexts one applet may declare |
 | `Manifest`, `SourceManifest`, `ManifestError`, `ParseResult`, `SourceParseResult` | types | |
 
 `exists(relativePath)` tells the parser whether a file named in the manifest exists. Each error is `{ path, message }`.
@@ -172,7 +171,7 @@ Schema 6 rules:
 | `name` | A non-empty string |
 | `origins` | At least one exact `https://host` origin, with no path and no default port |
 | `foreground` | `{ "kind": "web", "entry": "<file>.html" }` |
-| `contexts` | 1 to 3 `{ id, startUrl }` with unique ids; `startUrl` on a declared origin. The first is active at launch |
+| `contexts` | At least one `{ id, startUrl, start? }`, with unique ids; `startUrl` on a declared origin; `start` is `eager` or `lazy`. The first is active at launch and cannot be lazy |
 | `capabilities.storage` | Boolean |
 | `capabilities.services` | `[{ id, config }]`; `config` is the path of an existing service config |
 | `capabilities.notifications` | `{}` to post from the UI; add `service` and `path` for a background poll every `intervalMinutes` (15 to 1440, default 60) |

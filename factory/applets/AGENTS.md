@@ -4,7 +4,7 @@ Build the user's application from a website address and an ordinary description 
 
 ## What an applet is
 
-An applet is an Android app that Hacklet runs: a native-feeling web UI over one to three live website sessions (contexts) that stay hidden behind it.
+An applet is an Android app that Hacklet runs: a native-feeling web UI over one or more live website sessions (contexts) that stay hidden behind it. Each context is a live website in the phone's memory, so use one and add others only as [lazy contexts](guides/navigation.md#lazy-contexts).
 
 - **Page side.** The page module (`src/page.ts`, `definePageModule` from `hacklet/sdk/page`) runs inside every website page the applet opens. It copies the site's own responses, or reads its documents, and publishes small records as feeds. Its commands act through the site's own controls.
 - **Data layer.** `src/data` holds a feed store per feed (`feedStore` from `hacklet/sdk/data`), the applet's own records and the write queue. It imports no UI framework.
