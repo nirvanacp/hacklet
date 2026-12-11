@@ -257,7 +257,7 @@ The steps of the workflows that `create --ci` writes. `--source` defaults to the
 
 ## Versions and compatibility
 
-`check` and `build` compare `applet.json`'s `schemaVersion` with the manifest schema the tools read. On a difference they fail with `APPLET_INCOMPATIBLE`, name both numbers and say which side to update: an older applet updates `applet.json`, a newer one updates `hacklet`. Hacklet makes its own check when it imports or loads a bundle. It compares the bundle's format, manifest schema, protocol and page control API versions with its own.
+`check` and `build` compare `applet.json`'s `schemaVersion` with the manifest schema the tools read. On a difference they fail with `APPLET_INCOMPATIBLE`, name both numbers and say which side to update: an older applet updates `applet.json`, a newer one updates `hacklet`. When the applet resolves another copy of `hacklet` than the tools' own (for example, tools run with a global `hacklet` on an applet that installs its own), they also compare that copy's protocol, bundle format, page control API and manifest schema with the tools' ones, and fail the same way on a difference, naming both `hacklet` versions and the side to update. Different `hacklet` versions with the same numbers build. Hacklet makes its own check when it imports or loads a bundle. It compares the bundle's format, manifest schema, protocol and page control API versions with its own.
 
 The tools, the SDK and the guidance kit ship together in `hacklet`, which follows semver. The app accepts a bundle by its contract numbers, not by the `hacklet` version. Update `hacklet` when you want a fix or a feature.
 

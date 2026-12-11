@@ -59,8 +59,10 @@ const help = `hacklet applet
             --commit <sha> --tag <tag> --run <url> [--source <repository>]
                                                  write the release assets: the bundle and the
                                                  record with its source block
-check and build first compare the applet with these tools' versions and fail with
-APPLET_INCOMPATIBLE on a difference. They then run the applet's code: the type check
+check and build first compare applet.json's schemaVersion with the one these tools read and,
+when the applet resolves another copy of hacklet, that copy's protocol, bundleFormat,
+adapterApi and manifestSchema with these tools' ones; a difference fails with
+APPLET_INCOMPATIBLE. The hacklet versions themselves may differ. They then run the applet's code: the type check
 (build.check, or tsc when tsconfig.json exists), the page module named by build.page,
 which is bundled with esbuild and imported in Node, and for build the UI build
 (build.foreground.command, or esbuild from build.foreground.entry). This is not a
