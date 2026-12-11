@@ -93,6 +93,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
@@ -112,6 +114,7 @@ jobs:
       # npm exchanges the run's GitHub identity token for a short-lived publish token. The check
       # runs again because another run may have published the version since the plan job.
       - name: Publish
+        id: publish
         run: |
           set -euo pipefail
           if [ "$(npm view "hacklet@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
@@ -121,6 +124,7 @@ jobs:
           tag=latest
           case "$VERSION" in *-*) tag=next ;; esac
           npm publish -w packages/hacklet --provenance --access public --tag "$tag"
+          echo "published=true" >> "$GITHUB_OUTPUT"
 
   release:
     name: Release hacklet-v${{ needs.plan.outputs.version }}
@@ -135,6 +139,7 @@ jobs:
       REPOSITORY: ${{ github.repository }}
       TAG: hacklet-v${{ needs.plan.outputs.version }}
       VERSION: ${{ needs.plan.outputs.version }}
+      PUBLISHED: ${{ needs.publish.outputs.published }}
     # Runs no code from the repository: it only calls the GitHub API.
     steps:
       - name: Create the tag
@@ -157,6 +162,10 @@ jobs:
           fi
           prerelease=()
           case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
+          # Claims provenance only when this run published the version: one published by hand has none.
+          notes="hacklet $VERSION on npm: https://www.npmjs.com/package/hacklet/v/$VERSION"
+          if [ "$PUBLISHED" = true ]; then
+            notes="hacklet $VERSION on npm, with provenance: https://www.npmjs.com/package/hacklet/v/$VERSION"
+          fi
           gh release create "$TAG" --repo "$REPOSITORY" --verify-tag --title "Hacklet $VERSION" \
-            --notes "hacklet $VERSION on npm, with provenance: https://www.npmjs.com/package/hacklet/v/$VERSION" \
-            "${prerelease[@]}"
+            --notes "$notes" "${prerelease[@]}"
