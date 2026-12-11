@@ -2,7 +2,6 @@ import { COMPAT } from "./compat.js";
 import { isBundlePath } from "./bundle.js";
 
 export const MANIFEST_SCHEMA_VERSION = COMPAT.manifestSchema;
-export const MAX_CONTEXTS = 3;
 
 /** The manifest inside a bundle: the source `applet.json` without its `build` section. */
 export interface Manifest {
@@ -166,7 +165,6 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
   if (!Array.isArray(json.contexts)) fail("/contexts", "must be an array");
   else {
     if (json.contexts.length === 0) fail("/contexts", "must declare at least one context");
-    if (json.contexts.length > MAX_CONTEXTS) fail("/contexts", `at most ${MAX_CONTEXTS} contexts`);
     json.contexts.forEach((context, i) => {
       const at = `/contexts/${i}`;
       if (!isObject(context)) return fail(at, "must be an object");

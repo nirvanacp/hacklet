@@ -119,6 +119,22 @@ export const PAGE_SCRIPT_BUDGET = 100 * 1024;
 const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`;
 
 /**
+ * Contexts past this many draw a warning. Every started context is a live website in memory, and
+ * the websites' WebViews share one renderer process; on a 4 GB phone a few heavy sites are enough
+ * for Android to trim or kill it, which stops the applet until the person reloads it.
+ */
+export const CONTEXTS_ADVISED = 3;
+
+/** A warning for a manifest with more than `CONTEXTS_ADVISED` contexts, naming the ones not lazy. */
+export function contextWarnings(manifest) {
+  const contexts = manifest.contexts ?? [];
+  if (contexts.length <= CONTEXTS_ADVISED) return [];
+  const eager = contexts.slice(1).filter(context => context.start !== 'lazy').map(context => context.id);
+  const lazy = eager.length === 0 ? '' : `; start ${eager.join(', ')} "lazy"`;
+  return [`applet.json declares ${contexts.length} contexts, over ${CONTEXTS_ADVISED}: each is a live website in memory, so keep only the ones the app needs${lazy}`];
+}
+
+/**
  * Warnings for bundle sizes over budget: `foreground` is the built UI's files by path (its `.js`
  * and `.mjs` files count, compressed one by one), `page` the page script's bytes. Either may be
  * null when it is not known.
@@ -545,7 +561,7 @@ export async function checkApplet(directory, { servelets, lastBuild = true } = {
   await checkDataLayer(base);
   typeCheck(base, config.check);
 
-  let module = null, warnings = [];
+  let module = null, warnings = contextWarnings(manifest);
   if (config.page !== undefined) {
     const { definition, files } = await importPageModule(base, config.page);
     if (definition?.kind !== 'page-module') {
@@ -553,7 +569,7 @@ export async function checkApplet(directory, { servelets, lastBuild = true } = {
     }
     const described = describePageModule(definition);
     module = described.module;
-    warnings = described.asyncReads.map(name => `Reader ${name}: a function is async; readers must return data synchronously`);
+    warnings.push(...described.asyncReads.map(name => `Reader ${name}: a function is async; readers must return data synchronously`));
     await checkPageModuleFiles(base, files);
     warnings.push(...await pageModuleWarnings(base, definition, files));
     warnings.push(...await persistWarnings(base, definition, files));
