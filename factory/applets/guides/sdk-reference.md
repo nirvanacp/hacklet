@@ -500,7 +500,7 @@ function PlaybackHold() {
 
 | Limit | `Limits` field | Value |
 | --- | --- | --- |
-| Contexts per applet | | 3 |
+| Contexts per applet | | No limit; `hacklet applet check` warns above 3 |
 | Watch snapshot | `pageMaxBytes` | 192 KiB of JSON; a larger list feed snapshot is sent in parts |
 | One watch update | `patchMaxBytes`, `patchRecordsMax` | 64 KiB and 200 records |
 | List read | | 5 times `patchRecordsMax` records, then `truncated` |
