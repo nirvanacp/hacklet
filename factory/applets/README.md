@@ -37,7 +37,7 @@ Agents work from an ordinary product request. They ask focused questions when un
 
 ## What is available
 
-This kit matches the SDK and tools it was released with: manifest schema 6, bundle format 3, protocol 2 and page control API (`adapterApi`) 1. `kit.json` in an exported copy records the exact versions. Hacklet refuses an applet built for other versions, and the tools report the difference; an applet built for an older protocol shows "Needs update" until it is rebuilt with the current SDK.
+This kit matches the SDK and tools it was released with: manifest schema 6, bundle format 3, protocol 3 and page control API (`adapterApi`) 1. `kit.json` in an exported copy records the exact versions. Hacklet refuses an applet built for other versions, and the tools report the difference; an applet built for an older protocol shows "Needs update" until it is rebuilt with the current SDK.
 
 The `hacklet applet` CLI creates, checks and builds applets with Node only. The Hacklet developer build, Hacklet Dev, accepts development installs over adb and applies them without restarting ([getting started](guides/getting-started.md)). Release builds install applets bundled into the APK and applets that people add from a public GitHub repository, whose releases CI rebuilt and compared with the committed build ([publishing](guides/publishing.md)). Publisher signing is not available.
 

@@ -95,7 +95,7 @@ console.log("errors" in result ? result.errors : result.value.id);
 | --- | --- | --- |
 | `manifestSchema` | 6 | The shape of `applet.json` |
 | `bundleFormat` | 3 | The built `bundle.json` |
-| `protocol` | 2 | Messages between a document and the host |
+| `protocol` | 3 | Messages between a document and the host |
 | `adapterApi` | 1 | The page control API: readers, inputs, the patch stream |
 | `sessionState` | 1 | The payload of `session.save` |
 | `importEnvelope` | 1 | The import file around a bundle |
