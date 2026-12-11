@@ -1,3 +1,4 @@
+import { runNoun } from '../args.mjs';
 import { createServelet } from './create.mjs';
 import { buildServelet } from './build.mjs';
 import { checkServelet } from './check.mjs';
@@ -65,17 +66,5 @@ async function main(args) {
 
 /** Runs `hacklet <noun> <args>`; the top-level `hacklet` command calls it with the arguments after the noun. */
 export async function run(args) {
-  const json = args.includes('--json');
-  if (args.length === 0 || args.includes('--help') || args[0] === 'help') {
-    console.log(json ? JSON.stringify({ ok: true, command: 'help', result: { help } }) : help);
-  } else {
-    try {
-      const [command, result] = await main(args);
-      console.log(json ? JSON.stringify({ ok: true, command, result }) : `${command} passed\n${JSON.stringify(result, null, 2)}`);
-    } catch (error) {
-      if (json) console.log(JSON.stringify({ ok: false, command: args[0], error: { code: error.code ?? 'FAILURE', message: error.message } }));
-      else console.error(error.code && error.code !== 'USAGE' ? `${error.code}: ${error.message}` : error.message);
-      process.exitCode = error.code === 'USAGE' ? 2 : 1;
-    }
-  }
+  await runNoun(args, help, main);
 }
