@@ -31,18 +31,18 @@ The applet declares the service as usual, `"capabilities": { "services": [{ "id"
 { "serviceId": "notes", "runtime": "local", "servelet": "notes" }
 ```
 
-A config without `runtime`, or with `runtime: "remote"`, is a remote HTTPS service as the applet guide [services and data](../../applets/guides/services-and-data.md#declaring-a-service) describes. The tools find the servelet directory in the `--servelets <directory>` option, then `$LET_SERVELETS_DIR`, then `servelets/<id>` under the nearest ancestor of the applet directory that has a `servelets/` directory.
+A config without `runtime`, or with `runtime: "remote"`, is a remote HTTPS service as the applet guide [services and data](../../applets/guides/services-and-data.md#declaring-a-service) describes. The tools find the servelet directory in the `--servelets <directory>` option, then `$HACKLET_SERVELETS_DIR`, then `servelets/<id>` under the nearest ancestor of the applet directory that has a `servelets/` directory.
 
-`let-applet build` builds the servelet and adds two files to the bundle for each local service:
+`hacklet applet build` builds the servelet and adds two files to the bundle for each local service:
 
 - `servelets/<serviceId>/servelet.wasm`, the module;
 - `servelets/<serviceId>/servelet.json`, the declaration plus `serviceId`, the module's `sha256` and `abi`.
 
-`let-applet check` refuses `capabilities.notifications.service` when it names a local service: background checks need an address, and a servelet runs only while Genesis runs.
+`hacklet applet check` refuses `capabilities.notifications.service` when it names a local service: background checks need an address, and a servelet runs only while Hacklet runs.
 
 ## Calls from the applet
 
-The applet calls `genesis.services.request("notes", "/v1/notes", { method: "POST", body })` exactly as for a remote service. The host sends the request to the servelet on its own worker thread and answers with the servelet's status and body. A 4xx or 5xx status from the servelet is a normal response. The host fails the call itself with:
+The applet calls `hacklet.services.request("notes", "/v1/notes", { method: "POST", body })` exactly as for a remote service. The host sends the request to the servelet on its own worker thread and answers with the servelet's status and body. A 4xx or 5xx status from the servelet is a normal response. The host fails the call itself with:
 
 | Code | When |
 | --- | --- |
@@ -51,7 +51,7 @@ The applet calls `genesis.services.request("notes", "/v1/notes", { method: "POST
 | `MESSAGE_TOO_LARGE` | A request or reply body is over 256 KiB |
 | `QUOTA_EXCEEDED` | 64 requests are already waiting |
 
-After a trap or a deadline the host drops the running module, so the next request starts it again on the same database. Service connections in the Genesis menu list only remote services; a local one needs no address or token.
+After a trap or a deadline the host drops the running module, so the next request starts it again on the same database. Service connections in the Hacklet menu list only remote services; a local one needs no address or token.
 
 ## Limits
 
@@ -63,7 +63,7 @@ After a trap or a deadline the host drops the running module, so the next reques
 | Rows per query | 10 000 |
 | Query reply | 4 MiB of JSON |
 | Log line | 4 KiB |
-| Running modules | 2 at once in Genesis; the least recently used stops and starts again on its next request |
+| Running modules | 2 at once in Hacklet; the least recently used stops and starts again on its next request |
 
 ## ABI 1
 
@@ -101,4 +101,4 @@ The module may also import `wasi_snapshot_preview1`. Standard output and error g
 
 ## Logs
 
-`servelet.Logf` lines and standard output go to the host's log. `let-servelet run` and `check` print them in the terminal.
+`servelet.Logf` lines and standard output go to the host's log. `hacklet servelet run` and `check` print them in the terminal.

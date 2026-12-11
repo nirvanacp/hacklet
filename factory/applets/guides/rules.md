@@ -1,6 +1,6 @@
 # Applet rules and choices
 
-Every rule an applet follows is indexed here, with a link to the one section that owns it. A product requirement describes the app the user asked for; a Genesis requirement describes what makes an applet work on the platform. Classify each one separately.
+Every rule an applet follows is indexed here, with a link to the one section that owns it. A product requirement describes the app the user asked for; a Hacklet requirement describes what makes an applet work on the platform. Classify each one separately.
 
 | Class | Meaning | Response |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Read the latest request, local instructions, `.specs/current.md`, relevant decis
 
 | ID | Obligation | Owner |
 | --- | --- | --- |
-| requirement-compatibility | The manifest schema, SDK and tools match the host's compatibility values; public imports only (`@nirvanacp/sdk`, `/page`, `/data`, `/router`, `/react`) | [SDK reference](sdk-reference.md) |
+| requirement-compatibility | The manifest schema, SDK and tools match the host's compatibility values; public imports only (`hacklet/sdk`, `/page`, `/data`, `/router`, `/react`) | [SDK reference](sdk-reference.md) |
 | requirement-session-projection | Data comes only from the site's own responses and documents, normalized by the page module into bounded feeds; the applet never sends its own requests to the site and acts only through the site's controls | [Session projection](#session-projection) |
 | requirement-data-layer | `src/page`, `src/shared` and `src/data` import no UI framework; screens reach data only through the renderer seam | [Getting started](getting-started.md#project-layout) |
 | requirement-route-policy | Exact origins, a route table in code and an explicit `decide`; a routed page shows its screen while loading, ready and on error; the website never shows on a timer, a slow page or an error | [Navigation](navigation.md#when-the-website-shows) |
@@ -27,7 +27,7 @@ Read the latest request, local instructions, `.specs/current.md`, relevant decis
 | requirement-user-tap-actions | File picks, saves, shares, opening another app, enabling notifications and one-time grants start only from a tap handler, one per tap | [Interactions](interactions.md#user-actions-and-grants) |
 | requirement-website-dialogs | A website's `alert`, `confirm`, `prompt` or leave question reaches the user unchanged and only the user answers it | [Interactions](interactions.md#website-dialogs) |
 | requirement-protected-fields | The applet never reads or enters passwords, hidden inputs, one-time codes or card data | [Interactions](interactions.md#protected-fields) |
-| requirement-data-integrity | Stable keys, one authoritative store per record type, revision checks, credentials outside the bundle; website state is never copied into applet storage; sign-out calls `genesis.forgetCached()` | [Services and data](services-and-data.md) |
+| requirement-data-integrity | Stable keys, one authoritative store per record type, revision checks, credentials outside the bundle; website state is never copied into applet storage; sign-out calls `hacklet.forgetCached()` | [Services and data](services-and-data.md) |
 | requirement-accessible-navigation | Semantic labels, focus, 4.5:1 contrast, 200% text, 48 dp touch targets and working Back | [Native feel](native-feel.md#accessibility) |
 | requirement-records | Current intent, decisions and change outcomes live in applet records | [Records](applet-records.md) |
 | requirement-honest-verification | Static, synthetic and live evidence stay apart; blocked journeys stay visible; no unrequested posts, messages, purchases or account changes | [Verification](verification.md) |
@@ -62,7 +62,7 @@ A user may turn a skeleton into a spinner or reduce screen motion; the accessibl
 | practice-focused-modules | Separate normalizers, page module feeds and commands, the data layer, screens and backend calls; abstract only after real reuse | [Getting started](getting-started.md#project-layout) |
 | practice-bounded-work | Bounded feeds, small records, one render per frame, a cheap hidden page, no `check` size warnings | [Performance](performance.md#architecture-for-speed) |
 | practice-small-dependencies | The smallest useful dependency and capability set, without shrinking the requested scope | [Getting started](getting-started.md#develop) |
-| practice-scoped-diagnosis | Inspect evidence, find the owning component, verify the changed journeys; `genesis.debug` fields carry names, counts, durations and codes, never user content | [Verification](verification.md#diagnosing) |
+| practice-scoped-diagnosis | Inspect evidence, find the owning component, verify the changed journeys; `hacklet.debug` fields carry names, counts, durations and codes, never user content | [Verification](verification.md#diagnosing) |
 
 ## Session projection
 

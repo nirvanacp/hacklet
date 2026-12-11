@@ -4,4 +4,4 @@ Read [../AGENTS.md](../AGENTS.md) first. Any coding agent can read a `SKILL.md` 
 
 | Skill | Use when |
 | --- | --- |
-| [let-build-servelet](let-build-servelet/SKILL.md) | Creating a servelet from a feature description, or adding records and routes to one, and connecting it to its applet |
+| [hacklet-build-servelet](hacklet-build-servelet/SKILL.md) | Creating a servelet from a feature description, or adding records and routes to one, and connecting it to its applet |

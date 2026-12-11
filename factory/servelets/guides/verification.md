@@ -5,7 +5,7 @@ Check the servelet alone first, then the journey through the applet on a device.
 ## check
 
 ```sh
-npx let-servelet check servelets/notes
+npx hacklet servelet check servelets/notes
 ```
 
 `check` builds the module, loads it in Node with a throwaway database, sends `GET <healthPath>` and requires a 2xx status, then sends each request in `checks.json` in order on the same database and compares its status:
@@ -24,7 +24,7 @@ Cover every route, each validation rule that answers 400, each conflict that ans
 ## run
 
 ```sh
-npx let-servelet run servelets/notes --port 8790
+npx hacklet servelet run servelets/notes --port 8790
 curl -s -X POST http://127.0.0.1:8790/v1/notes -d '{"id":"n2","title":"Two","body":""}'
 curl -s 'http://127.0.0.1:8790/v1/notes?limit=10'
 ```
@@ -34,7 +34,7 @@ curl -s 'http://127.0.0.1:8790/v1/notes?limit=10'
 ## On a device
 
 1. Build and check the applet that uses the servelet: `npm run check` and `npm run build` in the applet directory. `dist/revision/servelets/<serviceId>/servelet.wasm` exists afterwards.
-2. Install it with `genesis-applet dev install . --device <serial> --application app.nirvana.genesis.dev` on the Genesis developer build and walk each journey that reads or writes the servelet's records: create, edit, delete, a conflict where the applet offers one, Back, and leaving and reopening the applet. Records must persist across a force stop.
+2. Install it with `hacklet applet dev install . --device <serial> --application hacklet.nirvana.computer.dev` on the Hacklet developer build and walk each journey that reads or writes the servelet's records: create, edit, delete, a conflict where the applet offers one, Back, and leaving and reopening the applet. Records must persist across a force stop.
 3. Check the failure paths the applet shows: an empty list, a record that is gone, and a stale edit.
 4. Record the evidence in the applet's current spec: device, build, what was walked and what was not.
 

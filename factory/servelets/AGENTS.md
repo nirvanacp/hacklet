@@ -1,12 +1,12 @@
 # AGENTS.md: servelets
 
-A servelet is an app's own backend: a small CRUD service in Go with its own SQLite database. Genesis runs it on the phone as a WebAssembly module inside the host, and the applet calls it like any declared service. These instructions cover building and changing one servelet. The applet that uses it follows [../applets/AGENTS.md](../applets/AGENTS.md); read the entry [../../AGENTS.md](../../AGENTS.md) first to decide which parts a request needs.
+A servelet is an app's own backend: a small CRUD service in Go with its own SQLite database. Hacklet runs it on the phone as a WebAssembly module inside the host, and the applet calls it like any declared service. These instructions cover building and changing one servelet. The applet that uses it follows [../applets/AGENTS.md](../applets/AGENTS.md); read the entry [../../AGENTS.md](../../AGENTS.md) first to decide which parts a request needs.
 
 ## Scope
 
-- One servelet per task, in its own directory named after its id, in a servelets directory: the one `--servelets` or `LET_SERVELETS_DIR` names, otherwise the nearest ancestor `servelets/`; it can be its own repository. Follow that directory's own `AGENTS.md`.
+- One servelet per task, in its own directory named after its id, in a servelets directory: the one `--servelets` or `HACKLET_SERVELETS_DIR` names, otherwise the nearest ancestor `servelets/`; it can be its own repository. Follow that directory's own `AGENTS.md`.
 - A servelet owns records and rules. It does not read websites, hold website data or sign in anywhere; the applet does that.
-- Do not change the Let packages, the Go library or Genesis for a servelet. If something the servelet needs is missing, say so and stop.
+- Do not change the `hacklet` package, the Go library or the Hacklet app for a servelet. If something the servelet needs is missing, say so and stop.
 
 ## When an app needs a servelet
 
@@ -16,7 +16,7 @@ A servelet is an app's own backend: a small CRUD service in Go with its own SQLi
 | Records that need queries, joins, search, sorting over many rows, validation rules, uniqueness or computed results, on this device | A local servelet |
 | Data shared across devices or with other people | A remote service (see the applet guide [services and data](../applets/guides/services-and-data.md)). A local servelet keeps one phone's data. |
 
-Data the website already keeps stays on the website. A servelet is never a cache for website state: Genesis already keeps the last copy of persisted feeds and shows it when the applet starts.
+Data the website already keeps stays on the website. A servelet is never a cache for website state: Hacklet already keeps the last copy of persisted feeds and shows it when the applet starts.
 
 ## Defaults
 
@@ -39,7 +39,7 @@ When a feature needs one of these, tell the user what does not fit and offer wha
 
 ## Work order
 
-Use the [build skill](skills/let-build-servelet/SKILL.md) for a new servelet or a new feature in one. In short: derive the records and operations from the feature, write the route table and schema into the servelet's `README.md`, create it with `let-servelet create`, implement, write `checks.json`, run `let-servelet check`, connect the applet's service config, and hand the route table to the applet work.
+Use the [build skill](skills/hacklet-build-servelet/SKILL.md) for a new servelet or a new feature in one. In short: derive the records and operations from the feature, write the route table and schema into the servelet's `README.md`, create it with `hacklet servelet create`, implement, write `checks.json`, run `hacklet servelet check`, connect the applet's service config, and hand the route table to the applet work.
 
 ## Records
 
@@ -47,7 +47,7 @@ The servelet's `README.md` is its record: purpose, the route table (method and p
 
 ## Checks
 
-Run `npx let-servelet check <directory>` after every change; it builds the module, sends the health request and runs `checks.json` over a throwaway database. Then check the journey on a device through the applet, as [verification](guides/verification.md) says. `check` and `run` execute the servelet in Node with no time limit, so run only code you wrote or trust.
+Run `npx hacklet servelet check <directory>` after every change; it builds the module, sends the health request and runs `checks.json` over a throwaway database. Then check the journey on a device through the applet, as [verification](guides/verification.md) says. `check` and `run` execute the servelet in Node with no time limit, so run only code you wrote or trust.
 
 ## Asking the user
 

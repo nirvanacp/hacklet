@@ -1,23 +1,23 @@
 # Frameworks
 
-The UI of an applet is an ordinary web app. Genesis loads its HTML file from the bundle into the UI WebView, and the app talks to Genesis through `@nirvanacp/sdk`. Any framework that builds to static HTML, JavaScript and CSS works. This guide covers the two ways `genesis-applet build` builds a UI, what it checks in the output, and a complete Vite and Vue applet.
+The UI of an applet is an ordinary web app. Hacklet loads its HTML file from the bundle into the UI WebView, and the app talks to Hacklet through `hacklet/sdk`. Any framework that builds to static HTML, JavaScript and CSS works. This guide covers the two ways `hacklet applet build` builds a UI, what it checks in the output, and a complete Vite and Vue applet.
 
 The page side and the data layer do not change with the framework. `page.js` is always built by the tool from the page agent and the optional `build.page` module, which stays plain TypeScript (see [page modules](page-modules.md)), and the data layer in `src/data` uses no UI framework.
 
 ## Two templates
 
-`genesis-applet create <dir> --id <id> --origin https://host` writes a working applet from one of two templates.
+`hacklet applet create <dir> --id <id> --origin https://host` writes a working applet from one of two templates.
 
 | Template | UI entry | What it uses |
 | --- | --- | --- |
-| `react` (the default) | `src/main.tsx` | React through `mount` and the hooks of `@nirvanacp/sdk/react` |
-| `vanilla` | `src/main.ts` | TypeScript without a framework, through `connect` from `@nirvanacp/sdk` and `createRouter` from `@nirvanacp/sdk/router` |
+| `react` (the default) | `src/main.tsx` | React through `mount` and the hooks of `hacklet/sdk/react` |
+| `vanilla` | `src/main.ts` | TypeScript without a framework, through `connect` from `hacklet/sdk` and `createRouter` from `hacklet/sdk/router` |
 
 Both templates use `build.foreground: { entry }`, so the tool bundles the UI with esbuild and no other build tool is needed. Start from `vanilla` when you plan to bring another framework and want a small example of the client and router without React.
 
 ## The renderer seam
 
-Both templates write the same page module (`src/page.ts`, `src/page`), shared types (`src/shared`) and data layer (`src/data`), and differ only in the renderer (`src/ui` and, for React, `src/screens`). `src/view/renderer.ts` names the one input a renderer takes, `{ genesis, router, data }`, and `src/main.ts` calls it ([patterns](getting-started.md#project-layout)). To use another framework, replace `src/ui` and `src/screens` with a renderer of that type and leave everything else as it is. `check` refuses a UI framework import in `src/data`, `src/shared`, `src/page` or `src/page.ts` (`DATA_LAYER_INVALID`), so the seam stays real.
+Both templates write the same page module (`src/page.ts`, `src/page`), shared types (`src/shared`) and data layer (`src/data`), and differ only in the renderer (`src/ui` and, for React, `src/screens`). `src/view/renderer.ts` names the one input a renderer takes, `{ hacklet, router, data }`, and `src/main.ts` calls it ([patterns](getting-started.md#project-layout)). To use another framework, replace `src/ui` and `src/screens` with a renderer of that type and leave everything else as it is. `check` refuses a UI framework import in `src/data`, `src/shared`, `src/page` or `src/page.ts` (`DATA_LAYER_INVALID`), so the seam stays real.
 
 A renderer subscribes to the stores it draws (`subscribe` and `getSnapshot`, the shape React's `useSyncExternalStore` and most frameworks' external stores take) and to the router. Stores that share the data layer's scheduler change together once per frame, so a renderer draws at most once per frame.
 
@@ -43,32 +43,32 @@ Because the script is classic, top-level `await` does not work. Wrap startup in 
 
 The tool runs `command` in the applet directory through the shell, then takes every file in `dir` as the UI. `dir` must exist after the command runs, stay inside the applet directory and not be inside `backend/`. The HTML file that `foreground.entry` names (usually `index.html`) must be at the top of `dir`. Use this form for Vite, a framework's own CLI, or a project you already have.
 
-Pick an output directory other than `dist/`. `genesis-applet build` writes its own output to `dist/` and refuses to replace a directory it did not create. Add the output directory to `.gitignore`.
+Pick an output directory other than `dist/`. `hacklet applet build` writes its own output to `dist/` and refuses to replace a directory it did not create. Add the output directory to `.gitignore`.
 
 ### Type checking
 
-`genesis-applet check` type checks the applet. When `build.check` is declared, that command runs instead of `tsc`, for example `"check": "npx vue-tsc --noEmit"`. Otherwise `tsc -p tsconfig.json --noEmit` runs when the applet has a `tsconfig.json`, and no type check runs when it has neither. `check` does not run the foreground build command; `build` runs `check` first and then the command.
+`hacklet applet check` type checks the applet. When `build.check` is declared, that command runs instead of `tsc`, for example `"check": "npx vue-tsc --noEmit"`. Otherwise `tsc -p tsconfig.json --noEmit` runs when the applet has a `tsconfig.json`, and no type check runs when it has neither. `check` does not run the foreground build command; `build` runs `check` first and then the command.
 
 ## What the build checks
 
-`genesis-applet build` refuses a UI that Genesis could not serve. Each check fails with a message that names the file.
+`hacklet applet build` refuses a UI that Hacklet could not serve. Each check fails with a message that names the file.
 
 | Check | Rule |
 | --- | --- |
-| Relative URLs | The build refuses a built file that references a path starting with `/`: an HTML `src`, `href` or `srcset` entry, a CSS `url(/…)` or a JS import specifier. The check reads the built text, so a URL assembled at run time escapes it. Genesis serves the UI from a revision directory, so every URL must be relative. A Vite project sets `base: "./"`. |
+| Relative URLs | The build refuses a built file that references a path starting with `/`: an HTML `src`, `href` or `srcset` entry, a CSS `url(/…)` or a JS import specifier. The check reads the built text, so a URL assembled at run time escapes it. Hacklet serves the UI from a revision directory, so every URL must be relative. A Vite project sets `base: "./"`. |
 | File names | Every path segment uses only `A-Z a-z 0-9 . _ -`, does not start with a dot, and is at most 256 characters. A build that writes `.vite/` or other dot directories into the output fails. |
 | No symlinks | The output directory may not contain symbolic links. |
 | Reserved names | The UI may not write `page.js` or `bundle.json`, and no two files may share a path. |
 | Required files | The bundle must contain the HTML file that `foreground.entry` names (usually `index.html`) and `page.js`. |
 | Size | The import file that `dev install` and the APK carry must stay under 64 MiB, with binary files encoded as base64. |
 
-Run `npx genesis-applet build .` and read `dist/revision/` to see exactly what Genesis will load.
+Run `npx hacklet applet build .` and read `dist/revision/` to see exactly what Hacklet will load.
 
 ## Routing
 
-Genesis decides which screen shows from the website's URL in each context, not from the UI's own URL. The UI document always stays at its HTML file. Render screens from `@nirvanacp/sdk/router` (`router.screen()` returns `{ key, id, params, context, overlay }`) or from `useRouter` in React. A framework router that reads or writes `location.pathname` or the hash does not see the website's navigation and breaks Back, so do not use one for screens. If a component library needs a router instance, give it an in-memory history.
+Hacklet decides which screen shows from the website's URL in each context, not from the UI's own URL. The UI document always stays at its HTML file. Render screens from `hacklet/sdk/router` (`router.screen()` returns `{ key, id, params, context, overlay }`) or from `useRouter` in React. A framework router that reads or writes `location.pathname` or the hash does not see the website's navigation and breaks Back, so do not use one for screens. If a component library needs a router instance, give it an in-memory history.
 
-State that should survive Genesis recreating the UI goes through `genesis.save({ app })` and comes back in `genesis.saved`, and the router saves its own state. See [navigation](navigation.md).
+State that should survive Hacklet recreating the UI goes through `hacklet.save({ app })` and comes back in `hacklet.saved`, and the router saves its own state. See [navigation](navigation.md).
 
 ## Components, styles and assets
 
@@ -82,7 +82,7 @@ State that should survive Genesis recreating the UI goes through `genesis.save({
 This applet is the `vanilla` template with its renderer replaced by Vue. The page module, the shared types and the data layer stay exactly as `create` wrote them; only `src/ui` changes, as [the renderer seam](#the-renderer-seam) promises.
 
 ```sh
-npx genesis-applet create hn-vue --id hn-vue --origin https://news.ycombinator.com --template vanilla
+npx hacklet applet create hn-vue --id hn-vue --origin https://news.ycombinator.com --template vanilla
 cd hn-vue
 npm install --save-exact vue
 npm install --save-exact --save-dev vite @vitejs/plugin-vue vue-tsc
@@ -150,7 +150,7 @@ import App from "./App.vue";
 export const render: Renderer = (root, input) => {
   const app = createApp(App, { ...input });
   app.mount(root);
-  requestAnimationFrame(() => requestAnimationFrame(() => input.genesis.ready()));
+  requestAnimationFrame(() => requestAnimationFrame(() => input.hacklet.ready()));
   return () => app.unmount();
 };
 ```
@@ -201,12 +201,12 @@ declare module "*.vue" {
 Build and install it:
 
 ```sh
-npx genesis-applet build .
-npx genesis-applet dev install . --device <serial> --application app.nirvana.genesis.dev
+npx hacklet applet build .
+npx hacklet applet dev install . --device <serial> --application hacklet.nirvana.computer.dev
 ```
 
 A larger Vue applet keeps one `.vue` file per screen in `src/screens` and a shared component per row. The feed stores, presentation and writes stay in `src/data`, which `check` keeps free of Vue. The full API is in the [SDK reference](sdk-reference.md).
 
 ## Debugging the UI
 
-On a debuggable Genesis build, the UI WebView and the website WebViews appear in Chrome's remote inspector at `chrome://inspect`. Open the UI to read its console and inspect its layout, and open a website page to try locators against the live page. When the applet's websites run on GeckoView, inspect them from desktop Firefox's `about:debugging` over USB instead.
+On a debuggable Hacklet build, the UI WebView and the website WebViews appear in Chrome's remote inspector at `chrome://inspect`. Open the UI to read its console and inspect its layout, and open a website page to try locators against the live page. When the applet's websites run on GeckoView, inspect them from desktop Firefox's `about:debugging` over USB instead.

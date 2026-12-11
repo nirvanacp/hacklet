@@ -26,7 +26,7 @@ Write a short brief in `.specs/current.md`:
 - The design reference and any explicit overrides.
 - Exclusions the user approved, assumptions you made, and open questions.
 
-After deriving the journeys, decide the store for each record type with [services and data](services-and-data.md#choosing-the-store). When one needs a servelet, build it first with the [servelet build skill](../../servelets/skills/let-build-servelet/SKILL.md) and build the UI against its route table.
+After deriving the journeys, decide the store for each record type with [services and data](services-and-data.md#choosing-the-store). When one needs a servelet, build it first with the [servelet build skill](../../servelets/skills/hacklet-build-servelet/SKILL.md) and build the UI against its route table.
 
 Mark each requirement `required`, `preserve` or `deferred by user`, and track its status as `planned`, `implemented`, `verified`, `failed` or `blocked` with evidence. Your inability to check something does not make it an exclusion.
 
@@ -61,4 +61,4 @@ A blocked sign-in or a missing device blocks the affected verification; it does 
 
 ## Finishing
 
-Start acceptance at the launcher. Walk each core journey with the real website and the intended store, including errors and Back. Do not post, message, follow or purchase to prove a form works. Remove temporary test applets from the device with the tools that exist, and never reset Genesis to clean up. Report each unmet requirement as failed, blocked or deferred by the user, and do not call the app complete while a core journey is unmet.
+Start acceptance at the launcher. Walk each core journey with the real website and the intended store, including errors and Back. Do not post, message, follow or purchase to prove a form works. Remove temporary test applets from the device with the tools that exist, and never reset Hacklet to clean up. Report each unmet requirement as failed, blocked or deferred by the user, and do not call the app complete while a core journey is unmet.

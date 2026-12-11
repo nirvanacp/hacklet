@@ -1,13 +1,15 @@
-# Releases Let when a commit lands on `main`: publishes the four framework packages to npm and
-# tags the repository version `v<version>` (the root package.json) with a GitHub Release.
-# @nirvanacp/let has its own version, and the other packages point at it with exactly that version.
-# @nirvanacp/sdk, @nirvanacp/applet-tools and @nirvanacp/servelet-tools share FRAMEWORK_VERSION, and
-# the root version equals LET_VERSION, both in packages/let/src/compat.ts; they must agree.
-# A run does nothing when every package is already on npm at its version and the tag and
-# release exist, so merging to `main` without raising a version releases nothing.
-# A publish is permanent: the job stops at the first failure, and a rerun skips each package
-# whose version is already on npm, then creates the tag and the release that are missing.
-name: Publish npm packages
+# Releases hacklet when a commit lands on `main`: publishes packages/hacklet to npm and tags the
+# commit `hacklet-v<version>` with a GitHub Release titled "Hacklet <version>".
+# hacklet follows semver. The app accepts a bundle by its contract numbers (COMPAT in
+# packages/hacklet/src/contracts/compat.ts), not by the hacklet version, so a release only has to
+# raise the version in packages/hacklet/package.json.
+# A run does nothing when the version is already on npm and the tag and release exist, so merging
+# to `main` without raising the version releases nothing.
+# npm trusts this workflow through trusted publishing (OIDC): the hacklet package names this
+# repository and npm-publish.yml as its trusted publisher on npmjs.com, so no npm token is stored
+# or needed. A publish is permanent: a rerun skips the publish when the version is already on npm,
+# then creates the tag and the release that are missing.
+name: Publish hacklet
 
 on:
   push:
@@ -42,39 +44,19 @@ jobs:
         with:
           node-version: 24.15.0
           registry-url: https://registry.npmjs.org
-      - name: Check that the versions agree
+      - name: Read the version
         id: version
         run: |
           node --input-type=module -e '
             import { appendFileSync, readFileSync } from "node:fs";
-            const read = file => JSON.parse(readFileSync(file, "utf8"));
-            const version = read("package.json").version;
-            const let_ = read("packages/let/package.json").version;
-            const compat = "packages/let/src/compat.ts";
-            const source = readFileSync(compat, "utf8");
-            const framework = source.match(/export const FRAMEWORK_VERSION = "([^"]+)"/)?.[1];
-            const repository = source.match(/export const LET_VERSION = "([^"]+)"/)?.[1];
-            const problems = [];
-            if (!version) problems.push("package.json has no version");
-            if (version !== repository) problems.push(`package.json: ${version}, LET_VERSION in ${compat} is ${repository}`);
-            if (!let_) problems.push("packages/let/package.json has no version");
-            if (!framework) problems.push(`${compat} has no FRAMEWORK_VERSION`);
-            for (const name of ["sdk", "applet-tools", "servelet-tools"]) {
-              const file = `packages/${name}/package.json`;
-              const json = read(file);
-              if (json.version !== framework) problems.push(`${file}: ${json.version}, FRAMEWORK_VERSION is ${framework}`);
-              for (const [dependency, range] of Object.entries(json.dependencies ?? {})) {
-                const expected = dependency === "@nirvanacp/let" ? let_ : framework;
-                if (dependency.startsWith("@nirvanacp/") && range !== expected) problems.push(`${file}: ${dependency} ${range}, expected ${expected}`);
-              }
-            }
-            if (problems.length) {
-              console.error(`The versions differ:\n${problems.join("\n")}`);
+            const { name, version } = JSON.parse(readFileSync("packages/hacklet/package.json", "utf8"));
+            if (name !== "hacklet" || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version ?? "")) {
+              console.error(`packages/hacklet/package.json must name hacklet with a semver version; it has ${name} ${version}`);
               process.exit(1);
             }
             appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
           '
-      # packages/let/README.md is the npm page of @nirvanacp/let, written from README.md.
+      # packages/hacklet/README.md is the npm page of hacklet, written from README.md.
       - name: Check the package README
         run: node scripts/package-readme.mjs --check
       - name: Find what is missing
@@ -86,67 +68,66 @@ jobs:
         run: |
           set -euo pipefail
           publish=false
-          for name in let servelet-tools sdk applet-tools; do
-            package="@nirvanacp/$name"
-            version="$(node -p "require('./packages/$name/package.json').version")"
-            if [ "$(npm view "$package@$version" version 2>/dev/null || true)" = "$version" ]; then
-              echo "$package@$version is on npm."
-            else
-              echo "$package@$version is not on npm."
-              publish=true
-            fi
-          done
+          if [ "$(npm view "hacklet@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
+            echo "hacklet@$VERSION is on npm."
+          else
+            echo "hacklet@$VERSION is not on npm."
+            publish=true
+          fi
           release=false
-          if ! gh release view "v$VERSION" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            echo "Release v$VERSION does not exist."
+          if ! gh release view "hacklet-v$VERSION" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            echo "Release hacklet-v$VERSION does not exist."
             release=true
           fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
           if [ "$publish" = false ] && [ "$release" = false ]; then
-            echo "::notice::Let $VERSION is already released; nothing to do."
+            echo "::notice::hacklet $VERSION is already released; nothing to do."
           fi
 
   publish:
-    name: Publish ${{ needs.plan.outputs.version }}
+    name: Publish hacklet ${{ needs.plan.outputs.version }}
     needs: plan
     if: ${{ needs.plan.outputs.publish == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Node and npm match `engines` in package.json.
+      # Node and npm match `engines` in package.json. Without a registry URL, setup-node writes no
+      # placeholder token into .npmrc; trusted publishing needs none (npm 11.5.1 or later).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.15.0
-          registry-url: https://registry.npmjs.org
       - run: npm install -g npm@11.14.1
-      # The repository has no lockfile; its third-party dependencies are pinned exactly.
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check:names
       - run: npm run typecheck
-      - run: npm test -w packages/let -w packages/sdk
-      # Dependency order: @nirvanacp/let first, then the packages that depend on it.
+      - run: npm test
+      # npm exchanges the run's GitHub identity token for a short-lived publish token. The check
+      # runs again because another run may have published the version since the plan job.
       - name: Publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        id: publish
         run: |
           set -euo pipefail
-          for name in let servelet-tools sdk applet-tools; do
-            package="@nirvanacp/$name"
-            version="$(node -p "require('./packages/$name/package.json').version")"
-            if [ "$(npm view "$package@$version" version 2>/dev/null || true)" = "$version" ]; then
-              echo "$package@$version is already on npm; skipping."
-              continue
-            fi
-            npm publish -w "packages/$name" --provenance --access public --tag latest
-          done
+          if [ "$(npm view "hacklet@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
+            echo "hacklet@$VERSION is already on npm; skipping."
+            exit 0
+          fi
+          tag=latest
+          case "$VERSION" in *-*) tag=next ;; esac
+          npm publish -w packages/hacklet --provenance --access public --tag "$tag"
+          echo "published=true" >> "$GITHUB_OUTPUT"
 
   release:
-    name: Release v${{ needs.plan.outputs.version }}
+    name: Release hacklet-v${{ needs.plan.outputs.version }}
     needs: [plan, publish]
     # After a publish, or without one when only the tag or the release is missing.
     if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.plan.outputs.release == 'true')) }}
@@ -156,13 +137,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
-      TAG: v${{ needs.plan.outputs.version }}
+      TAG: hacklet-v${{ needs.plan.outputs.version }}
       VERSION: ${{ needs.plan.outputs.version }}
-    # Runs no code from the repository: it only reads the package versions and calls the GitHub API.
+      PUBLISHED: ${{ needs.publish.outputs.published }}
+    # Runs no code from the repository: it only calls the GitHub API.
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - name: Create the tag
         run: |
           set -euo pipefail
@@ -170,7 +149,7 @@ jobs:
             echo "Tag $TAG already exists."
             exit 0
           fi
-          object="$(gh api "repos/$REPOSITORY/git/tags" -f tag="$TAG" -f message="Let $VERSION" \
+          object="$(gh api "repos/$REPOSITORY/git/tags" -f tag="$TAG" -f message="Hacklet $VERSION" \
             -f object="$GITHUB_SHA" -f type=commit --jq .sha)"
           gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$object" >/dev/null
           echo "Created tag $TAG on $GITHUB_SHA."
@@ -183,6 +162,10 @@ jobs:
           fi
           prerelease=()
           case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
-          gh release create "$TAG" --repo "$REPOSITORY" --verify-tag --title "Let $VERSION" \
-            --notes "$(for name in let sdk applet-tools servelet-tools; do echo "- @nirvanacp/$name $(jq -r .version "packages/$name/package.json")"; done; echo; echo "On npm, with provenance.")" \
-            "${prerelease[@]}"
+          # Claims provenance only when this run published the version: one published by hand has none.
+          notes="hacklet $VERSION on npm: https://www.npmjs.com/package/hacklet/v/$VERSION"
+          if [ "$PUBLISHED" = true ]; then
+            notes="hacklet $VERSION on npm, with provenance: https://www.npmjs.com/package/hacklet/v/$VERSION"
+          fi
+          gh release create "$TAG" --repo "$REPOSITORY" --verify-tag --title "Hacklet $VERSION" \
+            --notes "$notes" "${prerelease[@]}"

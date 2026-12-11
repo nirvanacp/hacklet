@@ -1,6 +1,6 @@
 # __NAME__
 
-The `__ID__` servelet. It runs on the phone inside Genesis, with its own SQLite database.
+The `__ID__` servelet. It runs on the phone inside Hacklet, with its own SQLite database.
 
 ## Routes
 
@@ -24,6 +24,6 @@ A note is `{ "id", "title", "body", "revision", "createdAtMs", "updatedAtMs" }`.
 ## Build and check
 
 ```sh
-npx let-servelet check .
-npx let-servelet run . --port 8790
+npx hacklet servelet check .
+npx hacklet servelet run . --port 8790
 ```
