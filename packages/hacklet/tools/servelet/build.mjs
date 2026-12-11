@@ -5,7 +5,7 @@ import path from 'node:path';
 import { SERVELET_ABI } from '../../dist/contracts/index.js';
 import { GO_LIBRARY, readServelet, toolError } from './locate.mjs';
 
-const LIBRARY_MODULE = 'github.com/nirvanacp/let/go/servelet';
+const LIBRARY_MODULE = 'github.com/nirvanacp/hacklet/go/servelet';
 const HOST_IMPORTS = ['sql', 'sql_reply', 'log'];
 const EXPORTS = ['_initialize', 'let_alloc', 'let_handle', 'memory'];
 const MIN_GO = [1, 24];

@@ -12,7 +12,7 @@ npm install --save-exact hacklet@0.0.1
 
 Or run it once with `npx hacklet@0.0.1 servelet <command>`.
 
-You need Node 24.15.0 or later, and Go 1.24 or later on `PATH` for `build`, `check` and `run`. The package carries the Go library (`github.com/nirvanacp/let/go/servelet`) and the templates. Applet repositories already have it, since the applet tools ship in the same package.
+You need Node 24.15.0 or later, and Go 1.24 or later on `PATH` for `build`, `check` and `run`. The package carries the Go library (`github.com/nirvanacp/hacklet/go/servelet`) and the templates. Applet repositories already have it, since the applet tools ship in the same package.
 
 ## Quick start
 
@@ -87,7 +87,7 @@ hacklet servelet build <directory>
 
 Writes `<directory>/dist/servelet.wasm`. It writes `dist/go.work`, which adds the Hacklet Go library, so `go.mod` names only the servelet's own requirements. It then runs `go mod download`, `go vet` and `go build` with `GOOS=wasip1 GOARCH=wasm`. Finally it checks that the module imports only WASI and the host's functions, and exports the servelet interface (version 1).
 
-`go.mod` must not require `github.com/nirvanacp/let/go/servelet` itself (`INVALID_SERVELET`).
+`go.mod` must not require `github.com/nirvanacp/hacklet/go/servelet` itself (`INVALID_SERVELET`).
 
 ### check
 
@@ -192,4 +192,4 @@ These come from `hacklet/tools/servelet`.
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/hacklet/tools/servelet`.
+MIT. Source: [github.com/nirvanacp/hacklet](https://github.com/nirvanacp/hacklet), in `packages/hacklet/tools/servelet`.

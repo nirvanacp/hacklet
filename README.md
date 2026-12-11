@@ -1,14 +1,14 @@
 # Hacklet
 
 [![hacklet on npm](https://img.shields.io/npm/v/hacklet?logo=npm)](https://www.npmjs.com/package/hacklet)
-[![Go reference](https://pkg.go.dev/badge/github.com/nirvanacp/let/go/servelet.svg)](https://pkg.go.dev/github.com/nirvanacp/let/go/servelet)
+[![Go reference](https://pkg.go.dev/badge/github.com/nirvanacp/hacklet/go/servelet.svg)](https://pkg.go.dev/github.com/nirvanacp/hacklet/go/servelet)
 <br>
-[![Publish](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml)
-[![Latest release](https://img.shields.io/github/v/release/nirvanacp/let?include_prereleases&label=release)](https://github.com/nirvanacp/let/releases)
+[![Publish](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml)
+[![Latest release](https://img.shields.io/github/v/release/nirvanacp/hacklet?include_prereleases&label=release)](https://github.com/nirvanacp/hacklet/releases)
 [![Hacklet app 0.5.0](https://img.shields.io/badge/Hacklet_app-0.5.0-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/runtime/releases)
 [![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
-[![MIT licence](https://img.shields.io/github/license/nirvanacp/let)](LICENSE)
+[![MIT licence](https://img.shields.io/github/license/nirvanacp/hacklet)](LICENSE)
 
 Hacklet is a framework for building phone apps on top of websites you already use. Your app draws its own screens, while the real website runs underneath in the same session, signed in as you. Your code reads the website's pages into records and acts on them with taps and form fills. Any page your app doesn't customize shows as the website itself.
 
@@ -147,7 +147,7 @@ package main
 import (
 	"net/http"
 
-	"github.com/nirvanacp/let/go/servelet"
+	"github.com/nirvanacp/hacklet/go/servelet"
 )
 
 func init() {
@@ -176,7 +176,7 @@ Everything ships in one npm package, `hacklet`:
 | [`hacklet applet`](packages/hacklet/docs/applet.md) | The applet command; `hacklet/tools` is the same as a Node API |
 | [`hacklet servelet`](packages/hacklet/docs/servelet.md) | The servelet command, with the Go library; `hacklet/tools/servelet` is the same as a Node API |
 | [`hacklet/contracts`](packages/hacklet/REFERENCE.md) | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
-| [`github.com/nirvanacp/let/go/servelet`](go/servelet/README.md) | The Go library every servelet imports |
+| [`github.com/nirvanacp/hacklet/go/servelet`](go/servelet/README.md) | The Go library every servelet imports |
 
 `create` adds `hacklet` to your applet at an exact version. Import `hacklet/contracts` only to use its rules in your own code:
 

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const target = path.join(root, 'packages/hacklet/README.md');
-const GITHUB = 'https://github.com/nirvanacp/let';
+const GITHUB = 'https://github.com/nirvanacp/hacklet';
 const NOTE = '<!-- Written by scripts/package-readme.mjs from the repository README.md. Edit that file instead. -->\n';
 
 function githubLink(link) {

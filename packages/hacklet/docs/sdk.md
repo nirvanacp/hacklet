@@ -543,4 +543,4 @@ Calls reject with a `HackletError` whose `code` is one of the codes listed in `h
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/hacklet/src/sdk`.
+MIT. Source: [github.com/nirvanacp/hacklet](https://github.com/nirvanacp/hacklet), in `packages/hacklet/src/sdk`.

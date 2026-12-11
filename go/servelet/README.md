@@ -1,6 +1,6 @@
 # servelet (Go)
 
-The Go library for Hacklet servelets. Module path: `github.com/nirvanacp/let/go/servelet`. It needs Go 1.24 or later.
+The Go library for Hacklet servelets. Module path: `github.com/nirvanacp/hacklet/go/servelet`. It needs Go 1.24 or later.
 
 A servelet is a small backend that the Hacklet Android app runs on the phone beside an applet. You write an ordinary Go `http.Handler`. `hacklet servelet build` compiles it to a WebAssembly module (`GOOS=wasip1 GOARCH=wasm`). Hacklet then:
 
@@ -27,7 +27,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/nirvanacp/let/go/servelet"
+	"github.com/nirvanacp/hacklet/go/servelet"
 )
 
 var schema = []string{
@@ -191,4 +191,4 @@ This library ships inside the `hacklet` package and speaks the servelet interfac
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `go/servelet`.
+MIT. Source: [github.com/nirvanacp/hacklet](https://github.com/nirvanacp/hacklet), in `go/servelet`.

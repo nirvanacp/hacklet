@@ -14,6 +14,11 @@ const ALLOWED = [/nirvanacp/gi, /nirvana-applets/gi, /nirvana\.computer/gi, /\bg
 const ALLOWED_IN = [[/(^|\/)LICENSE$/, /Nirvana Computers/g]];
 // Dated history records name what was true on their date and never change.
 const HISTORY = [/(^|\/)\.changelog\//];
+// The framework repository's former name, let in the nirvanacp organization, now hacklet. The npm
+// scope of the old packages, @nirvanacp/let among them, stays. Besides the history above, published
+// records, legacy files, lockfiles and dated specs may name the former repository.
+const FORMER_REPOSITORY = /(?<![@\w])nirvanacp\/let(?![\w-])/;
+const FORMER_REPOSITORY_HISTORY = [...HISTORY, /(^|\/)published\//, /(^|\/)legacy\//, /(^|\/)package-lock\.json$/, /(^|\/)\.specs\/(?!current\.md$)/];
 
 const result = spawnSync('git', ['-C', root, 'grep', '--untracked', '-n', '-I', '-i', '-E', PATTERN, '--', '.', ':(exclude)scripts/check-names.mjs'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 if (result.error || result.status > 1) {
@@ -25,6 +30,10 @@ for (const line of result.stdout.split('\n').filter(Boolean)) {
   const match = /^(.*?):(\d+):(.*)$/.exec(line);
   if (!match) continue;
   const [, file, number, text] = match;
+  if (FORMER_REPOSITORY.test(text) && !FORMER_REPOSITORY_HISTORY.some(pattern => pattern.test(file))) {
+    found.push(`${file}:${number}: ${text.trim()}`);
+    continue;
+  }
   if (HISTORY.some(pattern => pattern.test(file))) continue;
   let rest = text;
   for (const pattern of ALLOWED) rest = rest.replace(pattern, '');

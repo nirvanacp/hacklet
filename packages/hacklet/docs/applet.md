@@ -99,7 +99,7 @@ It writes:
 | `src/main.ts`, `src/ui/`, `src/screens/` | The entry, and the renderer with one screen that lists the links (React reads the store with `useStore`) and opens one with `navigate` |
 | `src/theme.css`, `tsconfig.json`, `.gitignore` | Styles, the type check settings (TypeScript only) and ignored files |
 | `AGENTS.md`, `README.md`, `.specs/`, `.changelog/` | Notes for people and coding agents |
-| `let/` | The guidance kit, as `kit export` writes it |
+| `hacklet/` | The guidance kit, as `kit export` writes it |
 
 ### check
 
@@ -313,4 +313,4 @@ The package also exports the commands as functions from `hacklet/tools`, for scr
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/hacklet/tools/applet`.
+MIT. Source: [github.com/nirvanacp/hacklet](https://github.com/nirvanacp/hacklet), in `packages/hacklet/tools/applet`.

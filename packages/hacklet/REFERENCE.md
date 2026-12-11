@@ -315,4 +315,4 @@ The validators never throw for bad input. `parseManifest`, `parseSourceManifest`
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/hacklet/src/contracts`.
+MIT. Source: [github.com/nirvanacp/hacklet](https://github.com/nirvanacp/hacklet), in `packages/hacklet/src/contracts`.
