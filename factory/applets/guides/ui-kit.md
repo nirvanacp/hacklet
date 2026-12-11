@@ -12,7 +12,7 @@ Copy the foundation before writing the first screen, then change the tokens to t
 | [`src/ui/pull.tsx`](#pull-to-refresh) | `usePullToRefresh` and `PullIndicator` |
 | [`src/app.tsx`](#wiring) | The shell that wires the screen stack, the tabs and the toast region |
 
-Screen motion is not copied: `ScreenStack` and `SheetHost` from `@nirvanacp/sdk/react` keep the screens under the front one mounted and animate push, pop, tabs, sheets, drawers, modals and viewers ([motion](native-feel.md#the-screen-stack)).
+Screen motion is not copied: `ScreenStack` and `SheetHost` from `hacklet/sdk/react` keep the screens under the front one mounted and animate push, pop, tabs, sheets, drawers, modals and viewers ([motion](native-feel.md#the-screen-stack)).
 
 ## Theme
 
@@ -295,8 +295,8 @@ A skeleton is drawn per screen, shaped like that screen's content, from the `.sk
 ```tsx
 // src/ui/states.tsx
 import { useRef, type ReactNode } from "react";
-import { useRouter } from "@nirvanacp/sdk/react";
-import type { ErrorBody } from "@nirvanacp/sdk";
+import { useRouter } from "hacklet/sdk/react";
+import type { ErrorBody } from "hacklet/sdk";
 import { RetryButton } from "./feedback";
 
 /** A list placeholder: avatar and text rows. Build other shapes from the same .sk classes. */
@@ -347,7 +347,7 @@ export function LoadError({ error, site }: { error: ErrorBody | null | undefined
 ```tsx
 // src/ui/pull.tsx
 import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react";
-import { useRouter } from "@nirvanacp/sdk/react";
+import { useRouter } from "hacklet/sdk/react";
 
 const PULL_TRIGGER = 72; // px of indicator travel that arms a refresh
 const PULL_MAX = 112;
@@ -413,7 +413,7 @@ The shell renders the screen stack, the tab bar on tab roots and the toast regio
 ```tsx
 // src/app.tsx
 import type { ComponentType } from "react";
-import { ScreenStack, useRouterActions, useScreen, type ScreenPresentation, type StackChange, type StackMotion } from "@nirvanacp/sdk/react";
+import { ScreenStack, useRouterActions, useScreen, type ScreenPresentation, type StackChange, type StackMotion } from "hacklet/sdk/react";
 import { ToastProvider, ToastRegion } from "./ui/feedback";
 import { FeedScreen } from "./screens/feed";
 import { ItemScreen } from "./screens/item";
@@ -455,7 +455,7 @@ A screen renders its states in a fixed order: error with nothing to show, a conf
 ```tsx
 // src/screens/feed.tsx
 import { memo } from "react";
-import { ScrollMemory, useRouter, useStore } from "@nirvanacp/sdk/react";
+import { ScrollMemory, useRouter, useStore } from "hacklet/sdk/react";
 import type { Post } from "../shared/types";
 import { useData } from "../ui/data";
 import { ProgressBar } from "../ui/feedback";

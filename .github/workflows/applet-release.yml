@@ -3,8 +3,8 @@
 # release record names and compares it with the committed build, then publishes the bundle and its
 # release record as a GitHub Release with build provenance attestations. With `tag`, the run's
 # commit is released and the tag is created on it once the rebuild matched, unless it exists.
-# Callers: factory/applets/templates/github/genesis-release.yml.
-name: Let applet release
+# Callers: factory/applets/templates/github/hacklet-release.yml.
+name: Hacklet applet release
 
 on:
   workflow_call:
@@ -51,7 +51,7 @@ jobs:
       - id: plan
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
-        run: npx let-applet ci plan --source . --tag "$TAG"
+        run: npx hacklet applet ci plan --source . --tag "$TAG"
 
   verify:
     name: Verify ${{ fromJSON(needs.plan.outputs.matrix)[0].appletId }}
@@ -64,7 +64,7 @@ jobs:
       - name: Require a published release
         if: ${{ !fromJSON(needs.plan.outputs.matrix)[0].tools }}
         run: |
-          echo "::error::$APPLET_PATH/published has no release record. Run let-applet publish, commit published/ and tag again."
+          echo "::error::$APPLET_PATH/published has no release record. Run hacklet applet publish, commit published/ and tag again."
           exit 1
       - name: Require the servelet inputs together
         if: ${{ inputs.servelets-repository != '' && (inputs.servelets-ref == '' || inputs.go-version == '') }}
@@ -102,7 +102,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Rebuild and compare
         working-directory: source
-        run: npx let-applet ci verify --source . --path "$APPLET_PATH" ${SERVELETS:+--servelets ../servelets}
+        run: npx hacklet applet ci verify --source . --path "$APPLET_PATH" ${SERVELETS:+--servelets ../servelets}
       # The release files are written here, where the dependencies were installed, so the job that
       # holds write permissions never runs the repository's npm dependencies or their scripts.
       - name: Write release assets
@@ -114,7 +114,7 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          npx let-applet ci assets --source . --path "$APPLET_PATH" --out ../out \
+          npx hacklet applet ci assets --source . --path "$APPLET_PATH" --out ../out \
             --repository-id "$REPOSITORY_ID" --repository "$REPOSITORY" --commit "$COMMIT" --tag "$TAG" --run "$RUN_URL"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

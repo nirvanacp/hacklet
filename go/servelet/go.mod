@@ -1,3 +1,3 @@
-module github.com/nirvanacp/let/go/servelet
+module github.com/nirvanacp/hacklet/go/servelet
 
 go 1.24

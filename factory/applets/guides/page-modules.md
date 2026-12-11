@@ -1,6 +1,6 @@
 # Page modules
 
-A page module is applet code that runs inside the website page, next to the Genesis page agent. It turns what the website receives into records for the applet. This guide covers everything that reads the website: the module, its feeds, and the reads and watches the UI opens on a page. [Interactions](interactions.md) covers everything that acts on it, and the [SDK reference](sdk-reference.md#nirvanacpsdkpage) lists every signature.
+A page module is applet code that runs inside the website page, next to the Hacklet page agent. It turns what the website receives into records for the applet. This guide covers everything that reads the website: the module, its feeds, and the reads and watches the UI opens on a page. [Interactions](interactions.md) covers everything that acts on it, and the [SDK reference](sdk-reference.md#hackletsdkpage) lists every signature.
 
 ## The data path
 
@@ -9,15 +9,15 @@ Every list and record an applet shows travels one path:
 1. The website loads its data with its own requests, or renders it into the document it serves.
 2. The page module copies those responses with `page.net.tap`, or reads the parsed document with `page.onDocument`. Small pure functions, the normalizers, turn each response or document into records.
 3. The module publishes the records to its feeds: readers declared with `feed()`.
-4. The data layer opens a `feedStore` on each feed. Genesis replays the last copy of a persisted feed at once, then sends what the page publishes ([the data layer](services-and-data.md#the-data-layer)).
+4. The data layer opens a `feedStore` on each feed. Hacklet replays the last copy of a persisted feed at once, then sends what the page publishes ([the data layer](services-and-data.md#the-data-layer)).
 5. The renderer draws from the stores and nothing else.
 
 The module never issues a request of its own. A signed-in site sees exactly the traffic its own page makes: the module does not call the site's API, replay a request with other parameters, or read cookies or tokens to build one. When the applet needs data the page has not loaded, it moves the page there, with a navigation or a command that uses the site's own control, and the site makes the request. Writes and commands, the other half of a module, are in [interactions](interactions.md#writes) and [commands](interactions.md#commands).
 
-`build.page` in `applet.json` names the module file, `src/page.ts`. Its default export is `definePageModule(...)` from `@nirvanacp/sdk/page`:
+`build.page` in `applet.json` names the module file, `src/page.ts`. Its default export is `definePageModule(...)` from `hacklet/sdk/page`:
 
 ```ts
-import { definePageModule, feed, value } from "@nirvanacp/sdk/page";
+import { definePageModule, feed, value } from "hacklet/sdk/page";
 import { readAccount } from "./page/account";
 import { readTimeline } from "./page/timeline";
 import { FEEDS } from "./shared/feeds";
@@ -46,7 +46,7 @@ export default definePageModule({
 });
 ```
 
-The data layer then opens the feed with `feedStore(genesis.context("primary"), FEEDS.home, { persist: true })`. Keep normalizers in `src/page/` and feed names and record types in `src/shared/` ([project layout](getting-started.md#project-layout)).
+The data layer then opens the feed with `feedStore(hacklet.context("primary"), FEEDS.home, { persist: true })`. Keep normalizers in `src/page/` and feed names and record types in `src/shared/` ([project layout](getting-started.md#project-layout)).
 
 ## Choosing a source
 
@@ -93,7 +93,7 @@ If `start` throws, every feed that has not published fails with "The page module
 | --- | --- |
 | `shape` | `"list"` (default): keyed records in order, written with `publish`. `"value"`: one JSON value, written with `set`. |
 | `keyed` | One state per entity, such as one thread per post id ([keys](#keys)). |
-| `persist` | The applet's watches of this feed open with `persist`, so Genesis replays the last copy, marked stale, at the next start. The data layer's `feedStore` must pass `persist: true` too; `check` warns when the two disagree. The mechanism and its limits are in [website state](services-and-data.md#website-state-is-kept-by-genesis). |
+| `persist` | The applet's watches of this feed open with `persist`, so Hacklet replays the last copy, marked stale, at the next start. The data layer's `feedStore` must pass `persist: true` too; `check` warns when the two disagree. The mechanism and its limits are in [website state](services-and-data.md#website-state-is-kept-by-hacklet). |
 | `max` | List feeds only: the most records the feed keeps ([limits](#limits)). |
 
 ### Publishing
@@ -154,7 +154,7 @@ page.net.tap(["/api/thread"], response => {
 
 Most modern websites load their records with their own `fetch` or `XMLHttpRequest` calls. Tap them.
 
-- **Take a census first.** Open the site on a debuggable Genesis build, inspect its page from Chrome's remote inspector (`chrome://inspect`) on WebView or desktop Firefox's `about:debugging` on GeckoView, use the site as a person would, and list each request, its URL pattern and its response shape. The census decides the feeds.
+- **Take a census first.** Open the site on a debuggable Hacklet build, inspect its page from Chrome's remote inspector (`chrome://inspect`) on WebView or desktop Firefox's `about:debugging` on GeckoView, use the site as a person would, and list each request, its URL pattern and its response shape. The census decides the feeds.
 - **Tap narrowly.** Tap the narrowest stable substring of the URL, such as an API path. One tap can serve several feeds: route each response by its operation or path to the normalizer that owns it.
 - **Normalize strictly.** The normalizer validates every field, keeps `https:` URLs only, and turns unknown values into `null`, never into zero or an empty string.
 - **Distrust every response.** A status other than 200, a body that does not parse, or a shape the normalizer does not know publishes nothing. Never publish an error over good data.
@@ -176,7 +176,7 @@ What it does not copy:
 Some websites render their records on the server and change the document in place, as Hacker News does. Read the document:
 
 ```ts
-import { definePageModule, feed } from "@nirvanacp/sdk/page";
+import { definePageModule, feed } from "hacklet/sdk/page";
 import { readStories } from "./page/stories";
 import { FEEDS } from "./shared/feeds";
 
@@ -241,7 +241,7 @@ A `value` reader is pure and synchronous: `read(doc, args)` receives the documen
 | `measure` | Also read again when an element changes size. |
 
 ```ts
-import { value } from "@nirvanacp/sdk/page";
+import { value } from "hacklet/sdk/page";
 
 /** The signed-in account's name, false when the page shows the login link, and null when it shows neither. */
 export const account = value((doc: Document): string | false | null => {
@@ -255,7 +255,7 @@ Return `null` for a fact the page does not show. An account reader returns `fals
 
 ## Locators
 
-A locator says which element an operation acts on. It is plain JSON, resolved when the operation runs, so it stays valid when the website re-renders the element. The helpers come from `@nirvanacp/sdk`:
+A locator says which element an operation acts on. It is plain JSON, resolved when the operation runs, so it stays valid when the website re-renders the element. The helpers come from `hacklet/sdk`:
 
 | Helper | Locator | Finds |
 | --- | --- | --- |
@@ -277,7 +277,7 @@ Each helper takes the other keys as options:
 | `frame` | Search inside a same-origin iframe; a cross-origin one fails with the reason `cross-origin-frame` |
 
 ```ts
-import { css, role } from "@nirvanacp/sdk";
+import { css, role } from "hacklet/sdk";
 
 const reply = role("link", "reply", { within: css('tr.comtr[id="41234570"]') });
 const loginForm = css("form", { has: css("input[name=acct]") });
@@ -300,7 +300,7 @@ const loginForm = css("form", { has: css("input[name=acct]") });
 A field says where to look (`at`, a selector inside the element) and what to take. Build fields with `field.text(at)`, `field.ownText(at)`, `field.number(at)`, `field.url(at)`, `field.value(at)`, `field.checked(at)`, `field.visible(at)`, `field.rect(at)`, `field.exists(at)`, `field.count(at)` and `field.attr(name, at)`.
 
 ```ts
-import { connect, css, field } from "@nirvanacp/sdk";
+import { connect, css, field } from "hacklet/sdk";
 
 const hn = (await connect()).context("primary");
 const form = await hn.read<{ signedIn: boolean; title: string | null } | null>({
@@ -330,7 +330,7 @@ The agent never reads a password, a hidden input, or a field whose `autocomplete
 
 ## Watches
 
-A watch keeps a read up to date. On a feed reader the page sends what the module publishes, as the difference from what it last sent. On a `value` reader or a JSON spec the agent observes the page, reads again what changed, and sends the result. Open feed watches through `feedStore` from `@nirvanacp/sdk/data` ([the data layer](services-and-data.md#the-data-layer)); the handle underneath is `context.watch(id, spec, options?)`, with `when`, `persist` and `entity` options.
+A watch keeps a read up to date. On a feed reader the page sends what the module publishes, as the difference from what it last sent. On a `value` reader or a JSON spec the agent observes the page, reads again what changed, and sends the result. Open feed watches through `feedStore` from `hacklet/sdk/data` ([the data layer](services-and-data.md#the-data-layer)); the handle underneath is `context.watch(id, spec, options?)`, with `when`, `persist` and `entity` options.
 
 ```ts
 const stories = hn.watch<never, Story>("stories", { reader: "stories" }, { persist: true });
@@ -359,7 +359,7 @@ const stop = stories.subscribe(() => {
 - When the context starts a navigation (`navigate`, `back`, `forward`), every watch of the context shows at once what belongs to the destination: the kept copy of that history entry, `stale`, or an empty `loading` value. The first read of the new page makes the value `bound`.
 - Records keep their object identity while their data is unchanged, so a UI can compare them by reference.
 - Opening the same id with the same spec returns a handle to the same watch; the watch closes when every handle is closed. The same id with another spec throws `CONFLICT`.
-- A context document allows `genesis.limits.watchesMax` open watches, and the next fails with `QUOTA_EXCEEDED`. Open at most `limits.watchesMax − 5`, so the router's ready and account watches and the shell keep headroom.
+- A context document allows `hacklet.limits.watchesMax` open watches, and the next fails with `QUOTA_EXCEEDED`. Open at most `limits.watchesMax − 5`, so the router's ready and account watches and the shell keep headroom.
 
 ### `when` and idle
 
@@ -376,7 +376,7 @@ A single-page website changes its URL without loading a new document. The agent 
 
 ## How a covered page runs
 
-A website the applet covers does not need to draw, so where `limits.activity` is true Genesis runs it at one of three levels:
+A website the applet covers does not need to draw, so where `limits.activity` is true Hacklet runs it at one of three levels:
 
 | Level | The page | When |
 | --- | --- | --- |
@@ -404,7 +404,7 @@ page.net.block({ types: ["image", "media", "font"], urls: ["https://video.exampl
 
 - `types` cancels the page's images, audio and video, and fonts. `urls` cancels requests whose whole URL matches a pattern, where `*` matches any characters. The applet's screens still load the images the records name, since they run apart from the website.
 - Each call replaces the whole rule, and `block({})` stops blocking. A module that lets the website play a video in place sets a narrower rule while it plays and the wider one again after.
-- Genesis lifts the rule while it shows the website, and the page loads what it had skipped, so the website is complete when the person looks at it.
+- Hacklet lifts the rule while it shows the website, and the page loads what it had skipped, so the website is complete when the person looks at it.
 - The document's own load is never cancelled, and neither is a request the page started before the rule was set.
 - Never block scripts, styles or the site's API calls: the page would stop working, and the feeds with it.
 - Do not block media a site fetches again when it fails, such as a video player that retries a segment: each failure starts another request. Leave `"media"` out of `types` for such a site and pause the hidden autoplay instead: in `start`, listen for `play` on the document in the capture phase and call `pause()` on the element unless `navigator.userActivation.isActive`.
@@ -423,7 +423,7 @@ An applet's websites run in Android WebView or in GeckoView, the engine of Firef
 
 ## What check enforces
 
-`let-applet check` bundles the module with esbuild, imports it in Node and checks it before the build. Keep top-level module code free of side effects: Node has no document. `check` runs your code, so check only applets you trust.
+`hacklet applet check` bundles the module with esbuild, imports it in Node and checks it before the build. Keep top-level module code free of side effects: Node has no document. `check` runs your code, so check only applets you trust.
 
 `definePageModule` fails the check with `PAGE_MODULE_INVALID` for:
 
@@ -450,6 +450,6 @@ Each of the module's own files is checked line by line, skipping comments and th
 - uses a browser extension API (`browser.runtime`, `chrome.storage` and similar);
 - reads `navigator.userAgent`, `userAgentData`, `vendor`, `platform` or `appVersion`.
 
-`check` fails with `DATA_LAYER_INVALID` when `src/page.ts` or a file under `src/page`, `src/shared` or `src/data` imports a UI framework or `@nirvanacp/sdk/react`, or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`).
+`check` fails with `DATA_LAYER_INVALID` when `src/page.ts` or a file under `src/page`, `src/shared` or `src/data` imports a UI framework or `hacklet/sdk/react`, or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`).
 
 These rules are a text lint, not a sandbox: they cover only files inside the applet directory and miss indirect uses. `check` proves the module loads and has the right shape; that its normalizers read correctly is proven by their unit tests and on the device against the live website ([verification](verification.md)).

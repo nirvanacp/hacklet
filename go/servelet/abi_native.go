@@ -2,7 +2,7 @@
 
 package servelet
 
-const native = "servelet: this build runs only inside the host; build it with let-servelet build"
+const native = "servelet: this build runs only inside the host; build it with hacklet servelet build"
 
 func hostCall([]byte) []byte { panic(native) }
 

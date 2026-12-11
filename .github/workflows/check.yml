@@ -1,0 +1,34 @@
+# Checks a pull request into develop or main: the names check, the type check, the tests and a pack
+# dry run of the hacklet package, which runs its prepack step (build, README, kit, Go library and
+# templates) the way a publish would.
+name: Check
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.15.0
+      - run: npm install -g npm@11.14.1
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check:names
+      - run: npm run typecheck
+      - run: npm test
+      - run: node scripts/package-readme.mjs --check
+      - run: npm pack --dry-run -w packages/hacklet

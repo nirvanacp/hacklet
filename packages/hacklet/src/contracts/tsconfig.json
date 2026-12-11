@@ -1,0 +1,12 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "outDir": "../../dist/contracts",
+    "rootDir": ".",
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["."]
+}

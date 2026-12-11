@@ -1,0 +1,85 @@
+{
+  "name": "hacklet",
+  "version": "0.0.1",
+  "description": "Build applets for the Hacklet Android app: the SDK, the contracts and the hacklet command.",
+  "license": "MIT",
+  "homepage": "https://www.nirvana.computer",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "bin": {
+    "hacklet": "tools/cli.mjs"
+  },
+  "exports": {
+    "./sdk": {
+      "types": "./dist/sdk/types/index.d.ts",
+      "default": "./dist/sdk/index.js"
+    },
+    "./sdk/react": {
+      "types": "./dist/sdk/types/react.d.ts",
+      "default": "./dist/sdk/react.js"
+    },
+    "./sdk/router": {
+      "types": "./dist/sdk/types/router/index.d.ts",
+      "default": "./dist/sdk/router.js"
+    },
+    "./sdk/page": {
+      "types": "./dist/sdk/types/page/index.d.ts",
+      "default": "./dist/sdk/page.js"
+    },
+    "./sdk/data": {
+      "types": "./dist/sdk/types/data/index.d.ts",
+      "default": "./dist/sdk/data.js"
+    },
+    "./contracts": {
+      "types": "./dist/contracts/index.d.ts",
+      "default": "./dist/contracts/index.js"
+    },
+    "./tools": "./tools/applet/index.mjs",
+    "./tools/servelet": "./tools/servelet/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "tools",
+    "kit",
+    "go",
+    "templates",
+    "docs",
+    "REFERENCE.md"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "node build.mjs && tsc -p src/contracts/tsconfig.json --noEmit && tsc -p src/sdk/tsconfig.json && node check-syntax.mjs",
+    "test": "node build.mjs && node --test \"test/**/*.test.mjs\"",
+    "prepack": "node prepack.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nirvanacp/hacklet.git",
+    "directory": "packages/hacklet"
+  }
+}
