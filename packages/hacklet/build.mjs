@@ -59,7 +59,8 @@ export async function buildPackage() {
   if (!handle) throw new Error('Timed out waiting for the hacklet package build');
   try {
     const dist = path.join(cwd, 'dist');
-    const stamp = path.join(dist, '.build-stamp');
+    // Beside dist/, not in it, so the packed package does not carry it.
+    const stamp = path.join(cwd, '.build-stamp');
     const current = await readFile(stamp, 'utf8').catch(() => '');
     const outputs = ['contracts/index.js', 'contracts/index.d.ts', ...Object.keys(SDK_ENTRIES).map(name => `sdk/${name}.js`),
       'sdk/types/index.d.ts', 'sdk/types/react.d.ts', 'sdk/types/router/index.d.ts', 'sdk/types/page/index.d.ts', 'sdk/types/data/index.d.ts'];
