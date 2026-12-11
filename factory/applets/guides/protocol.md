@@ -2,7 +2,7 @@
 
 This is the specification of the messages between a document and the Hacklet host. A document is the applet's UI (the role `foreground`) or a website page in one of the applet's contexts (the role `context`), where the page agent runs. Everything an applet does with Hacklet goes through these messages: the SDK client and the page agent are one implementation of them, and a client in another language can drive the same pages by sending the same JSON.
 
-`packages/let/src/protocol.ts` (TypeScript) and `crates/contracts` (Rust) are the two implementations of this specification. They must agree with it and with each other. When one of them changes the wire format, this file changes in the same commit.
+`packages/hacklet/src/contracts/protocol.ts` (TypeScript) and `crates/contracts` (Rust) are the two implementations of this specification. They must agree with it and with each other. When one of them changes the wire format, this file changes in the same commit.
 
 For how an applet uses page control through the SDK, read [page modules](page-modules.md) and [interactions](interactions.md). For the SDK's functions, read [the SDK reference](sdk-reference.md).
 
@@ -627,7 +627,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 | `FILE_UNAVAILABLE` | A file id is unknown, expired or released, or its file can no longer be read. |
 | `RATE_LIMITED` | The context's input budget is empty. Nothing reached the page; `details.retryAfterMs` says when one more input is allowed. |
 
-`packages/let/src/errors.ts` and `crates/contracts` list the same codes.
+`packages/hacklet/src/contracts/errors.ts` and `crates/contracts` list the same codes.
 
 ## Limits
 
@@ -660,7 +660,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 
 ## Versions
 
-`bound.compat` carries every compatibility number of the running Hacklet. `packages/let/src/compat.ts` defines them as `COMPAT`, and `crates/contracts` has the same values. `tools/check-packages.mjs` checks that the two agree.
+`bound.compat` carries every compatibility number of the running Hacklet. `packages/hacklet/src/contracts/compat.ts` defines them as `COMPAT`, and `crates/contracts` has the same values. `tools/check-packages.mjs` checks that the two agree.
 
 | Name | Covers |
 | --- | --- |

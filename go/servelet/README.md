@@ -2,7 +2,7 @@
 
 The Go library for Hacklet servelets. Module path: `github.com/nirvanacp/let/go/servelet`. It needs Go 1.24 or later.
 
-A servelet is a small backend that Hacklet, the Android app that runs Hacklet applets, runs on the phone. You write an ordinary Go `http.Handler`. `hacklet servelet build` compiles it to a WebAssembly module (`GOOS=wasip1 GOARCH=wasm`). Hacklet then:
+A servelet is a small backend that the Hacklet Android app runs on the phone beside an applet. You write an ordinary Go `http.Handler`. `hacklet servelet build` compiles it to a WebAssembly module (`GOOS=wasip1 GOARCH=wasm`). Hacklet then:
 
 - loads the module;
 - calls it with one request at a time;
@@ -14,7 +14,7 @@ The library connects your handler to Hacklet, provides the database through `dat
 
 ## Install
 
-There is nothing to install. `hacklet servelet create` writes a `go.mod` that does not require this module, and `hacklet servelet build` and `check` add it through a Go workspace file (`dist/go.work`). Do not add it to `go.mod` yourself; the build refuses that. `@nirvanacp/servelet-tools` carries the library, so its version always matches the tools.
+There is nothing to install. `hacklet servelet create` writes a `go.mod` that does not require this module, and `hacklet servelet build` and `check` add it through a Go workspace file (`dist/go.work`). Do not add it to `go.mod` yourself; the build refuses that. The `hacklet` package carries the library, so its version always matches the tools.
 
 ## Example
 
@@ -183,11 +183,11 @@ Applets cannot send `ERASE` themselves.
 | `hacklet servelet check <dir>` | Builds, then sends the health request and `checks.json` over a throwaway database |
 | `hacklet servelet run <dir> [--port 8790] [--database <file>]` | Serves it on `http://127.0.0.1:8790` for testing; the database is `<dir>/dist/run.sqlite3` by default |
 
-The local runner sends no caller, so `Caller(r)` is empty there, and it never sends `ERASE`. The tools' README in `packages/servelet-tools` covers the commands in full.
+The local runner sends no caller, so `Caller(r)` is empty there, and it never sends `ERASE`. The servelet tools' reference, `packages/hacklet/docs/servelet.md`, covers the commands in full.
 
 ## Compatibility
 
-This library is version 0.5.0 of Hacklet and speaks the servelet interface version 1 that Hacklet 0.5.0 runs.
+This library ships inside the `hacklet` package and speaks the servelet interface version 1, the version the Hacklet app 0.5.0 runs. The app accepts a servelet by its interface version, not by the `hacklet` version.
 
 ## Licence
 

@@ -51,7 +51,7 @@ A write command follows four rules:
 4. **Confirm by the response.** After the click, wait for the site's own response to the write, copied by a tap. Changed markup is weak evidence: a site may draw the new state at once and roll it back when its server refuses.
 
 ```ts
-import { definePageModule, feed, type CommandContext, type CommandSteps } from "@nirvanacp/sdk/page";
+import { definePageModule, feed, type CommandContext, type CommandSteps } from "hacklet/sdk/page";
 
 interface LikeArgs { id?: unknown; on?: unknown; writeId?: unknown; dryRun?: unknown }
 type Status = "would-click" | "satisfied" | "not-found" | "ambiguous" | "no-control" | "bad-args";
@@ -340,7 +340,7 @@ function loadMore({ document }: CommandContext): CommandSteps | { done: true } {
 const more = useLoadMore("loadMore", { after: lastKey, deadlineMs: 12_000 }); // screen: call more.load() near the list's end
 ```
 
-`useLoadMore(command, options)` from `@nirvanacp/sdk/react` runs at most one call at a time and returns `{ state, load }`:
+`useLoadMore(command, options)` from `hacklet/sdk/react` runs at most one call at a time and returns `{ state, load }`:
 
 | Option | Use |
 | --- | --- |
@@ -379,7 +379,7 @@ Some things only the user may start: picking files, saving to Downloads, sharing
 Every recipe below turns a rejection into a message with one helper:
 
 ```ts
-import { HackletError } from "@nirvanacp/sdk";
+import { HackletError } from "hacklet/sdk";
 
 /** The message for a failed user action: a tap that came too late asks for another tap. */
 export function actionMessage(error: unknown, fallback: string): string {
@@ -466,8 +466,8 @@ Rebuild the site's composer as an applet screen. Give the site's composer URL a 
 When the site's composer has no URL, such as a dialog on the feed, open the applet's composer as an overlay screen, and on Post click the site's Compose button first.
 
 ```tsx
-import { css } from "@nirvanacp/sdk";
-import { useFilePicker, useHacklet } from "@nirvanacp/sdk/react";
+import { css } from "hacklet/sdk";
+import { useFilePicker, useHacklet } from "hacklet/sdk/react";
 import { useState } from "react";
 import { actionMessage } from "../actions";
 
@@ -623,7 +623,7 @@ Read the flags from `hacklet.limits` before rendering a control. Each is absent 
 When a flag is missing, keep the control and make it show the website, named in its label:
 
 ```tsx
-import { useHacklet, useRouter } from "@nirvanacp/sdk/react";
+import { useHacklet, useRouter } from "hacklet/sdk/react";
 import { WebsiteCue } from "../ui/states"; // UI kit, copied into the applet
 
 const { limits } = useHacklet();

@@ -1,6 +1,6 @@
 # Frameworks
 
-The UI of an applet is an ordinary web app. Hacklet loads its HTML file from the bundle into the UI WebView, and the app talks to Hacklet through `@nirvanacp/sdk`. Any framework that builds to static HTML, JavaScript and CSS works. This guide covers the two ways `hacklet applet build` builds a UI, what it checks in the output, and a complete Vite and Vue applet.
+The UI of an applet is an ordinary web app. Hacklet loads its HTML file from the bundle into the UI WebView, and the app talks to Hacklet through `hacklet/sdk`. Any framework that builds to static HTML, JavaScript and CSS works. This guide covers the two ways `hacklet applet build` builds a UI, what it checks in the output, and a complete Vite and Vue applet.
 
 The page side and the data layer do not change with the framework. `page.js` is always built by the tool from the page agent and the optional `build.page` module, which stays plain TypeScript (see [page modules](page-modules.md)), and the data layer in `src/data` uses no UI framework.
 
@@ -10,8 +10,8 @@ The page side and the data layer do not change with the framework. `page.js` is 
 
 | Template | UI entry | What it uses |
 | --- | --- | --- |
-| `react` (the default) | `src/main.tsx` | React through `mount` and the hooks of `@nirvanacp/sdk/react` |
-| `vanilla` | `src/main.ts` | TypeScript without a framework, through `connect` from `@nirvanacp/sdk` and `createRouter` from `@nirvanacp/sdk/router` |
+| `react` (the default) | `src/main.tsx` | React through `mount` and the hooks of `hacklet/sdk/react` |
+| `vanilla` | `src/main.ts` | TypeScript without a framework, through `connect` from `hacklet/sdk` and `createRouter` from `hacklet/sdk/router` |
 
 Both templates use `build.foreground: { entry }`, so the tool bundles the UI with esbuild and no other build tool is needed. Start from `vanilla` when you plan to bring another framework and want a small example of the client and router without React.
 
@@ -66,7 +66,7 @@ Run `npx hacklet applet build .` and read `dist/revision/` to see exactly what H
 
 ## Routing
 
-Hacklet decides which screen shows from the website's URL in each context, not from the UI's own URL. The UI document always stays at its HTML file. Render screens from `@nirvanacp/sdk/router` (`router.screen()` returns `{ key, id, params, context, overlay }`) or from `useRouter` in React. A framework router that reads or writes `location.pathname` or the hash does not see the website's navigation and breaks Back, so do not use one for screens. If a component library needs a router instance, give it an in-memory history.
+Hacklet decides which screen shows from the website's URL in each context, not from the UI's own URL. The UI document always stays at its HTML file. Render screens from `hacklet/sdk/router` (`router.screen()` returns `{ key, id, params, context, overlay }`) or from `useRouter` in React. A framework router that reads or writes `location.pathname` or the hash does not see the website's navigation and breaks Back, so do not use one for screens. If a component library needs a router instance, give it an in-memory history.
 
 State that should survive Hacklet recreating the UI goes through `hacklet.save({ app })` and comes back in `hacklet.saved`, and the router saves its own state. See [navigation](navigation.md).
 

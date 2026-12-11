@@ -10,8 +10,7 @@ Name, applet id, origins, context ids, screen ids and service ids. Write "unknow
 | Bundle format | 3 |
 | Protocol | 2 |
 | Page control API (`adapterApi`) | 1 |
-| SDK and tools | The `@nirvanacp/sdk` and `@nirvanacp/applet-tools` versions in `package.json` |
-| Kit | `frameworkVersion` from `kit.json` |
+| `hacklet` (SDK, tools and kit) | The `hacklet` version in `package.json`, and `hacklet` from `kit.json` |
 
 ## Product scope
 

@@ -6,12 +6,12 @@ Publish an applet so people can add it to Hacklet from its GitHub repository and
 
 | Part | What it is |
 | --- | --- |
-| Version | `version` in the applet's `package.json`: `MAJOR.MINOR.PATCH` with an optional `-prerelease`, such as `1.2.0` or `1.3.0-beta.1`. Build metadata (`+...`) is refused. It is yours to choose and independent of the Hacklet and Hacklet versions; it must rise with every release |
+| Version | `version` in the applet's `package.json`: `MAJOR.MINOR.PATCH` with an optional `-prerelease`, such as `1.2.0` or `1.3.0-beta.1`. Build metadata (`+...`) is refused. It is yours to choose and independent of the `hacklet` version and of the app's version; it must rise with every release |
 | Published build | `published/applet-<id>.bundle.json` and `published/applet-<id>.release.json` inside the applet, committed with the sources |
 | Tag | An annotated git tag on the commit that holds the published build, created by the release workflow |
 | GitHub Release | The release CI creates with the tag, with the bundle, the release record and, for a public repository, build provenance attestations |
 
-The release record names the applet, its version, the bundle's SHA-256 and size, the compatibility values, the origins and capabilities Hacklet shows before installing, the toolchain that built it (the `@nirvanacp/applet-tools` and `@nirvanacp/sdk` versions and the Node version), and `builtAt`. Records written by older tools also name a Hacklet commit; they stay valid. Leave both files exactly as `publish` wrote them.
+The release record names the applet, its version, the bundle's SHA-256 and size, the compatibility values, the origins and capabilities Hacklet shows before installing, the toolchain that built it (the `hacklet` version, as `tools` and `sdk`, and the Node version), and `builtAt`. Records written by older tools also name a commit of the framework (`genesisCommit`); they stay valid. Leave both files exactly as `publish` wrote them.
 
 A repository holds applets in one of two layouts:
 
@@ -26,7 +26,7 @@ A root `applet.json` makes the repository single-applet, and subdirectories are 
 
 A release is rebuilt from the applet repository alone: its committed sources and `package-lock.json`, the tools version and the Node version in the record. So the tools must come from npm, installed by that lockfile:
 
-- The repository root has a `package.json` whose `devDependencies` name `@nirvanacp/applet-tools` at an exact version, and each applet names `@nirvanacp/sdk` at an exact version. In a multi-applet repository the root `package.json` lists the applet directories in `workspaces`.
+- Each applet's `package.json` names `hacklet` at an exact version. In a multi-applet repository the root `package.json` also names `hacklet` at that version, so `npx hacklet` resolves there, and lists the applet directories in `workspaces`.
 - `package-lock.json` at the repository root is committed. Install with `npm ci` and run the tools with `npx hacklet applet`.
 
 `publish`, `publish --verify` and `release` refuse tools or an SDK that are not installed packages, such as a linked or workspace copy, because the record could not name a published version. `publish` and `release` also refuse a missing, untracked or changed `package-lock.json`.
@@ -40,11 +40,11 @@ Run these from the applet directory unless noted. Pass `--servelets <directory>`
 5. Check the release: `npx hacklet applet release . --dry-run`. It refuses uncommitted changes, a published build that is missing, out of date or ignored by git, an existing tag, a version not higher than the last tag of this applet, and a record written by another tools version. It then rebuilds the applet as CI will and refuses a build that differs from `published/`, such as one written before a later source change, and shows the tag without creating it.
 6. Bring the commit to `main`, usually by merging a pull request from your development branch. On that push, the release workflow finds each applet whose tag does not exist yet, rebuilds it, creates the tag on the pushed commit and publishes the GitHub Release. A push that raises no version releases nothing. You create and push no tag yourself.
 
-To move to newer tools, raise `@nirvanacp/applet-tools` and `@nirvanacp/sdk` in the `package.json` files, run `npm install`, commit the lockfile, then publish each applet again.
+To move to a newer `hacklet`, raise it in the `package.json` files, run `npm install`, commit the lockfile, then publish each applet again. The app accepts a bundle by its contract numbers, not by the `hacklet` version, so a newer `hacklet` that builds the same numbers needs no app update.
 
 ## Set up a repository
 
-`npx hacklet applet create <directory> --origin <https://host> --ci` writes these files into a new applet, with the Hacklet workflows pinned to the tag of the Hacklet release the tools come from (`v<LET_VERSION>`). For an existing applet, copy the templates from [templates/github](../templates/github/) into the repository:
+`npx hacklet applet create <directory> --origin <https://host> --ci` writes these files into a new applet, with the reusable workflows pinned to the release tag of the `hacklet` version the tools come from (`hacklet-v<version>`). For an existing applet, copy the templates from [templates/github](../templates/github/) into the repository:
 
 | Template | Copy to |
 | --- | --- |
@@ -53,7 +53,7 @@ To move to newer tools, raise `@nirvanacp/applet-tools` and `@nirvanacp/sdk` in 
 | `dependabot.yml` | `.github/dependabot.yml` |
 | `gitattributes` | `.gitattributes` |
 
-In both workflows, replace `<let-sha>` with the tag of the Hacklet release your tools come from (`v` followed by `LET_VERSION` from `@nirvanacp/let`) or the full sha of a commit of the Hacklet repository (`nirvanacp/let`) on GitHub; the reusable workflows live there. A sha cannot move; a tag is easier to read and Hacklet never moves its release tags. When an applet has a local service, also pass `servelets-repository`, `servelets-ref` (the full commit sha of the servelets to build) and `go-version` (the exact Go version from `go version` that built them): the servelet's WebAssembly module must rebuild byte for byte. The workflows run `npm ci`, so commit `package-lock.json` first. The check workflow runs on pull requests and on pushes to `main` and `develop`; the release workflow runs on pushes to `main` and from **Run workflow** on `main`, and releases each applet whose tag `v<version>` or `<id>/v<version>` does not exist yet. It creates the tag and publishes the release in the same run, because a tag that a workflow pushes starts no other workflow. Its `tags` job needs no installed tools; the reusable workflow it calls takes the tag as its `tag` input. `.gitattributes` keeps published builds byte for byte, so a checkout on another system never changes a bundle's hash. Make sure no `.gitignore` rule covers `published/`.
+In both workflows, replace `<hacklet-ref>` with the release tag of the `hacklet` version you install (`hacklet-v` followed by the version, such as `hacklet-v0.0.1`) or the full sha of a commit of the framework repository (`nirvanacp/let`) on GitHub; the reusable workflows live there. A sha cannot move; a tag is easier to read and release tags never move. When an applet has a local service, also pass `servelets-repository`, `servelets-ref` (the full commit sha of the servelets to build) and `go-version` (the exact Go version from `go version` that built them): the servelet's WebAssembly module must rebuild byte for byte. The workflows run `npm ci`, so commit `package-lock.json` first. The check workflow runs on pull requests and on pushes to `main` and `develop`; the release workflow runs on pushes to `main` and from **Run workflow** on `main`, and releases each applet whose tag `v<version>` or `<id>/v<version>` does not exist yet. It creates the tag and publishes the release in the same run, because a tag that a workflow pushes starts no other workflow. Its `tags` job needs no installed tools; the reusable workflow it calls takes the tag as its `tag` input. `.gitattributes` keeps published builds byte for byte, so a checkout on another system never changes a bundle's hash. Make sure no `.gitignore` rule covers `published/`.
 
 The repository must be public: Hacklet reads releases without an account.
 
@@ -88,10 +88,10 @@ Hacklet checks for updates when the launcher opens, at most every six hours, and
 | `PUBLISH_MISMATCH` from `publish --verify`, `release` or the check workflow | The listed fields differ between the committed build and a rebuild. Run `npm ci`, then `publish` again and commit. A changed line ending in `published/` means `.gitattributes` is missing. `publish --verify` does not compare the Node version; the check workflow runs the recorded one |
 | `publish` says the tools or the SDK are not an installed package | Run `npm ci` in the applet repository and use `npx hacklet applet`, not a linked or workspace copy of the tools |
 | `publish` says `package-lock.json` is not committed or has changes | Run `npm install` at the repository root and commit `package-lock.json` |
-| `release` or the check workflow says the record was made with other tools | The installed `@nirvanacp/applet-tools` differs from the record. Run `npm ci` from the committed lockfile, or publish again with the current tools and commit |
+| `release` or the check workflow says the record was made with other tools | The installed `hacklet` differs from the record. Run `npm ci` from the committed lockfile, or publish again with the current tools and commit |
 | The check workflow says the record names another Node version | CI runs the Node version in the record. Publish again with the Node version the tools' `engines` names |
 | The release workflow says a tag already exists on another commit | The version was released from an earlier commit. Raise the version, publish, commit and merge to `main` again |
 | The release workflow failed after it created the tag | Rerun the failed jobs of that run. A new run skips an applet whose tag exists |
 | The check workflow cannot check out the servelets | `servelets-ref` is not a commit of `servelets-repository` on GitHub |
 | Hacklet shows "GitHub rate limit reached" | Hacklet reads GitHub without an account. Try again after the time it shows |
-| Hacklet shows that a version needs a newer Hacklet | The release was built with tools newer than the user's Hacklet. Users update Hacklet; you can also keep an older release available |
+| Hacklet shows that a version needs a newer Hacklet | The release was built for contract numbers newer than the user's app. Users update the app; you can also keep an older release available |

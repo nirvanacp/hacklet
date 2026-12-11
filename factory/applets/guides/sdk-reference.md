@@ -1,16 +1,16 @@
 # SDK reference
 
-This kit matches the `@nirvanacp/sdk` and `@nirvanacp/applet-tools` versions it was released with, and the manifest schema, bundle format, protocol and page control API in the [compatibility table](#compatibility). The SDK has five public entry points:
+This kit matches the `hacklet` version it was released with, and the manifest schema, bundle format, protocol and page control API in the [compatibility table](#compatibility). The SDK has five public entry points:
 
 | Import | Runs in | Use it for |
 | --- | --- | --- |
-| `@nirvanacp/sdk` | The UI | The client. It connects, drives contexts, watches pages, and gives storage, services, notifications and the locator and field builders. It uses no UI framework. |
-| `@nirvanacp/sdk/page` | The website page | The page module with its feeds, readers, commands and `start` (see [page modules](page-modules.md)). |
-| `@nirvanacp/sdk/data` | The UI | The data layer: feed stores, derived stores, a shared scheduler and entity tables. It uses no UI framework (see [the data layer](#nirvanacpsdkdata)). |
-| `@nirvanacp/sdk/router` | The UI | The optional router helper for routes, screens, Back and when the website shows. |
-| `@nirvanacp/sdk/react` | The UI | React bindings over the client, the router and the data layer's stores. React and React DOM `^19.3.1` are optional peer dependencies, needed only for this entry. |
+| `hacklet/sdk` | The UI | The client. It connects, drives contexts, watches pages, and gives storage, services, notifications and the locator and field builders. It uses no UI framework. |
+| `hacklet/sdk/page` | The website page | The page module with its feeds, readers, commands and `start` (see [page modules](page-modules.md)). |
+| `hacklet/sdk/data` | The UI | The data layer: feed stores, derived stores, a shared scheduler and entity tables. It uses no UI framework (see [the data layer](#nirvanacpsdkdata)). |
+| `hacklet/sdk/router` | The UI | The optional router helper for routes, screens, Back and when the website shows. |
+| `hacklet/sdk/react` | The UI | React bindings over the client, the router and the data layer's stores. React and React DOM `^19.3.1` are optional peer dependencies, needed only for this entry. |
 
-Nothing else is public. The page module and the data layer (`src/page`, `src/shared` and `src/data`) must not import `@nirvanacp/sdk/react` or a UI framework (see [page modules](page-modules.md#what-check-enforces)). If a feature needs something these exports cannot do, describe the missing capability instead of reaching into the bridge. The [protocol guide](protocol.md) describes what these calls send, and [page modules](page-modules.md) and [interactions](interactions.md) explain how to use them on a live page.
+Nothing else is public. The page module and the data layer (`src/page`, `src/shared` and `src/data`) must not import `hacklet/sdk/react` or a UI framework (see [page modules](page-modules.md#what-check-enforces)). If a feature needs something these exports cannot do, describe the missing capability instead of reaching into the bridge. The [protocol guide](protocol.md) describes what these calls send, and [page modules](page-modules.md) and [interactions](interactions.md) explain how to use them on a live page.
 
 ## Manifest (`applet.json`)
 
@@ -47,9 +47,9 @@ Nothing else is public. The page module and the data layer (`src/page`, `src/sha
 | `build.page` | Optional. The page module file, bundled into `page.js` with the page agent. |
 | `build.check` | Optional. A type check command that replaces `tsc -p tsconfig.json --noEmit`. |
 
-The `build` section stays out of the bundled manifest. Routes and screens are code (see [`@nirvanacp/sdk/router`](#nirvanacpsdkrouter)). A manifest that still has `routes`, `foreground.screens` or `adapter` fails with one message that says where each moved. Unknown fields are errors. `hacklet applet check` reports each error with a JSON pointer such as `/contexts/1/startUrl`.
+The `build` section stays out of the bundled manifest. Routes and screens are code (see [`hacklet/sdk/router`](#nirvanacpsdkrouter)). A manifest that still has `routes`, `foreground.screens` or `adapter` fails with one message that says where each moved. Unknown fields are errors. `hacklet applet check` reports each error with a JSON pointer such as `/contexts/1/startUrl`.
 
-## `@nirvanacp/sdk`
+## `hacklet/sdk`
 
 ### Connecting
 
@@ -64,7 +64,7 @@ The `build` section stays out of the bundled manifest. Routes and screens are co
 | `Transport` | `{ send(text); onMessage(listener); close() }` | A message channel. Implement it to run the client against something other than the WebView. |
 
 ```ts
-import { connect } from "@nirvanacp/sdk";
+import { connect } from "hacklet/sdk";
 
 const hacklet = await connect();
 document.getElementById("root")!.textContent = hacklet.manifest.name;
@@ -135,7 +135,7 @@ A closed watch keeps its copies: the context keeps up to 32 closed watches, drop
 `navigate`, `back`, `forward` and `reload` reject with a `HackletError` when Hacklet refuses them, such as a URL outside the declared origins or a retired context. `sameDocument: true` first offers a same-origin URL to the website's own router with `pushState` (or `replaceState`) and a `popstate` event, and loads the URL when the page does not change within one second (see [navigation](navigation.md#one-history-per-context)). Inputs resolve to an `ActionResult` and never reject for a page failure. Reads reject with a `HackletError`. `at: { x?, y? }` puts a tap, mouse click or long press at a point inside the target, as fractions 0 to 1 of its box (default 0.5, the centre); `click` takes it only with `gesture: "tap"`, `gesture: "mouse"` or `input: "trusted"` (see [Page control](interactions.md#input)). Only `click` (a single tap), `hover`, `unhover`, `type` and `press` take `input: "trusted"`. It needs `limits.trustedInput`, and a context whose website is shown refuses it with `INPUT_UNAVAILABLE`. A trusted tap, key or text is accepted only from a call whose operation is `click`, `longPress`, `fill`, `type`, `press`, `select`, `check`, `submit`, `attachFiles`, `run` or `invoke`; from any other call it fails with `INPUT_UNAVAILABLE`. Trusted hover works from any call. One call sends trusted input at most 64 times, hover included, and the next one fails with `INPUT_UNAVAILABLE`. Input calls spend the context's input budget (`limits.inputBurst`, `limits.inputRefillMs`); one over it is `failed` with `RATE_LIMITED` and never reaches the page.
 
 ```ts
-import { connect, css, field } from "@nirvanacp/sdk";
+import { connect, css, field } from "hacklet/sdk";
 
 const hacklet = await connect();
 const context = hacklet.context("primary");
@@ -226,7 +226,7 @@ A locator's `options` take the other locator fields `within`, `has`, `nth`, `fra
 
 ### Shared types
 
-These come from `@nirvanacp/let` and describe what the calls send and answer.
+These come from `hacklet/contracts` and describe what the calls send and answer.
 
 | Type | Meaning |
 | --- | --- |
@@ -252,7 +252,7 @@ These come from `@nirvanacp/let` and describe what the calls send and answer.
 | `UrlGuard` | `{ pattern, query? }`, a URL with the pattern syntax of routes. |
 | `ViewId` | The logical page a watch value was read from. |
 
-## `@nirvanacp/sdk/page`
+## `hacklet/sdk/page`
 
 | Export | Signature | Purpose |
 | --- | --- | --- |
@@ -281,7 +281,7 @@ These come from `@nirvanacp/let` and describe what the calls send and answer.
 
 The [page modules guide](page-modules.md) has the rules and examples.
 
-## `@nirvanacp/sdk/data`
+## `hacklet/sdk/data`
 
 The data layer between the client and a renderer. It imports no UI framework and runs in any renderer, or in Node for tests. See [implementation patterns](services-and-data.md#the-data-layer).
 
@@ -298,7 +298,7 @@ The data layer between the client and a renderer. It imports no UI framework and
 | `sameItems` | `sameItems(a, b): boolean` | Two arrays hold the same items by reference, the usual `equal` of a derived list. |
 | `createEntities` | `createEntities({ id, max? }): Entities<T>` | One object per entity id: `intern(entity)` returns the known object while its JSON is unchanged, `get(id)` and `size`. Past `max` (`ENTITIES_KEPT_MAX`, 3000, by default) the least recently interned entity is dropped. |
 
-## `@nirvanacp/sdk/router`
+## `hacklet/sdk/router`
 
 The router helper keeps the Hacklet presentation rules in code. Per context it decides whether the applet or the website shows, keeps overlay screens, orders Back and reports each route's status. It is optional. Without it the UI decides with `hacklet.website` and `hacklet.onBack`. See [navigation](navigation.md#when-the-website-shows).
 
@@ -321,8 +321,8 @@ The router helper keeps the Hacklet presentation rules in code. Per context it d
 | `TableRoute` | type | A route as the coordinator reads it, the second parameter of `decide`. |
 
 ```ts
-import { connect } from "@nirvanacp/sdk";
-import { createRouter } from "@nirvanacp/sdk/router";
+import { connect } from "hacklet/sdk";
+import { createRouter } from "hacklet/sdk/router";
 
 const hacklet = await connect();
 const router = createRouter(hacklet, {
@@ -344,7 +344,7 @@ const router = createRouter(hacklet, {
 router.subscribe(() => console.log(router.screen()?.id, router.status().status));
 ```
 
-## `@nirvanacp/sdk/react`
+## `hacklet/sdk/react`
 
 | Export | Signature | Purpose |
 | --- | --- | --- |
@@ -392,10 +392,10 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 It also re-exports `createRouter`, `watchStatus` and the types `DataStatus`, `EntitySpec`, `ScreenData`, `ScreenDataOptions`, `ScreenWatch`, `CommandOutcome`, `LoadMore`, `LoadMoreState`, `CurrentScreen`, `NavigateTarget`, `Router`, `RouterOptions`, `RouterRoute`, `RouteStatus`, `ScreenTransition`, `TransitionKind`, `RouterVisit`, `ContextHandle`, `ContextState`, `Expect`, `PendingInput`, `Watch`, `WatchOptions`, `Hacklet` and `WatchValue`. Hooks that take `contextId` use the router's active context by default, or the first context without a router.
 
 ```tsx
-import { connect } from "@nirvanacp/sdk";
-import { createScheduler, feedStore } from "@nirvanacp/sdk/data";
-import { createRouter } from "@nirvanacp/sdk/router";
-import { HackletProvider, useRouterActions, useStore } from "@nirvanacp/sdk/react";
+import { connect } from "hacklet/sdk";
+import { createScheduler, feedStore } from "hacklet/sdk/data";
+import { createRouter } from "hacklet/sdk/router";
+import { HackletProvider, useRouterActions, useStore } from "hacklet/sdk/react";
 import { createRoot } from "react-dom/client";
 import { decide } from "./data/presentation";
 

@@ -60,7 +60,7 @@ The hidden page renders and runs scripts on the same phone. Every image it decod
 
 ### Lists and images
 
-- Render a list over 50 rows with `VirtualList` from `@nirvanacp/sdk/react`: `keys` from the feed, an `estimateHeight` close to the real row height, a stable `renderItem` (`useCallback`), and an `id` so Back restores the measured heights and scroll position. Use `recycle` only for rows without state of their own.
+- Render a list over 50 rows with `VirtualList` from `hacklet/sdk/react`: `keys` from the feed, an `estimateHeight` close to the real row height, a stable `renderItem` (`useCallback`), and an `id` so Back restores the measured heights and scroll position. Use `recycle` only for rows without state of their own.
 - Give rows of a short list `content-visibility: auto` with `contain-intrinsic-size` set to the row height.
 - Every `<img>` has `width` and `height` (or an `aspect-ratio`), `loading="lazy"` below the first screen, `decoding="async"`, and a source no larger than twice its displayed size. Pick the smallest size the site's image URLs offer.
 - Reserve space for everything that loads, so nothing below moves when rows or images arrive.

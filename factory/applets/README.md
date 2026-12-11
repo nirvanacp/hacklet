@@ -6,7 +6,7 @@ An applet is a web UI, in any web framework, over one or more live website sessi
 
 Example request to an agent:
 
-> Read let/AGENTS.md. Build an app for https://example.com with [desired features or design].
+> Read hacklet/AGENTS.md. Build an app for https://example.com with [desired features or design].
 
 ## Guides
 
@@ -37,12 +37,12 @@ Agents work from an ordinary product request. They ask focused questions when un
 
 ## What is available
 
-This kit matches the SDK and tools it was released with: manifest schema 6, bundle format 3, protocol 3 and page control API (`adapterApi`) 1. `kit.json` in an exported copy records the exact versions. Hacklet refuses an applet built for other versions, and the tools report the difference; an applet built for an older protocol shows "Needs update" until it is rebuilt with the current SDK.
+This kit comes from the `hacklet` package it was released with, and matches its contract numbers: manifest schema 6, bundle format 3, protocol 3 and page control API (`adapterApi`) 1. `kit.json` in an exported copy records the `hacklet` version and the numbers. The Hacklet app accepts a bundle by these numbers, not by the `hacklet` version: it refuses an applet built for other numbers, and the tools report the difference; an applet built for an older protocol shows "Needs update" until it is rebuilt with a current `hacklet`.
 
-The `hacklet applet` CLI creates, checks and builds applets with Node only. The Hacklet developer build, Hacklet Dev, accepts development installs over adb and applies them without restarting ([getting started](guides/getting-started.md)). Release builds install applets bundled into the APK and applets that people add from a public GitHub repository, whose releases CI rebuilt and compared with the committed build ([publishing](guides/publishing.md)). Publisher signing is not available.
+The `hacklet applet` CLI creates, checks and builds applets with Node only. The developer build of the app, Hacklet Dev, accepts development installs over adb and applies them without restarting ([getting started](guides/getting-started.md)). Release builds install applets bundled into the APK and applets that people add from a public GitHub repository, whose releases CI rebuilt and compared with the committed build ([publishing](guides/publishing.md)). Publisher signing is not available.
 
 ## Handing the kit to another coding agent
 
-`hacklet applet create` puts the kit in the new applet's `let/` directory: Hacklet's `AGENTS.md` and `README.md`, the whole `factory/` tree and `kit.json` with the matching versions. `hacklet applet kit export --out <new-directory>` writes the same kit anywhere else. Give the agent the path to the kit's `AGENTS.md`; do not assume it finds the kit on its own. An agent without skill support can read a `SKILL.md` as plain instructions. Skills link to the guides, so never hand over a skill file without the tree.
+`hacklet applet create` puts the kit in the new applet's `hacklet/` directory: the framework's `AGENTS.md` and `README.md`, the whole `factory/` tree and `kit.json` with the matching versions. `hacklet applet kit export --out <new-directory>` writes the same kit anywhere else. Give the agent the path to the kit's `AGENTS.md`; do not assume it finds the kit on its own. An agent without skill support can read a `SKILL.md` as plain instructions. Skills link to the guides, so never hand over a skill file without the tree.
 
-The recipient installs the matching SDK and tools from npm with `npm install` in the applet, and the Hacklet developer build from the Hacklet releases page. Neither the Hacklet repository nor Rust or Android compilers are needed to create, build or install an applet.
+The recipient installs `hacklet` from npm with `npm install` in the applet, and Hacklet Dev from the app's releases page. Neither the framework repository nor Rust or Android compilers are needed to create, build or install an applet.

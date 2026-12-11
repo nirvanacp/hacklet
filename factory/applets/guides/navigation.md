@@ -7,7 +7,7 @@ An applet has one to three contexts. Each context is a live website session with
 The manifest declares the origins and the contexts. The routes and screens are the router's options, kept in `src/routes.ts`:
 
 ```ts
-import type { RouterRoute } from "@nirvanacp/sdk/router";
+import type { RouterRoute } from "hacklet/sdk/router";
 
 export const ROUTES: RouterRoute[] = [
   { id: "home", pattern: "/", screen: "feed", context: "primary" },
@@ -89,7 +89,7 @@ A slow page, a failed page or an empty page never shows the website. The screen 
 Write the rule as the router's `decide` in `src/data/presentation.ts`. `hacklet applet create` scaffolds it:
 
 ```ts
-import type { RouterOptions } from "@nirvanacp/sdk/router";
+import type { RouterOptions } from "hacklet/sdk/router";
 
 export const decide: NonNullable<RouterOptions["decide"]> = (context, route) => {
   if (context.pin !== "none") return "website";

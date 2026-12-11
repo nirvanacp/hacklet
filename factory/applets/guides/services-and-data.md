@@ -29,15 +29,15 @@ Website data reaches the screens on one path: the site's own responses or docume
 | `src/data/actions.ts` | The write queue and its overlays ([interactions](interactions.md#writes)) |
 | `src/data/<record type>.ts` | One module per applet record type (saved items, settings, drafts) and its storage or service calls, behind a store |
 
-- Import no UI framework and no `@nirvanacp/sdk/react` in `src/data`, `src/shared`, `src/page` or `src/page.ts`, and put no component file there. `check` fails with `DATA_LAYER_INVALID` otherwise.
-- Every store is a `Store<T>` from `@nirvanacp/sdk/data`: `subscribe(listener)` and `getSnapshot()`. `getSnapshot()` returns the same object until the data it holds changes. React reads a store with `useStore` from `@nirvanacp/sdk/react`; any other renderer calls the two functions itself ([frameworks](frameworks.md#the-renderer-seam)).
+- Import no UI framework and no `hacklet/sdk/react` in `src/data`, `src/shared`, `src/page` or `src/page.ts`, and put no component file there. `check` fails with `DATA_LAYER_INVALID` otherwise.
+- Every store is a `Store<T>` from `hacklet/sdk/data`: `subscribe(listener)` and `getSnapshot()`. `getSnapshot()` returns the same object until the data it holds changes. React reads a store with `useStore` from `hacklet/sdk/react`; any other renderer calls the two functions itself ([frameworks](frameworks.md#the-renderer-seam)).
 - Screens read stores through the renderer seam (`useData()` in the React template), never by opening watches in a component. Which hooks keep a re-render small is in [performance](performance.md#render-narrowly).
 - Validate stored and service values when reading them. Treat a missing or malformed record as absent, not as a crash.
 
 ```ts
 // src/data/index.ts
-import type { Hacklet } from "@nirvanacp/sdk";
-import { createScheduler, feedStore, type FeedStore } from "@nirvanacp/sdk/data";
+import type { Hacklet } from "hacklet/sdk";
+import { createScheduler, feedStore, type FeedStore } from "hacklet/sdk/data";
 import { FEEDS, type Story } from "../shared/types";
 
 export interface AppData {
@@ -107,7 +107,7 @@ What a screen draws in each status is in [native feel](native-feel.md#screen-sta
 
 ## Entities
 
-Several feeds often show the same thing: a post in the timeline, in a thread and on a profile. Keep one object per id in an entity table, `createEntities({ id, max? })` from `@nirvanacp/sdk/data`.
+Several feeds often show the same thing: a post in the timeline, in a thread and on a profile. Keep one object per id in an entity table, `createEntities({ id, max? })` from `hacklet/sdk/data`.
 
 - `intern(entity)` returns the table's object when the entity's JSON is unchanged, else stores and returns `entity`. Every list that shows the post then holds one object, and a memoized row skips.
 - `get(id)` returns the entity or `null`; `size` counts them.

@@ -14,10 +14,10 @@ Every list and record an applet shows travels one path:
 
 The module never issues a request of its own. A signed-in site sees exactly the traffic its own page makes: the module does not call the site's API, replay a request with other parameters, or read cookies or tokens to build one. When the applet needs data the page has not loaded, it moves the page there, with a navigation or a command that uses the site's own control, and the site makes the request. Writes and commands, the other half of a module, are in [interactions](interactions.md#writes) and [commands](interactions.md#commands).
 
-`build.page` in `applet.json` names the module file, `src/page.ts`. Its default export is `definePageModule(...)` from `@nirvanacp/sdk/page`:
+`build.page` in `applet.json` names the module file, `src/page.ts`. Its default export is `definePageModule(...)` from `hacklet/sdk/page`:
 
 ```ts
-import { definePageModule, feed, value } from "@nirvanacp/sdk/page";
+import { definePageModule, feed, value } from "hacklet/sdk/page";
 import { readAccount } from "./page/account";
 import { readTimeline } from "./page/timeline";
 import { FEEDS } from "./shared/feeds";
@@ -176,7 +176,7 @@ What it does not copy:
 Some websites render their records on the server and change the document in place, as Hacker News does. Read the document:
 
 ```ts
-import { definePageModule, feed } from "@nirvanacp/sdk/page";
+import { definePageModule, feed } from "hacklet/sdk/page";
 import { readStories } from "./page/stories";
 import { FEEDS } from "./shared/feeds";
 
@@ -241,7 +241,7 @@ A `value` reader is pure and synchronous: `read(doc, args)` receives the documen
 | `measure` | Also read again when an element changes size. |
 
 ```ts
-import { value } from "@nirvanacp/sdk/page";
+import { value } from "hacklet/sdk/page";
 
 /** The signed-in account's name, false when the page shows the login link, and null when it shows neither. */
 export const account = value((doc: Document): string | false | null => {
@@ -255,7 +255,7 @@ Return `null` for a fact the page does not show. An account reader returns `fals
 
 ## Locators
 
-A locator says which element an operation acts on. It is plain JSON, resolved when the operation runs, so it stays valid when the website re-renders the element. The helpers come from `@nirvanacp/sdk`:
+A locator says which element an operation acts on. It is plain JSON, resolved when the operation runs, so it stays valid when the website re-renders the element. The helpers come from `hacklet/sdk`:
 
 | Helper | Locator | Finds |
 | --- | --- | --- |
@@ -277,7 +277,7 @@ Each helper takes the other keys as options:
 | `frame` | Search inside a same-origin iframe; a cross-origin one fails with the reason `cross-origin-frame` |
 
 ```ts
-import { css, role } from "@nirvanacp/sdk";
+import { css, role } from "hacklet/sdk";
 
 const reply = role("link", "reply", { within: css('tr.comtr[id="41234570"]') });
 const loginForm = css("form", { has: css("input[name=acct]") });
@@ -300,7 +300,7 @@ const loginForm = css("form", { has: css("input[name=acct]") });
 A field says where to look (`at`, a selector inside the element) and what to take. Build fields with `field.text(at)`, `field.ownText(at)`, `field.number(at)`, `field.url(at)`, `field.value(at)`, `field.checked(at)`, `field.visible(at)`, `field.rect(at)`, `field.exists(at)`, `field.count(at)` and `field.attr(name, at)`.
 
 ```ts
-import { connect, css, field } from "@nirvanacp/sdk";
+import { connect, css, field } from "hacklet/sdk";
 
 const hn = (await connect()).context("primary");
 const form = await hn.read<{ signedIn: boolean; title: string | null } | null>({
@@ -330,7 +330,7 @@ The agent never reads a password, a hidden input, or a field whose `autocomplete
 
 ## Watches
 
-A watch keeps a read up to date. On a feed reader the page sends what the module publishes, as the difference from what it last sent. On a `value` reader or a JSON spec the agent observes the page, reads again what changed, and sends the result. Open feed watches through `feedStore` from `@nirvanacp/sdk/data` ([the data layer](services-and-data.md#the-data-layer)); the handle underneath is `context.watch(id, spec, options?)`, with `when`, `persist` and `entity` options.
+A watch keeps a read up to date. On a feed reader the page sends what the module publishes, as the difference from what it last sent. On a `value` reader or a JSON spec the agent observes the page, reads again what changed, and sends the result. Open feed watches through `feedStore` from `hacklet/sdk/data` ([the data layer](services-and-data.md#the-data-layer)); the handle underneath is `context.watch(id, spec, options?)`, with `when`, `persist` and `entity` options.
 
 ```ts
 const stories = hn.watch<never, Story>("stories", { reader: "stories" }, { persist: true });
@@ -450,6 +450,6 @@ Each of the module's own files is checked line by line, skipping comments and th
 - uses a browser extension API (`browser.runtime`, `chrome.storage` and similar);
 - reads `navigator.userAgent`, `userAgentData`, `vendor`, `platform` or `appVersion`.
 
-`check` fails with `DATA_LAYER_INVALID` when `src/page.ts` or a file under `src/page`, `src/shared` or `src/data` imports a UI framework or `@nirvanacp/sdk/react`, or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`).
+`check` fails with `DATA_LAYER_INVALID` when `src/page.ts` or a file under `src/page`, `src/shared` or `src/data` imports a UI framework or `hacklet/sdk/react`, or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`).
 
 These rules are a text lint, not a sandbox: they cover only files inside the applet directory and miss indirect uses. `check` proves the module loads and has the right shape; that its normalizers read correctly is proven by their unit tests and on the device against the live website ([verification](verification.md)).

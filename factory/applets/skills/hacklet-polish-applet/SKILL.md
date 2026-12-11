@@ -13,7 +13,7 @@ Check the code before the device, so the device time goes to what only the devic
 
 | Check | Look for |
 | --- | --- |
-| Foundation | `src/theme.css` with tokens and base styles, `ScreenStack` from `@nirvanacp/sdk/react` for the screen slot, a toast region, `ProgressBar`. Missing parts come from the kit |
+| Foundation | `src/theme.css` with tokens and base styles, `ScreenStack` from `hacklet/sdk/react` for the screen slot, a toast region, `ProgressBar`. Missing parts come from the kit |
 | Reduced motion | `grep -rn "prefers-reduced-motion" -A3 src` covers `*::before` and `*::after` and sets durations to zero |
 | Details open at once | `grep -rn "navigates: true" src` — each site link click that opens a routed page should be `navigate({ url })` when the record carries the URL |
 | Data path | `grep -rn "list(\|one(" src/page.ts src/page` — screen data comes from feeds, not DOM list readers; `grep -rn "fetch(\|XMLHttpRequest" src` finds no request of the applet's own; `npm run check` reports no `DATA_LAYER_INVALID` |

@@ -16,7 +16,7 @@ Check the change you made, on the journeys it affects, and report exactly what t
 
 Label each piece of evidence by its kind. Never present a synthetic or partial check as acceptance.
 
-There is no fixture runner for page modules: the live website on a device is the only evidence that tap patterns, normalizers, readers and commands work. The normalizers in `src/page` are plain functions, so a unit test can feed them a saved response when the user asks for test coverage. The data layer runs in Node too: `@nirvanacp/sdk/data` imports no DOM or UI framework. A document normalizer needs a DOM library such as `linkedom` in the test.
+There is no fixture runner for page modules: the live website on a device is the only evidence that tap patterns, normalizers, readers and commands work. The normalizers in `src/page` are plain functions, so a unit test can feed them a saved response when the user asks for test coverage. The data layer runs in Node too: `hacklet/sdk/data` imports no DOM or UI framework. A document normalizer needs a DOM library such as `linkedom` in the test.
 
 ## Static checks
 
@@ -27,7 +27,7 @@ npm run check
 npm run build
 ```
 
-`check` first compares the applet with the tools: `applet.json`'s schema version, the `@nirvanacp/sdk` dependency and the installed SDK. A difference fails with `APPLET_INCOMPATIBLE` and lists each `field applet → current`; update the applet to the current SDK and run `check` again. It then validates the manifest and `build`, type-checks the code (the `build.check` command, or `tsc --noEmit`), imports the page module in Node and bundles it. Importing runs your code, so check only applets you trust. Read its warnings: an async reader fails on the device. `check` and `build` also warn when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip; a warning does not fail, but fix it before a release.
+`check` first compares `applet.json`'s schema version with the one the installed `hacklet` reads. A difference fails with `APPLET_INCOMPATIBLE`, names both numbers and says which side to update: `applet.json` when the applet is older, `hacklet` when it is newer. Update that side and run `check` again. It then validates the manifest and `build`, type-checks the code (the `build.check` command, or `tsc --noEmit`), imports the page module in Node and bundles it. Importing runs your code, so check only applets you trust. Read its warnings: an async reader fails on the device. `check` and `build` also warn when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip; a warning does not fail, but fix it before a release.
 
 For the backend, run its own syntax or type check. Review the diff for requests the applet issues to the site itself (it must issue none), tap patterns broader than the site's own data endpoints, feeds without a `max`, records that carry more than the screen shows, selectors that depend on visual class names, missing states and secrets.
 
@@ -161,7 +161,7 @@ Start from the evidence: what the screen shows, the route's status and error cod
 | A tap shows nothing | No pressed state, or the work failed faster than a frame; add a pressed state and a minimum busy time ([native feel](native-feel.md#controls-and-feedback)) |
 | A tap shows its screen late | The screen swap costs long frames, or the handler awaits a command; `ScreenStack`, and nothing awaited before `navigate` ([performance](performance.md#common-regressions)) |
 | A detail opens as a skeleton although the list showed it | The destination reads only its own feed; seed it from the list's record ([navigation](navigation.md#opening-a-screen)) |
-| `PROTOCOL_MISMATCH`, `APPLET_INCOMPATIBLE`, "Needs update" | The applet was built for another SDK; rebuild with the current one |
+| `PROTOCOL_MISMATCH`, `APPLET_INCOMPATIBLE`, "Needs update" | The applet was built for other contract numbers; rebuild with a current `hacklet` |
 
 For timing and errors, turn on the applet's debug log and read it as [the debug log](performance.md#the-debug-log) describes. Look for `error` and `rejection` lines, `frame.long` during taps and slow `watch.first` values.
 

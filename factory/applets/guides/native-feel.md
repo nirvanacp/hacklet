@@ -133,10 +133,10 @@ Motion explains a change: where a screen came from, which control acted, what ha
 
 ## The screen stack
 
-Render the router's screens with `ScreenStack` from `@nirvanacp/sdk/react`. A hand-written transition that copies the outgoing screen costs the tap its first frames. Give it a component per screen id and a `ScreenPresentation` (`page`, `sheet`, `drawer`, `modal`, `viewer`) for the screens that are not pages; the [UI kit wiring](ui-kit.md#wiring) shows the shell.
+Render the router's screens with `ScreenStack` from `hacklet/sdk/react`. A hand-written transition that copies the outgoing screen costs the tap its first frames. Give it a component per screen id and a `ScreenPresentation` (`page`, `sheet`, `drawer`, `modal`, `viewer`) for the screens that are not pages; the [UI kit wiring](ui-kit.md#wiring) shows the shell.
 
 ```tsx
-import { ScreenStack, type CurrentScreen, type StackChange, type StackMotion } from "@nirvanacp/sdk/react";
+import { ScreenStack, type CurrentScreen, type StackChange, type StackMotion } from "hacklet/sdk/react";
 
 const SCREENS = { feed: Feed, saved: Saved, item: Item, compose: Compose, menu: Menu, photo: Photo };
 const TAB_ROOTS = new Set(["feed", "saved"]);

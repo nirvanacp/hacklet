@@ -14,7 +14,7 @@ Read the latest request, local instructions, `.specs/current.md`, relevant decis
 
 | ID | Obligation | Owner |
 | --- | --- | --- |
-| requirement-compatibility | The manifest schema, SDK and tools match the host's compatibility values; public imports only (`@nirvanacp/sdk`, `/page`, `/data`, `/router`, `/react`) | [SDK reference](sdk-reference.md) |
+| requirement-compatibility | The manifest schema, SDK and tools match the host's compatibility values; public imports only (`hacklet/sdk`, `/page`, `/data`, `/router`, `/react`) | [SDK reference](sdk-reference.md) |
 | requirement-session-projection | Data comes only from the site's own responses and documents, normalized by the page module into bounded feeds; the applet never sends its own requests to the site and acts only through the site's controls | [Session projection](#session-projection) |
 | requirement-data-layer | `src/page`, `src/shared` and `src/data` import no UI framework; screens reach data only through the renderer seam | [Getting started](getting-started.md#project-layout) |
 | requirement-route-policy | Exact origins, a route table in code and an explicit `decide`; a routed page shows its screen while loading, ready and on error; the website never shows on a timer, a slow page or an error | [Navigation](navigation.md#when-the-website-shows) |

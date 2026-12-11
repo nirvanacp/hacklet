@@ -1,28 +1,28 @@
-# @nirvanacp/sdk
+# hacklet/sdk
 
 The SDK an applet's code uses inside Hacklet. An applet is a phone app that runs in the Hacklet Android app on top of a live website. Hacklet loads the website in one or more contexts and shows the applet's own screens over it.
 
 A context is one WebView, or GeckoView, with its own history; an applet has one to three. The SDK lets the applet turn the data those pages load into its own screens, act on the pages, and use what the phone offers: storage, services, notifications, files, downloads, sharing and links.
 
-The package has five entry points:
+The `hacklet` package has five SDK entry points:
 
 | Import | Runs in | What it holds |
 | --- | --- | --- |
-| `@nirvanacp/sdk` | The applet UI | `connect`, the `hacklet` object, context handles, locator builders, errors |
-| `@nirvanacp/sdk/react` | The applet UI | `mount`, the provider and the React hooks |
-| `@nirvanacp/sdk/data` | The applet UI, any renderer | `feedStore`, `createScheduler`, `derived` and `createEntities`: the data layer, with no UI framework |
-| `@nirvanacp/sdk/router` | The applet UI | `createRouter`, which decides between the applet's screen and the website |
-| `@nirvanacp/sdk/page` | The website page | `definePageModule`, `feed` and the other reader builders for the applet's page module |
+| `hacklet/sdk` | The applet UI | `connect`, the `hacklet` object, context handles, locator builders, errors |
+| `hacklet/sdk/react` | The applet UI | `mount`, the provider and the React hooks |
+| `hacklet/sdk/data` | The applet UI, any renderer | `feedStore`, `createScheduler`, `derived` and `createEntities`: the data layer, with no UI framework |
+| `hacklet/sdk/router` | The applet UI | `createRouter`, which decides between the applet's screen and the website |
+| `hacklet/sdk/page` | The website page | `definePageModule`, `feed` and the other reader builders for the applet's page module |
 
 ## Install
 
 ```sh
-npm install @nirvanacp/sdk@0.5.0 --save-exact
+npm install hacklet@0.0.1 --save-exact
 ```
 
-React is an optional peer dependency (`react` and `react-dom` 19.3.1 or a later 19.x). Only `@nirvanacp/sdk/react` needs it. The package is an ES module with TypeScript types and depends only on `@nirvanacp/let`.
+React is an optional peer dependency (`react` and `react-dom` 19.3.1 or a later 19.x). Only `hacklet/sdk/react` needs it. The SDK is an ES module with TypeScript types, built on `hacklet/contracts`, and its bundled code runs in the browser only.
 
-Most applets start from `npx @nirvanacp/applet-tools create`, which installs the SDK and sets up the build. The SDK runs only inside Hacklet: outside it, `connect()` has no bridge to talk to.
+Most applets start from `npx hacklet applet create`, which installs `hacklet` and sets up the build. The SDK runs only inside Hacklet: outside it, `connect()` has no bridge to talk to.
 
 ## Usage
 
@@ -32,7 +32,7 @@ The page module runs inside the website page. It copies the responses the site's
 
 ```ts
 // src/page.ts
-import { definePageModule, feed, type PageRecordInput } from "@nirvanacp/sdk/page";
+import { definePageModule, feed, type PageRecordInput } from "hacklet/sdk/page";
 
 export interface Story { title: string; url: string }
 
@@ -72,10 +72,10 @@ The data layer opens a store on the feed, and screens render the store:
 
 ```tsx
 // src/main.tsx
-import { connect } from "@nirvanacp/sdk";
-import { createScheduler, feedStore } from "@nirvanacp/sdk/data";
-import { HackletProvider, useRouter, useStore } from "@nirvanacp/sdk/react";
-import { createRouter } from "@nirvanacp/sdk/router";
+import { connect } from "hacklet/sdk";
+import { createScheduler, feedStore } from "hacklet/sdk/data";
+import { HackletProvider, useRouter, useStore } from "hacklet/sdk/react";
+import { createRouter } from "hacklet/sdk/router";
 import { createRoot } from "react-dom/client";
 import type { Story } from "./page";
 
@@ -119,8 +119,8 @@ A URL without a route shows the website itself, so `App` renders only the routed
 ### Without React
 
 ```ts
-import { connect } from "@nirvanacp/sdk";
-import { feedStore } from "@nirvanacp/sdk/data";
+import { connect } from "hacklet/sdk";
+import { feedStore } from "hacklet/sdk/data";
 
 const hacklet = await connect();
 const stories = feedStore<{ title: string }>(hacklet.context("primary"), "stories", { persist: true });
@@ -130,7 +130,7 @@ stories.subscribe(() => {
 hacklet.ready();
 ```
 
-## API: `@nirvanacp/sdk`
+## API: `hacklet/sdk`
 
 ### Connecting
 
@@ -320,7 +320,7 @@ await hacklet.storage.commit({
 A `ServiceError` has one of these codes: `CONFIGURATION_REQUIRED` (the service is not declared or not set up), `AUTHENTICATION_FAILED`, `CERTIFICATE_FAILED`, `SERVICE_UNREACHABLE`, `DEADLINE`, `SERVICE_FAILURE` or `QUOTA_EXCEEDED`. For all of them, `serviceMessage(error)` returns "This feature is temporarily unavailable. Try again in a moment."
 
 ```ts
-import { ServiceError, serviceMessage } from "@nirvanacp/sdk";
+import { ServiceError, serviceMessage } from "hacklet/sdk";
 
 try {
   const { status, body } = await hacklet.services.request<{ id: string }>("notes", "/v1/notes", { method: "POST", body: { text: "Hello" } });
@@ -356,13 +356,13 @@ These calls run only within 3 seconds of a tap on the applet UI. Call them strai
 
 One `attachFiles` call sends at most 128 MiB.
 
-## API: `@nirvanacp/sdk/router`
+## API: `hacklet/sdk/router`
 
 The router keeps the applet's screens and the website in step. It reads which route each context's URL matches, opens the route's `ready` read on the page, and decides for each context whether the applet's screen or the website shows.
 
 ```ts
-import { connect } from "@nirvanacp/sdk";
-import { createRouter } from "@nirvanacp/sdk/router";
+import { connect } from "hacklet/sdk";
+import { createRouter } from "hacklet/sdk/router";
 
 const hacklet = await connect();
 const router = createRouter(hacklet, {
@@ -456,7 +456,7 @@ When none of these applies, Android Back leaves the applet. In-app `back()` neve
 
 Pass `decide(context, route)` to state when the website shows: when the person is signed out of a page that needs an account, when they chose View website, and for a URL with no applet screen. A slow or failed page keeps the applet screen, which draws its own loading and error states. `hacklet applet create` writes this rule in `src/data/presentation.ts`. Without `decide` the router applies a default table that also shows the website for a route with `onError: "website"` when its page fails or stays loading past its deadline.
 
-## API: `@nirvanacp/sdk/react`
+## API: `hacklet/sdk/react`
 
 | Export | Meaning |
 | --- | --- |
@@ -464,7 +464,7 @@ Pass `decide(context, route)` to state when the website shows: when the person i
 | `HackletProvider({ hacklet, router?, children })` | Provides both to the hooks when you do not use `mount` |
 | `useHacklet()` | The `Hacklet` object |
 | `useContextState(contextId?)` | The context's `ContextState`, re-rendering on change |
-| `useStore(store)` | The snapshot of a `@nirvanacp/sdk/data` store, such as a feed store, re-rendering when it changes; a covered screen of a `ScreenStack` holds the update until it is in front, as `useWatch` does. Screens read feeds this way |
+| `useStore(store)` | The snapshot of a `hacklet/sdk/data` store, such as a feed store, re-rendering when it changes; a covered screen of a `ScreenStack` holds the update until it is in front, as `useWatch` does. Screens read feeds this way |
 | `useWatch(id, spec, { when?, persist?, context? })` | Opens a watch and returns its `WatchValue`, for a `value()` reader. Until the watch opens it returns an empty `loading` value |
 | `useWatchStatus(id, spec, options?)` | The watch's `DataStatus` |
 | `useRecord(watchId, key, contextId?)` | One record of an open list watch opened with `useWatch`; re-renders only when that record changes |
@@ -489,7 +489,7 @@ Pass `decide(context, route)` to state when the website shows: when the person i
 
 Hooks that take an optional `contextId` use the router's active context without one, or the first context when there is no router. Hooks used outside `mount` or `HackletProvider` throw "Hacklet hooks need mount or HackletProvider".
 
-## API: `@nirvanacp/sdk/data`
+## API: `hacklet/sdk/data`
 
 The data layer between the client and a renderer. It imports no UI framework.
 
@@ -501,7 +501,7 @@ The data layer between the client and a renderer. It imports no UI framework.
 | `sameItems(a, b)` | Two arrays hold the same items by reference |
 | `createEntities({ id, max? })` | One object per entity id: `intern`, `get` and `size`, dropping the least recently interned past `max` |
 
-## API: `@nirvanacp/sdk/page`
+## API: `hacklet/sdk/page`
 
 | Export | Meaning |
 | --- | --- |
@@ -526,7 +526,7 @@ Reader and command names match `/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/`.
 
 ## Limits and errors
 
-Calls reject with a `HackletError` whose `code` is one of the codes listed in `@nirvanacp/let`. The codes an applet most often handles:
+Calls reject with a `HackletError` whose `code` is one of the codes listed in `hacklet/contracts`. The codes an applet most often handles:
 
 | Code | When |
 | --- | --- |
@@ -539,8 +539,8 @@ Calls reject with a `HackletError` whose `code` is one of the codes listed in `@
 
 ## Compatibility
 
-Version 0.5.0 works with Hacklet 0.5.0. An applet must depend on exactly the version its tools check, and `hacklet applet check` fails with `APPLET_INCOMPATIBLE` when the installed SDK differs. Hacklet refuses a bundle built for another protocol or page control API version.
+`hacklet` follows semver. The app accepts a bundle by its contract numbers, not by the `hacklet` version. Update `hacklet` when you want a fix or a feature. The app refuses a bundle built for another protocol or page control API version; `VERSION` from `hacklet/sdk` is the installed `hacklet` version.
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/sdk`.
+MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/hacklet/src/sdk`.

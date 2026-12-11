@@ -1,6 +1,6 @@
-# @nirvanacp/applet-tools
+# hacklet applet
 
-The command-line tools for Hacklet applets. An applet is a phone app that runs in the Hacklet Android app on top of a live website.
+The command-line tools for Hacklet applets, in the `hacklet` package. An applet is a phone app that runs in the Hacklet Android app on top of a live website.
 
 The tools do the whole cycle:
 
@@ -18,10 +18,10 @@ The command is `hacklet applet`.
 Create a new applet without installing anything first:
 
 ```sh
-npx @nirvanacp/applet-tools@0.5.0 create hn-reader --origin https://news.ycombinator.com
+npx hacklet@0.0.1 applet create hn-reader --origin https://news.ycombinator.com
 ```
 
-A created applet lists the tools as an exact dev dependency. Inside its folder, run them through npm:
+A created applet lists `hacklet` as an exact dependency. Inside its folder, run them through npm:
 
 ```sh
 cd hn-reader
@@ -31,22 +31,22 @@ npm run build      # hacklet applet build .
 npx hacklet applet dev install . --device <serial>
 ```
 
-To add the tools to an existing project:
+To add `hacklet` to an existing project:
 
 ```sh
-npm install --save-dev --save-exact @nirvanacp/applet-tools@0.5.0
+npm install --save-exact hacklet@0.0.1
 ```
 
 Requirements:
 
 - Node 24.15.0 or later.
-- For device commands: `adb` from the Android SDK platform tools, and a phone with a debuggable Hacklet. That is the Hacklet Dev build (`hacklet.nirvana.computer.dev`, the `-developer.apk` on the Hacklet releases page) or a debug build.
+- For device commands: `adb` from the Android SDK platform tools, and a phone with a debuggable Hacklet. That is the Hacklet Dev build (`hacklet.nirvana.computer.dev`, the `-developer.apk` on the app's releases page) or a debug build.
 - For `service`: `openssl`.
 
 ## Quick start
 
 ```sh
-npx @nirvanacp/applet-tools@0.5.0 create hn-reader --origin https://news.ycombinator.com
+npx hacklet@0.0.1 applet create hn-reader --origin https://news.ycombinator.com
 cd hn-reader && npm install
 npm run check
 npm run build
@@ -89,11 +89,11 @@ It writes:
 | File | Content |
 | --- | --- |
 | `applet.json` | Schema 6: the id, name and origin, one context `primary` that starts at `<origin>/`, a web foreground `index.html`, no capabilities, and `build` pointing to `src/main.ts` and `src/page.ts` |
-| `package.json` | Version 0.1.0, the `check` and `build` scripts, `@nirvanacp/sdk` and React as exact dependencies, and these tools as an exact dev dependency |
+| `package.json` | Version 0.1.0, the `check` and `build` scripts, `hacklet/sdk` and React as exact dependencies, and these tools as an exact dev dependency |
 | `src/page.ts` | A page module whose `start` publishes one persisted list feed, `links`, from each parsed document |
 | `src/page/links.ts` | The feed's normalizer: a document in, keyed records out |
 | `src/shared/types.ts` | The feed names and record types shared by the page module and the data layer |
-| `src/data/index.ts`, `src/data/presentation.ts` | The data layer: a `feedStore` of `@nirvanacp/sdk/data` for the feed, and the explicit presentation rule the router uses |
+| `src/data/index.ts`, `src/data/presentation.ts` | The data layer: a `feedStore` of `hacklet/sdk/data` for the feed, and the explicit presentation rule the router uses |
 | `src/view/renderer.ts` | The renderer seam: what a UI receives from the data layer and the router |
 | `src/routes.ts` | One route, `home` on `/` |
 | `src/main.ts`, `src/ui/`, `src/screens/` | The entry, and the renderer with one screen that lists the links (React reads the store with `useStore`) and opens one with `navigate` |
@@ -115,7 +115,7 @@ Checks an applet without building it. In order, it:
 4. Bundles the page module named by `build.page` with esbuild and imports it in Node, which checks its readers and commands.
 5. For each local service, runs `hacklet servelet check` on its servelet.
 
-It fails with `DATA_LAYER_INVALID` when a file under `src/data`, `src/shared` or `src/page` imports a UI framework (React, Preact, Vue, Svelte, Solid, Lit, Angular and others, or `@nirvanacp/sdk/react`) or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`): these folders are the data layer every renderer reads.
+It fails with `DATA_LAYER_INVALID` when a file under `src/data`, `src/shared` or `src/page` imports a UI framework (React, Preact, Vue, Svelte, Solid, Lit, Angular and others, or `hacklet/sdk/react`) or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`): these folders are the data layer every renderer reads.
 
 It warns, without failing, when the page script is over 100 KiB gzip, or when the UI's JavaScript in the last build in `dist/` is over 350 KiB gzip. It also warns on each `list()` and `one()` reader, which read the website's DOM, and on a `.feed("name")` call in the page module's files whose literal name no `feed()` reader declares.
 
@@ -137,7 +137,7 @@ Runs the same checks, then builds into `--out` (default `<directory>/dist`):
 
 The UI is built by `build.foreground.command` in `build.foreground.dir`, for any framework, or by esbuild from `build.foreground.entry`. `--debug` defines `__HACKLET_DEBUG__` in the esbuild outputs. The bundle records the compatibility versions it was built for.
 
-A local service names a servelet by id. The tools look for it in `--servelets`, then `$LET_SERVELETS_DIR`, then the `servelets/` folder of the nearest ancestor directory.
+A local service names a servelet by id. The tools look for it in `--servelets`, then `$HACKLET_SERVELETS_DIR`, then the `servelets/` folder of the nearest ancestor directory.
 
 ### dev install
 
@@ -257,14 +257,9 @@ The steps of the workflows that `create --ci` writes. `--source` defaults to the
 
 ## Versions and compatibility
 
-`check` and `build` compare the applet with the tools exactly:
+`check` and `build` compare `applet.json`'s `schemaVersion` with the manifest schema the tools read. On a difference they fail with `APPLET_INCOMPATIBLE`, name both numbers and say which side to update: an older applet updates `applet.json`, a newer one updates `hacklet`. Hacklet makes its own check when it imports or loads a bundle. It compares the bundle's format, manifest schema, protocol and page control API versions with its own.
 
-- `applet.json`'s `schemaVersion` must be the tools' manifest schema;
-- the `@nirvanacp/sdk` version in `package.json`, and the one installed in `node_modules`, must both be the tools' version.
-
-On a difference they fail with `APPLET_INCOMPATIBLE` and say what to change. Hacklet makes its own check when it imports or loads a bundle. It compares the bundle's format, manifest schema, protocol and page control API versions with its own.
-
-The tools, the SDK and the guidance kit share one version. Version 0.5.0 builds bundles for Hacklet 0.5.0.
+The tools, the SDK and the guidance kit ship together in `hacklet`, which follows semver. The app accepts a bundle by its contract numbers, not by the `hacklet` version. Update `hacklet` when you want a fix or a feature.
 
 ## Errors and exit codes
 
@@ -298,7 +293,7 @@ Errors print as `CODE: message`, or as JSON with `--json`. A usage error exits w
 
 ## JavaScript API
 
-The package also exports the commands as functions, for scripts:
+The package also exports the commands as functions from `hacklet/tools`, for scripts:
 
 | Export | Meaning |
 | --- | --- |
@@ -309,7 +304,7 @@ The package also exports the commands as functions, for scripts:
 | `installApplet(directory, options)`, `deviceStatus(appletId, options)` | `dev install` and `dev status` |
 | `importCookies(directory, options)` | `dev cookies` |
 | `manageService(action, directory, options)` | `service` |
-| `exportKit(directory)`, `VERSIONS` | `kit export`, and `{ frameworkVersion, compat }` |
+| `exportKit(directory)`, `VERSIONS` | `kit export`, and `{ hacklet, compat }` |
 | `publishApplet`, `releaseRecord`, `releaseApplet`, `listRepository` | `publish`, the release record, `release` and `applets` |
 | `listApplets(directory)`, `findRepository(directory)`, `tagFor(layout, id, version)`, `tagsFor(root, layout, id)` | Repository layout and tags |
 | `appletCompat`, `bundleCompat`, `requireCompatible`, `TOOLS_TABLE`, `TOOLS_VERSION` | The version checks |
@@ -318,4 +313,4 @@ The package also exports the commands as functions, for scripts:
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/applet-tools`.
+MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/hacklet/tools/applet`.

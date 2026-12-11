@@ -1,18 +1,18 @@
-# @nirvanacp/servelet-tools
+# hacklet servelet
 
-The command-line tools for Hacklet servelets. A servelet is a small backend, written in Go, that Hacklet runs on the phone. Hacklet compiles it to WebAssembly and gives it a SQLite database. An applet calls it as a local service, with `hacklet.services.request`, and no server or network is involved.
+The command-line tools for Hacklet servelets, in the `hacklet` package. A servelet is a small backend, written in Go, that the Hacklet app runs on the phone. The tools compile it to WebAssembly and gives it a SQLite database. An applet calls it as a local service, with `hacklet.services.request`, and no server or network is involved.
 
 The command is `hacklet servelet`. It creates a servelet, builds it to `servelet.wasm`, checks it, and runs it on your computer over HTTP for testing.
 
 ## Install
 
 ```sh
-npm install --save-dev --save-exact @nirvanacp/servelet-tools@0.5.0
+npm install --save-exact hacklet@0.0.1
 ```
 
-Or run it once with `npx @nirvanacp/servelet-tools@0.5.0 <command>`.
+Or run it once with `npx hacklet@0.0.1 servelet <command>`.
 
-You need Node 24.15.0 or later, and Go 1.24 or later on `PATH` for `build`, `check` and `run`. The package carries the Hacklet Go library (`github.com/nirvanacp/let/go/servelet`) and the templates. `@nirvanacp/applet-tools` depends on it, so applet repositories already have it.
+You need Node 24.15.0 or later, and Go 1.24 or later on `PATH` for `build`, `check` and `run`. The package carries the Go library (`github.com/nirvanacp/let/go/servelet`) and the templates. Applet repositories already have it, since the applet tools ship in the same package.
 
 ## Quick start
 
@@ -169,6 +169,8 @@ Errors print as `CODE: message`. A usage error exits with 2, and every other err
 
 ## JavaScript API
 
+These come from `hacklet/tools/servelet`.
+
 | Export | Meaning |
 | --- | --- |
 | `createServelet(directory, options)` | `create` |
@@ -180,14 +182,14 @@ Errors print as `CODE: message`. A usage error exits with 2, and every other err
 | `runSql(db, text)` | Answers one SQL request from a module, over a `node:sqlite` database |
 | `LIMITS` | `{ requestBytes, responseBytes, sqlRows, sqlReplyBytes }` |
 | `readServelet(directory)` | Reads and validates `servelet.json` |
-| `serveletsRoot(appletDirectory, options?)`, `locateServelet(appletDirectory, id, options?)` | Finds servelets for an applet: `options.servelets`, then `$LET_SERVELETS_DIR`, then the nearest ancestor `servelets/` |
-| `GO_LIBRARY`, `TEMPLATES`, `LET_ROOT` | Paths of the Go library and the templates |
+| `serveletsRoot(appletDirectory, options?)`, `locateServelet(appletDirectory, id, options?)` | Finds servelets for an applet: `options.servelets`, then `$HACKLET_SERVELETS_DIR`, then the nearest ancestor `servelets/` |
+| `GO_LIBRARY`, `TEMPLATES`, `HACKLET_ROOT` | Paths of the Go library and the templates |
 | `toolError(code, message)` | An `Error` with a `code` |
 
 ## Compatibility
 
-Version 0.5.0 builds servelets for Hacklet 0.5.0. The tools build format 1 `servelet.json` and the servelet interface version 1, which Hacklet checks before it runs a module. The Go library's reference is in the Hacklet repository at `go/servelet/README.md`.
+`hacklet` follows semver. The app accepts a servelet by its numbers, not by the `hacklet` version: the tools build format 1 `servelet.json` and the servelet interface version 1, which the app checks before it runs a module. Update `hacklet` when you want a fix or a feature. The Go library's reference is in the framework repository at `go/servelet/README.md`.
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/servelet-tools`.
+MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/hacklet/tools/servelet`.

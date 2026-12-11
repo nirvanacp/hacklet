@@ -18,4 +18,4 @@ Read [../../AGENTS.md](../../AGENTS.md) first. Use this skill when an app's own 
 9. **Hand over the route table.** The applet calls the routes with `hacklet.services.request` or `useService`, exactly as the README says. Build the applet's screens with the applet build skill against that table, and check the journeys on a device.
 10. **Records and commit.** Keep the servelet's README current, record the product decisions and evidence in the applet's records, and commit the servelet in the servelets repository and the applet in the applets repository.
 
-Do not change Hacklet, the Go library or Hacklet for a servelet, and do not start backends or services. If a feature needs what a servelet cannot do (network, files, background work), tell the user and offer what fits.
+Do not change the Hacklet app, the Go library or the `hacklet` package for a servelet, and do not start backends or services. If a feature needs what a servelet cannot do (network, files, background work), tell the user and offer what fits.

@@ -31,7 +31,7 @@ The applet declares the service as usual, `"capabilities": { "services": [{ "id"
 { "serviceId": "notes", "runtime": "local", "servelet": "notes" }
 ```
 
-A config without `runtime`, or with `runtime: "remote"`, is a remote HTTPS service as the applet guide [services and data](../../applets/guides/services-and-data.md#declaring-a-service) describes. The tools find the servelet directory in the `--servelets <directory>` option, then `$LET_SERVELETS_DIR`, then `servelets/<id>` under the nearest ancestor of the applet directory that has a `servelets/` directory.
+A config without `runtime`, or with `runtime: "remote"`, is a remote HTTPS service as the applet guide [services and data](../../applets/guides/services-and-data.md#declaring-a-service) describes. The tools find the servelet directory in the `--servelets <directory>` option, then `$HACKLET_SERVELETS_DIR`, then `servelets/<id>` under the nearest ancestor of the applet directory that has a `servelets/` directory.
 
 `hacklet applet build` builds the servelet and adds two files to the bundle for each local service:
 

@@ -1,15 +1,12 @@
 <!-- Written by scripts/package-readme.mjs from the repository README.md. Edit that file instead. -->
 # Hacklet
 
-[![@nirvanacp/let on npm](https://img.shields.io/npm/v/@nirvanacp/let?label=%40nirvanacp%2Flet&logo=npm)](https://www.npmjs.com/package/@nirvanacp/let)
-[![@nirvanacp/sdk on npm](https://img.shields.io/npm/v/@nirvanacp/sdk?label=%40nirvanacp%2Fsdk&logo=npm)](https://www.npmjs.com/package/@nirvanacp/sdk)
-[![@nirvanacp/applet-tools on npm](https://img.shields.io/npm/v/@nirvanacp/applet-tools?label=%40nirvanacp%2Fapplet-tools&logo=npm)](https://www.npmjs.com/package/@nirvanacp/applet-tools)
-[![@nirvanacp/servelet-tools on npm](https://img.shields.io/npm/v/@nirvanacp/servelet-tools?label=%40nirvanacp%2Fservelet-tools&logo=npm)](https://www.npmjs.com/package/@nirvanacp/servelet-tools)
+[![hacklet on npm](https://img.shields.io/npm/v/hacklet?logo=npm)](https://www.npmjs.com/package/hacklet)
 [![Go reference](https://pkg.go.dev/badge/github.com/nirvanacp/let/go/servelet.svg)](https://pkg.go.dev/github.com/nirvanacp/let/go/servelet)
 <br>
 [![Publish](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/let/actions/workflows/npm-publish.yml)
 [![Latest release](https://img.shields.io/github/v/release/nirvanacp/let?include_prereleases&label=release)](https://github.com/nirvanacp/let/releases)
-[![Hacklet 0.5.0](https://img.shields.io/badge/Hacklet-0.5.0-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/runtime/releases)
+[![Hacklet app 0.5.0](https://img.shields.io/badge/Hacklet_app-0.5.0-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/runtime/releases)
 [![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![MIT licence](https://img.shields.io/github/license/nirvanacp/let)](https://github.com/nirvanacp/let/blob/main/LICENSE)
@@ -18,7 +15,7 @@ Hacklet is a framework for building phone apps on top of websites you already us
 
 You don't need access to the website's code or API. A Hacklet app works with the pages the website already serves.
 
-Hacklet apps run in [Hacklet](https://github.com/nirvanacp/runtime), an Android app. Hacklet gives you everything else: the SDK, the build tools, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
+Hacklet apps run in the [Hacklet Android app](https://github.com/nirvanacp/runtime). The `hacklet` npm package gives you everything else: the SDK, the `hacklet` command, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
 
 ## How an app is made
 
@@ -51,7 +48,7 @@ The tools are tested on macOS. Linux is expected to work. Windows is untested.
 2. Create an applet, build it and put it on the device:
 
    ```sh
-   npx @nirvanacp/applet-tools@0.5.0 create my-applet --origin https://news.ycombinator.com
+   npx hacklet@0.0.1 applet create my-applet --origin https://news.ycombinator.com
    cd my-applet
    npm install
    npx hacklet applet check .
@@ -63,15 +60,15 @@ The tools are tested on macOS. Linux is expected to work. Windows is untested.
 
 3. Open Hacklet Dev on the device. Your applet is in its list. `npx hacklet applet dev status --device <serial> --application hacklet.nirvana.computer.dev` shows what is installed.
 
-4. Need a backend? Start a servelet next to the applet with `npx @nirvanacp/servelet-tools create servelets/notes`, then follow the [servelet guide](https://github.com/nirvanacp/let/blob/main/factory/servelets/README.md).
+4. Need a backend? Start a servelet next to the applet with `npx hacklet servelet create servelets/notes`, then follow the [servelet guide](https://github.com/nirvanacp/let/blob/main/factory/servelets/README.md).
 
 The [getting started guide](https://github.com/nirvanacp/let/blob/main/factory/applets/guides/getting-started.md) walks through the same steps in more detail.
 
 ## Build with a coding agent
 
-Hacklet is written so a coding agent can build the app for you. Each new applet has the instructions at `my-applet/let/AGENTS.md`. Point your agent at that file and describe what you want:
+Hacklet is written so a coding agent can build the app for you. Each new applet has the instructions at `my-applet/hacklet/AGENTS.md`. Point your agent at that file and describe what you want:
 
-> Read let/AGENTS.md. Build an app for https://example.com that keeps my reading list with tags, sorted by date added, and lets me search it.
+> Read hacklet/AGENTS.md. Build an app for https://example.com that keeps my reading list with tags, sorted by date added, and lets me search it.
 
 The agent decides whether the app needs a servelet, looks at the website, writes the page module, the screens and the backend, then installs the app and checks that it works. It asks only about choices that change what you get.
 
@@ -83,7 +80,7 @@ A page module runs inside the website's page. It copies the responses the site's
 
 ```ts
 // src/page.ts
-import { definePageModule, feed } from "@nirvanacp/sdk/page";
+import { definePageModule, feed } from "hacklet/sdk/page";
 import { readStories } from "./page/stories";
 
 export default definePageModule({
@@ -107,8 +104,8 @@ A data layer with no UI framework opens a store on the feed. Hacklet shows the c
 
 ```ts
 // src/data/index.ts
-import type { Hacklet } from "@nirvanacp/sdk";
-import { feedStore } from "@nirvanacp/sdk/data";
+import type { Hacklet } from "hacklet/sdk";
+import { feedStore } from "hacklet/sdk/data";
 
 export interface Story { title: string; url: string }
 
@@ -121,7 +118,7 @@ Screens render the store. Opening a story asks the router, which shows the story
 
 ```tsx
 // src/screens/stories.tsx
-import { useRouter, useStore } from "@nirvanacp/sdk/react";
+import { useRouter, useStore } from "hacklet/sdk/react";
 import { useData } from "../ui/data";
 
 export function Stories() {
@@ -170,24 +167,22 @@ func main() {}
 
 The applet declares the servelet as a service and calls it like any HTTP backend. `hacklet applet build` compiles the servelet into the applet's bundle.
 
-## Packages
+## Package
 
-| Package | Version | What it is |
-| --- | --- | --- |
-| [`@nirvanacp/sdk`](https://github.com/nirvanacp/let/blob/main/packages/sdk/README.md) | 0.5.0 | What your applet imports: the client, page modules (`/page`), the data layer (`/data`), the router (`/router`) and React bindings (`/react`) |
-| [`@nirvanacp/applet-tools`](https://github.com/nirvanacp/let/blob/main/packages/applet-tools/README.md) | 0.5.0 | The `hacklet applet` command |
-| [`@nirvanacp/servelet-tools`](https://github.com/nirvanacp/let/blob/main/packages/servelet-tools/README.md) | 0.5.0 | The `hacklet servelet` command, with the Go library |
-| [`@nirvanacp/let`](https://github.com/nirvanacp/let/blob/main/packages/let/REFERENCE.md) | 0.1.0 | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
-| [`github.com/nirvanacp/let/go/servelet`](https://github.com/nirvanacp/let/blob/main/go/servelet/README.md) | | The Go library every servelet imports |
+Everything ships in one npm package, `hacklet`:
 
-`create` adds the SDK and the tools to your applet for you. The other packages install `@nirvanacp/let` themselves. Install it directly only to use its rules in your own code:
+| Import or command | What it is |
+| --- | --- |
+| [`hacklet/sdk`](https://github.com/nirvanacp/let/blob/main/packages/hacklet/docs/sdk.md) | What your applet imports: the client, page modules (`hacklet/sdk/page`), the data layer (`hacklet/sdk/data`), the router (`hacklet/sdk/router`) and React bindings (`hacklet/sdk/react`) |
+| [`hacklet applet`](https://github.com/nirvanacp/let/blob/main/packages/hacklet/docs/applet.md) | The applet command; `hacklet/tools` is the same as a Node API |
+| [`hacklet servelet`](https://github.com/nirvanacp/let/blob/main/packages/hacklet/docs/servelet.md) | The servelet command, with the Go library; `hacklet/tools/servelet` is the same as a Node API |
+| [`hacklet/contracts`](https://github.com/nirvanacp/let/blob/main/packages/hacklet/REFERENCE.md) | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
+| [`github.com/nirvanacp/let/go/servelet`](https://github.com/nirvanacp/let/blob/main/go/servelet/README.md) | The Go library every servelet imports |
 
-```sh
-npm install @nirvanacp/let@0.1.0 --save-exact
-```
+`create` adds `hacklet` to your applet at an exact version. Import `hacklet/contracts` only to use its rules in your own code:
 
 ```ts
-import { FRAMEWORK_VERSION, COMPAT } from "@nirvanacp/let";
+import { COMPAT, parseSourceManifest } from "hacklet/contracts";
 ```
 
 ## Tools
@@ -240,12 +235,14 @@ The tools refuse a choice that isn't available and tell you which ones are.
 
 ## Versions and compatibility
 
-The SDK and the tools share a version line with Hacklet: SDK and tools 0.5.0 build applets for Hacklet 0.5.0. Pin them exactly in your applet; `create` does this for you. `@nirvanacp/let` has its own version, 0.1.0, and the SDK and tools depend on the exact version they need.
+`hacklet` follows semver. The app accepts a bundle by its contract numbers, not by the `hacklet` version. Update `hacklet` when you want a fix or a feature.
 
-If your applet and Hacklet don't match, you find out early:
+The contract numbers are the manifest schema, the bundle format, the protocol and the page control API: `COMPAT` in `hacklet/contracts`, recorded in every bundle's `bundle.json`. `create` pins `hacklet` to an exact version, so a release rebuilds the same way.
 
-- `hacklet applet check` and `build` stop with `APPLET_INCOMPATIBLE` before building anything.
-- Hacklet lists the applet as needing an update, or a newer Hacklet, and doesn't open it. `dev install` and `dev status` show what differs.
+If your applet and the Hacklet app don't match, you find out early:
+
+- `hacklet applet check` and `build` stop with `APPLET_INCOMPATIBLE` before building anything when `applet.json` has another schema version than your `hacklet` reads, and say which side to update.
+- The app lists the applet as needing an update, or a newer app, and doesn't open it. `dev install` and `dev status` show what differs.
 
 Your applet's own version, in its `package.json`, is yours to choose.
 
@@ -253,7 +250,7 @@ Hacklet is in early development. Expect breaking changes until the first stable 
 
 ## Contributing
 
-Pull requests go to `develop`. Changes to the packages, the tools, the Go library and the guides follow `AGENTS.md` in the [Hacklet repository](https://github.com/nirvanacp/runtime). When a change affects what applet or servelet authors can do, update the matching guide in `factory/` in the same pull request. A merge to `main` publishes to npm the packages whose version isn't there yet, and tags the release.
+Pull requests go to `develop`. Changes to the package, the Go library and the guides follow `AGENTS.md` in the [runtime repository](https://github.com/nirvanacp/runtime). When a change affects what applet or servelet authors can do, update the matching guide in `factory/` in the same pull request. A merge to `main` publishes `hacklet` to npm when its version isn't there yet, and tags the release `hacklet-v<version>`.
 
 ## Licence
 

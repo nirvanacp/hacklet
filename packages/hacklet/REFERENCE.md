@@ -1,6 +1,6 @@
-# @nirvanacp/let reference
+# hacklet/contracts reference
 
-The shared rules of the Hacklet framework, with no DOM and no Node APIs. Hacklet is the framework for building applets: phone apps that run in the Hacklet Android app on top of live websites.
+The shared rules of the Hacklet framework, with no DOM and no Node APIs: the `hacklet/contracts` export of the `hacklet` package. Applets are phone apps that run in the Hacklet Android app on top of live websites.
 
 This package holds what every other part must agree on:
 
@@ -13,14 +13,14 @@ This package holds what every other part must agree on:
 - the protocol types;
 - the tree of implemented choices.
 
-The SDK, the tools and Hacklet itself follow these rules. Hacklet's Rust host holds the same constants.
+The SDK, the tools and the Hacklet app follow these rules. The app's Rust host holds the same constants.
 
-Most applets never import it directly. `@nirvanacp/sdk`, `@nirvanacp/applet-tools` and `@nirvanacp/servelet-tools` depend on it. Import it yourself to validate a manifest, match routes or check a release record in your own code.
+Most applets never import it directly. `hacklet/sdk` and the `hacklet` command are built on it. Import it yourself to validate a manifest, match routes or check a release record in your own code.
 
 ## Install
 
 ```sh
-npm install @nirvanacp/let@0.1.0 --save-exact
+npm install hacklet/contracts@0.1.0 --save-exact
 ```
 
 It is an ES module with TypeScript types and needs Node 24.15.0 or later, or any modern browser.
@@ -32,7 +32,7 @@ Validate a source `applet.json` before building:
 ```ts
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
-import { parseSourceManifest } from "@nirvanacp/let";
+import { parseSourceManifest } from "hacklet/contracts";
 
 const dir = "my-applet";
 const json = JSON.parse(readFileSync(path.join(dir, "applet.json"), "utf8"));
@@ -47,7 +47,7 @@ console.log(`applet ${result.manifest.id}, ${result.manifest.contexts.length} co
 Match a URL against a route table:
 
 ```ts
-import { matchRoute } from "@nirvanacp/let";
+import { matchRoute } from "hacklet/contracts";
 
 const table = {
   origins: ["https://news.ycombinator.com"],
@@ -65,7 +65,7 @@ console.log(matchRoute(table, "https://example.com/"));
 Check a servelet declaration:
 
 ```ts
-import { validateServelet } from "@nirvanacp/let";
+import { validateServelet } from "hacklet/contracts";
 
 const result = validateServelet({
   servelet: 1, id: "notes", name: "Notes", language: "go", framework: "default",
@@ -81,8 +81,6 @@ console.log("errors" in result ? result.errors : result.value.id);
 | Export | Value | Meaning |
 | --- | --- | --- |
 | `COMPAT` | object, below | The version of every serialized boundary |
-| `FRAMEWORK_VERSION` | `"0.5.0"` | The version of `@nirvanacp/sdk`, `@nirvanacp/applet-tools`, `@nirvanacp/servelet-tools` and the guidance kit. `@nirvanacp/let` has its own version |
-| `LET_VERSION` | `"0.1.0"` | The Hacklet repository version; its release tag `v0.1.0` holds the reusable workflows applets pin |
 | `MANIFEST_SCHEMA_VERSION` | `6` | `COMPAT.manifestSchema` |
 | `BUNDLE_FORMAT` | `3` | `COMPAT.bundleFormat` |
 | `RELEASE_FORMAT` | `1` | The format of a release record |
@@ -313,8 +311,8 @@ The validators never throw for bad input. `parseManifest`, `parseSourceManifest`
 
 ## Compatibility
 
-Version 0.1.0. `@nirvanacp/let` has its own version; the SDK and the tools, at `FRAMEWORK_VERSION` 0.5.0, depend on exactly this version. The package has no dependencies.
+`hacklet/contracts` ships in the `hacklet` package and has no version of its own. `hacklet` follows semver. The app accepts a bundle by its contract numbers, the `COMPAT` values above, not by the `hacklet` version. Update `hacklet` when you want a fix or a feature. `hacklet/contracts` has no dependencies; `hacklet/sdk` exports the package version as `VERSION`.
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/let`.
+MIT. Source: [github.com/nirvanacp/let](https://github.com/nirvanacp/let), in `packages/hacklet/src/contracts`.

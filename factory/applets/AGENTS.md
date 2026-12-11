@@ -6,9 +6,9 @@ Build the user's application from a website address and an ordinary description 
 
 An applet is an Android app that Hacklet runs: a native-feeling web UI over one to three live website sessions (contexts) that stay hidden behind it.
 
-- **Page side.** The page module (`src/page.ts`, `definePageModule` from `@nirvanacp/sdk/page`) runs inside every website page the applet opens. It copies the site's own responses, or reads its documents, and publishes small records as feeds. Its commands act through the site's own controls.
-- **Data layer.** `src/data` holds a feed store per feed (`feedStore` from `@nirvanacp/sdk/data`), the applet's own records and the write queue. It imports no UI framework.
-- **UI.** The UI is a web app in any framework (React by default). It renders the stores as screens through the router (`createRouter` from `@nirvanacp/sdk/router`), whose routes live in code and whose `decide` says when the website itself shows.
+- **Page side.** The page module (`src/page.ts`, `definePageModule` from `hacklet/sdk/page`) runs inside every website page the applet opens. It copies the site's own responses, or reads its documents, and publishes small records as feeds. Its commands act through the site's own controls.
+- **Data layer.** `src/data` holds a feed store per feed (`feedStore` from `hacklet/sdk/data`), the applet's own records and the write queue. It imports no UI framework.
+- **UI.** The UI is a web app in any framework (React by default). It renders the stores as screens through the router (`createRouter` from `hacklet/sdk/router`), whose routes live in code and whose `decide` says when the website itself shows.
 - **Shell.** Hacklet draws the menu button, the website bar and the launcher, runs the websites, and passes Android Back to the UI.
 
 ## Reading order
@@ -33,7 +33,7 @@ An applet is an Android app that Hacklet runs: a native-feeling web UI over one 
 
 Each rule is stated once, in the linked section. Do not weaken any of them without the user's explicit, compatible choice.
 
-- Use only public imports: `@nirvanacp/sdk`, `/page`, `/data`, `/router` and `/react`. Never invent an SDK function. Check the [SDK reference](guides/sdk-reference.md).
+- Use only public imports: `hacklet/sdk`, `/page`, `/data`, `/router` and `/react`. Never invent an SDK function. Check the [SDK reference](guides/sdk-reference.md).
 - The applet never sends its own requests to the site. Data comes from the site's own responses and documents, through feeds ([rules](guides/rules.md#session-projection)).
 - Pass an explicit `decide`. The website shows only when the person is signed out of a page that needs an account, asks for it, or opens a page without a route. No timer shows it ([navigation](guides/navigation.md#when-the-website-shows)).
 - A tap never waits on the hidden page: nothing is awaited before `navigate` ([navigation](guides/navigation.md#opening-a-screen)).
@@ -55,7 +55,7 @@ In the Hacklet repository, use the relevant Apple design skills in the project's
 
 ## Applet versions
 
-An applet's version is `version` in its `package.json`, as `MAJOR.MINOR.PATCH`. It belongs to the applet's developer: it rises with every release, never goes down, and is independent of the Hacklet and Hacklet versions. Raise it only when the developer asks for a release, then run `hacklet applet publish` as [publishing](guides/publishing.md) describes. A collection of applets can add its own rule in its `AGENTS.md`.
+An applet's version is `version` in its `package.json`, as `MAJOR.MINOR.PATCH`. It belongs to the applet's developer: it rises with every release, never goes down, and is independent of the `hacklet` version and of the app's version. Raise it only when the developer asks for a release, then run `hacklet applet publish` as [publishing](guides/publishing.md) describes. A collection of applets can add its own rule in its `AGENTS.md`.
 
 ## Records and completion
 
