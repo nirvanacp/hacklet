@@ -1,20 +1,20 @@
 # servelet (Go)
 
-The Go library for Let servelets. Module path: `github.com/nirvanacp/let/go/servelet`. It needs Go 1.24 or later.
+The Go library for Hacklet servelets. Module path: `github.com/nirvanacp/let/go/servelet`. It needs Go 1.24 or later.
 
-A servelet is a small backend that Genesis, the Android app that runs Let applets, runs on the phone. You write an ordinary Go `http.Handler`. `let-servelet build` compiles it to a WebAssembly module (`GOOS=wasip1 GOARCH=wasm`). Genesis then:
+A servelet is a small backend that Hacklet, the Android app that runs Hacklet applets, runs on the phone. You write an ordinary Go `http.Handler`. `hacklet servelet build` compiles it to a WebAssembly module (`GOOS=wasip1 GOARCH=wasm`). Hacklet then:
 
 - loads the module;
 - calls it with one request at a time;
 - gives it a SQLite database.
 
-An applet calls it as a local service, with `genesis.services.request`.
+An applet calls it as a local service, with `hacklet.services.request`.
 
-The library connects your handler to Genesis, provides the database through `database/sql`, and names the applet that sent each request.
+The library connects your handler to Hacklet, provides the database through `database/sql`, and names the applet that sent each request.
 
 ## Install
 
-There is nothing to install. `let-servelet create` writes a `go.mod` that does not require this module, and `let-servelet build` and `check` add it through a Go workspace file (`dist/go.work`). Do not add it to `go.mod` yourself; the build refuses that. `@nirvanacp/servelet-tools` carries the library, so its version always matches the tools.
+There is nothing to install. `hacklet servelet create` writes a `go.mod` that does not require this module, and `hacklet servelet build` and `check` add it through a Go workspace file (`dist/go.work`). Do not add it to `go.mod` yourself; the build refuses that. `@nirvanacp/servelet-tools` carries the library, so its version always matches the tools.
 
 ## Example
 
@@ -82,27 +82,27 @@ func init() {
 func main() {}
 ```
 
-Register everything in `init` and keep `main` empty. Genesis initializes the module once and then calls its handler for each request.
+Register everything in `init` and keep `main` empty. Hacklet initializes the module once and then calls its handler for each request.
 
 ## API
 
 | Name | Meaning |
 | --- | --- |
 | `Serve(h http.Handler)` | Registers the handler that answers every request. Call it once, from `init` |
-| `Caller(r *http.Request) string` | The id of the applet that sent the request, such as `hn-bookmarks`. Genesis sets it, and an applet cannot choose it. It is empty when no applet sent the request, as with `let-servelet check` and `run` |
+| `Caller(r *http.Request) string` | The id of the applet that sent the request, such as `hn-bookmarks`. Hacklet sets it, and an applet cannot choose it. It is empty when no applet sent the request, as with `hacklet servelet check` and `run` |
 | `OnErase(fn func(caller string) error)` | Registers the function that deletes everything that belongs to one applet. Call it once, from `init` |
 | `DB() *sql.DB` | The servelet's SQLite database |
 | `Migrate(steps ...string) error` | Brings the schema up to date |
 | `JSON(w, status, value)` | Writes `value` as JSON with the status. `<`, `>` and `&` are not escaped |
 | `Fail(w, status, code, message)` | Writes `{"error":{"code":code,"message":message}}` with the status |
-| `Logf(format, args...)` | Writes one line to Genesis's log at info level. Lines over 4096 bytes are cut |
+| `Logf(format, args...)` | Writes one line to Hacklet's log at info level. Lines over 4096 bytes are cut |
 | `Error` | A database error: `{ Code, Message }`, with `Code` one of `CONSTRAINT`, `BUSY`, `SQL` or `LIMIT` |
 | `ErrConstraint` | Matches, with `errors.Is`, a failed `UNIQUE`, `NOT NULL`, `CHECK` or `FOREIGN KEY` constraint. Answer it with 409 |
 | `ErrBusy` | Matches a locked database |
 
 ## Requests
 
-Genesis sends each request as a method, a path with its query, and a JSON body. The library turns it into an `http.Request`:
+Hacklet sends each request as a method, a path with its query, and a JSON body. The library turns it into an `http.Request`:
 
 | Field | Value |
 | --- | --- |
@@ -121,11 +121,11 @@ The reply is the status and the body. A body that is valid JSON passes through; 
 | The request is malformed | 400 `INVALID_REQUEST` |
 | `Serve` was never called | 503 `NO_HANDLER` |
 
-The applet receives `{ status, body }` from `genesis.services.request`.
+The applet receives `{ status, body }` from `hacklet.services.request`.
 
 ## The caller and shared data
 
-Genesis keeps one database per servelet id. The first applet that uses it, and every applet that bundles the module (the same SHA-256) one of those runs now, talk to the same database, and each keeps it across its own newer builds; an applet with another build of the same id gets a database of its own. So use `Caller(r)` whenever data must stay with one applet: store it with each row, and filter on it. An applet cannot send another applet's id.
+Hacklet keeps one database per servelet id. The first applet that uses it, and every applet that bundles the module (the same SHA-256) one of those runs now, talk to the same database, and each keeps it across its own newer builds; an applet with another build of the same id gets a database of its own. So use `Caller(r)` whenever data must stay with one applet: store it with each row, and filter on it. An applet cannot send another applet's id.
 
 A servelet may also share data between applets on purpose. One way is a namespace that records the applet that created it as its owner:
 
@@ -133,16 +133,16 @@ A servelet may also share data between applets on purpose. One way is a namespac
 - a request that would take another applet's namespace gets 409;
 - a namespace without an owner goes to the first applet that writes to it.
 
-`OnErase` is how a shared servelet forgets one applet. Genesis sends it, with the applet's id as the caller, when the user:
+`OnErase` is how a shared servelet forgets one applet. Hacklet sends it, with the applet's id as the caller, when the user:
 
 - clears that applet's data while the servelet is also bundled by another applet;
 - removes that applet while another installed applet still bundles the servelet.
 
-When the servelet belongs to only one applet, Genesis deletes the whole database instead.
+When the servelet belongs to only one applet, Hacklet deletes the whole database instead.
 
 | `OnErase` result | Reply | Effect |
 | --- | --- | --- |
-| No function registered | 501 `NO_ERASER` | Genesis keeps the data |
+| No function registered | 501 `NO_ERASER` | Hacklet keeps the data |
 | No caller | 400 `INVALID_REQUEST` | |
 | `fn` returns an error | 500 `INTERNAL` | |
 | `fn` returns nil | 204 | |
@@ -155,7 +155,7 @@ Applets cannot send `ERASE` themselves.
 
 - Call `DB()` each time; do not keep the result.
 - A transaction holds the only connection until `Commit` or `Rollback`, so do not query outside it meanwhile.
-- When a request ends with a transaction or rows still open, Genesis rolls the transaction back, the library replaces the pool, and a warning is logged.
+- When a request ends with a transaction or rows still open, Hacklet rolls the transaction back, the library replaces the pool, and a warning is logged.
 
 | Rule | Detail |
 | --- | --- |
@@ -172,22 +172,22 @@ Applets cannot send `ERASE` themselves.
 
 - The handler runs synchronously. Goroutines it starts pause when it returns, and timers do not fire between requests.
 - There are no files, sockets or network connections.
-- Every request must finish within Genesis's limits: 5 seconds, 256 KiB of request body and 256 KiB of reply body, 256 MiB of memory.
-- A build for your computer (`go build`, `go vet`, `go test`) compiles, but every database or log call panics with "servelet: this build runs only inside the host; build it with let-servelet build".
+- Every request must finish within Hacklet's limits: 5 seconds, 256 KiB of request body and 256 KiB of reply body, 256 MiB of memory.
+- A build for your computer (`go build`, `go vet`, `go test`) compiles, but every database or log call panics with "servelet: this build runs only inside the host; build it with hacklet servelet build".
 
 ## Building and running
 
 | Command | What it does |
 | --- | --- |
-| `let-servelet build <dir>` | Writes `<dir>/dist/servelet.wasm` |
-| `let-servelet check <dir>` | Builds, then sends the health request and `checks.json` over a throwaway database |
-| `let-servelet run <dir> [--port 8790] [--database <file>]` | Serves it on `http://127.0.0.1:8790` for testing; the database is `<dir>/dist/run.sqlite3` by default |
+| `hacklet servelet build <dir>` | Writes `<dir>/dist/servelet.wasm` |
+| `hacklet servelet check <dir>` | Builds, then sends the health request and `checks.json` over a throwaway database |
+| `hacklet servelet run <dir> [--port 8790] [--database <file>]` | Serves it on `http://127.0.0.1:8790` for testing; the database is `<dir>/dist/run.sqlite3` by default |
 
 The local runner sends no caller, so `Caller(r)` is empty there, and it never sends `ERASE`. The tools' README in `packages/servelet-tools` covers the commands in full.
 
 ## Compatibility
 
-This library is version 0.5.0 of Let and speaks the servelet interface version 1 that Genesis 0.5.0 runs.
+This library is version 0.5.0 of Hacklet and speaks the servelet interface version 1 that Hacklet 0.5.0 runs.
 
 ## Licence
 

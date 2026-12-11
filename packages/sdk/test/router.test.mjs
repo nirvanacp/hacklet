@@ -78,9 +78,9 @@ const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function start(options = {}, hostOptions = {}) {
   const host = fakeHost(hostOptions);
-  const genesis = await connect({ transport: host.transport, url: "https://applet.local/" });
-  const router = createRouter(genesis, { routes, screens: ["saved"], ...options });
-  return { host, genesis, router };
+  const hacklet = await connect({ transport: host.transport, url: "https://applet.local/" });
+  const router = createRouter(hacklet, { routes, screens: ["saved"], ...options });
+  return { host, hacklet, router };
 }
 
 describe("router", () => {
@@ -141,7 +141,7 @@ describe("router", () => {
   test("the active page is held awake while it loads and while its screen waits for a required watch", async () => {
     const { host, router } = await start({}, { limits: { activity: true } });
     const holds = () => host.requests.filter(r => r.method === "context.hold").map(r => r.params.level);
-    const needs = router[Symbol.for("nirvanacp.sdk.router.needs")];
+    const needs = router[Symbol.for("hacklet.sdk.router.needs")];
     load(host, START);
     await tick();
     assert.deepEqual(holds(), ["awake"]);
@@ -177,7 +177,7 @@ describe("router", () => {
     try {
       const { host, router } = await start({}, { limits: { activity: true } });
       const holds = () => host.requests.filter(r => r.method === "context.hold").map(r => r.params.level);
-      const needs = router[Symbol.for("nirvanacp.sdk.router.needs")];
+      const needs = router[Symbol.for("hacklet.sdk.router.needs")];
       load(host, START);
       await tick();
       snapshot(host, "router:ready:feed", START, true);
@@ -521,8 +521,8 @@ describe("router", () => {
 describe("entities", () => {
   test("a watch with entity files its records by key or by field, and forget clears them", async () => {
     const host = fakeHost();
-    const genesis = await connect({ transport: host.transport, url: "https://applet.local/" });
-    const context = genesis.context();
+    const hacklet = await connect({ transport: host.transport, url: "https://applet.local/" });
+    const context = hacklet.context();
     load(host, START);
     const posts = context.watch("posts", { reader: "posts" }, { entity: { kind: "post" } });
     const author = context.watch("author", { reader: "author" }, { entity: { kind: "user", key: "name" } });
@@ -533,10 +533,10 @@ describe("entities", () => {
     });
     snapshot(host, "author", START, { name: "ada", karma: 3 });
     await tick(150);
-    assert.deepEqual(genesis.entities.get("post", "7"), { title: "Seven" });
-    assert.deepEqual(genesis.entities.get("user", "ada"), { name: "ada", karma: 3 });
+    assert.deepEqual(hacklet.entities.get("post", "7"), { title: "Seven" });
+    assert.deepEqual(hacklet.entities.get("user", "ada"), { name: "ada", karma: 3 });
     context.forget({ keepInputs: true });
-    assert.equal(genesis.entities.get("post", "7"), undefined);
+    assert.equal(hacklet.entities.get("post", "7"), undefined);
     posts.close();
     author.close();
   });
@@ -545,10 +545,10 @@ describe("entities", () => {
 describe("commands", () => {
   const invokes = host => host.requests.filter(r => r.method === "page.call" && r.params.op === "invoke");
   async function bound(respond, limits) {
-    const { host, genesis } = await start({}, { respond, limits });
+    const { host, hacklet } = await start({}, { respond, limits });
     load(host, START);
     await tick();
-    return { host, context: genesis.context("primary") };
+    return { host, context: hacklet.context("primary") };
   }
 
   test("a command the page runs is done, with its value", async () => {
@@ -578,15 +578,15 @@ describe("commands", () => {
   });
 
   test("a page that is not ready is retry at once under cancel", async () => {
-    const { host, genesis } = await start();
-    const result = await genesis.context("primary").command("vote");
+    const { host, hacklet } = await start();
+    const result = await hacklet.context("primary").command("vote");
     assert.deepEqual([result.outcome, result.code], ["retry", "NOT_READY"]);
     assert.equal(host.methods().includes("page.call:invoke"), false);
   });
 
   test("under retry a command waits for the bound page and runs there", async () => {
-    const { host, genesis } = await start({}, { respond: message => ({ result: message.params?.op === "invoke" ? "ok" : {} }) });
-    const pending = genesis.context("primary").command("vote", undefined, { onNavigate: "retry" });
+    const { host, hacklet } = await start({}, { respond: message => ({ result: message.params?.op === "invoke" ? "ok" : {} }) });
+    const pending = hacklet.context("primary").command("vote", undefined, { onNavigate: "retry" });
     await tick(5);
     load(host, START);
     const result = await pending;
@@ -620,8 +620,8 @@ describe("commands", () => {
   });
 
   test("under retry a page that never binds settles as DEADLINE", async () => {
-    const { genesis } = await start();
-    const result = await genesis.context("primary").command("vote", undefined, { onNavigate: "retry", deadlineMs: 30 });
+    const { hacklet } = await start();
+    const result = await hacklet.context("primary").command("vote", undefined, { onNavigate: "retry", deadlineMs: 30 });
     assert.deepEqual([result.outcome, result.code], ["retry", "DEADLINE"]);
   });
 
@@ -635,8 +635,8 @@ describe("commands", () => {
 describe("bound values", () => {
   test("a watch opened after a navigation started never presents the page being left", async () => {
     const host = fakeHost();
-    const genesis = await connect({ transport: host.transport, url: "https://applet.local/" });
-    const context = genesis.context();
+    const hacklet = await connect({ transport: host.transport, url: "https://applet.local/" });
+    const context = hacklet.context();
     load(host, START);
     await tick();
     const ITEM = `${ORIGIN}/item?id=1`;
@@ -661,8 +661,8 @@ describe("bound values", () => {
 
   test("a watch a state listener opens during a navigation is placed at the new entry, and the new page's value binds", async () => {
     const host = fakeHost();
-    const genesis = await connect({ transport: host.transport, url: "https://applet.local/" });
-    const context = genesis.context();
+    const hacklet = await connect({ transport: host.transport, url: "https://applet.local/" });
+    const context = hacklet.context();
     load(host, START);
     await tick();
     const ITEM = `${ORIGIN}/item?id=1`;
@@ -687,14 +687,14 @@ describe("navigations that never commit", () => {
   const ITEM = `${ORIGIN}/item?id=1`;
   async function watching(hostOptions) {
     const host = fakeHost(hostOptions);
-    const genesis = await connect({ transport: host.transport, url: "https://applet.local/" });
-    const context = genesis.context();
+    const hacklet = await connect({ transport: host.transport, url: "https://applet.local/" });
+    const context = hacklet.context();
     load(host, START);
     const posts = context.watch("posts", { reader: "posts" });
     await tick();
     snapshot(host, "posts", START, [1, 2]);
     await tick(20);
-    return { host, genesis, context, posts };
+    return { host, hacklet, context, posts };
   }
 
   test("a started load that never commits presents the current page again", async () => {
@@ -717,8 +717,8 @@ describe("navigations that never commit", () => {
   });
 
   test("a navigation the router fails presents the current page again", async () => {
-    const { host, genesis, posts } = await watching();
-    const router = createRouter(genesis, { routes });
+    const { host, hacklet, posts } = await watching();
+    const router = createRouter(hacklet, { routes });
     snapshot(host, "router:ready:feed", START, true);
     await tick();
     router.navigate({ url: ITEM });
@@ -735,7 +735,7 @@ describe("in-page navigation", () => {
   const ITEM = `${ORIGIN}/item?id=1`;
   const navigates = host => host.requests.filter(r => r.method === "context.navigate").map(r => r.params.sameDocument === true);
 
-  test("navigate asks for in-page routing by the route's or the router's mode, where Genesis has it", async () => {
+  test("navigate asks for in-page routing by the route's or the router's mode, where Hacklet has it", async () => {
     const off = await start({ navigation: "inPage" });
     load(off.host, START);
     await tick();
@@ -772,8 +772,8 @@ describe("in-page navigation", () => {
     assert.equal("linkHint" in params[2], false);
     router.destroy();
 
-    const genesis = await connect({ transport: fakeHost().transport, url: "https://applet.local/" });
-    await assert.rejects(genesis.context().navigate(ITEM, { linkHint: "maybe" }), { code: "INVALID_ARGUMENT", message: /linkHint/ });
+    const hacklet = await connect({ transport: fakeHost().transport, url: "https://applet.local/" });
+    await assert.rejects(hacklet.context().navigate(ITEM, { linkHint: "maybe" }), { code: "INVALID_ARGUMENT", message: /linkHint/ });
   });
 
   test("a page reached in-page that stays loading past its deadline is reloaded once, then expires", async () => {
@@ -905,8 +905,8 @@ describe("discard", () => {
   });
 
   test("a discarded context loads again and its watches keep their data, stale", async () => {
-    const { host, genesis, router } = await start({}, { limits: { discard: true } });
-    const context = genesis.context("primary");
+    const { host, hacklet, router } = await start({}, { limits: { discard: true } });
+    const context = hacklet.context("primary");
     load(host, START);
     const posts = context.watch("posts", { reader: "posts" });
     await tick();

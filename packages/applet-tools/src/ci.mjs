@@ -1,4 +1,4 @@
-// CI steps for applet repositories, run by the reusable workflows in the Let repository from tools
+// CI steps for applet repositories, run by the reusable workflows in the Hacklet repository from tools
 // installed with npm ci in the applet repository.
 import { appendFile, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -43,7 +43,7 @@ export async function ciVerify({ source = '.', path: relative, servelets }) {
   const directory = path.resolve(source, relative);
   const { manifest } = await readApplet(directory, { servelets });
   const published = await readPublished(directory, manifest.id);
-  requireValue(published, `${path.join(relative, PUBLISHED, recordName(manifest.id))}: no published release record; run let-applet publish and commit it`);
+  requireValue(published, `${path.join(relative, PUBLISHED, recordName(manifest.id))}: no published release record; run hacklet applet publish and commit it`);
   const { tools, node } = published.record.toolchain;
   requireValue(tools === TOOLS_VERSION, `${manifest.id} was published with tools ${tools}, but the installed tools are ${TOOLS_VERSION}; commit a lockfile that installs ${tools}, or publish again`);
   requireValue(node === process.versions.node, `${manifest.id} was published with Node ${node}, but this is Node ${process.versions.node}; run the check with Node ${node}`);

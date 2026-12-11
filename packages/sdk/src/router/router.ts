@@ -22,10 +22,10 @@ import {
   type Screen,
   type TableRoute,
 } from "@nirvanacp/let";
-import { GenesisError } from "../bridge.js";
+import { HackletError } from "../bridge.js";
 import { debug } from "../client/debug.js";
 import type { ContextHandle, Watch } from "../client/context.js";
-import type { Genesis } from "../client/session.js";
+import type { Hacklet } from "../client/session.js";
 import { createBudget } from "./budget.js";
 import { createNeeds, type Needs } from "./needs.js";
 
@@ -61,7 +61,7 @@ export interface RouterOptions {
   onError?: "applet" | "website";
   /**
    * How `navigate({ url })` reaches a same-origin page. `"inPage"` asks the website to route
-   * inside its document, where `limits.inPageNavigation` is true; Genesis loads the URL when the
+   * inside its document, where `limits.inPageNavigation` is true; Hacklet loads the URL when the
    * website does not answer. Default `"load"`.
    */
   navigation?: "load" | "inPage";
@@ -99,9 +99,9 @@ export interface RouterOptions {
  * `{ url }` loads a website URL in a context; `{ screen }` opens an overlay screen. `skipGuard`
  * navigates without asking the leave guard, which the navigation clears: for a guard that only
  * intercepts Back, such as one that clears a selection, when a tap should open the next screen.
- * `linkHint` tells Genesis whether the context's page shows a link to `url` (an applet that knows
+ * `linkHint` tells Hacklet whether the context's page shows a link to `url` (an applet that knows
  * a row is on the website's page passes `"present"`, one that knows it is not `"absent"`), so
- * Genesis can skip looking for the link; omit it when unknown. An older Genesis ignores it.
+ * Hacklet can skip looking for the link; omit it when unknown. An older Hacklet ignores it.
  */
 export type NavigateTarget =
   | { url: string; context?: string; mode?: NavigateMode; sameDocument?: boolean; linkHint?: LinkHint; skipGuard?: boolean }
@@ -234,10 +234,10 @@ interface Tracked {
 const HOLD_AWAKE_MAX_MS = 30_000;
 
 /** Where a router keeps its needs; a registered symbol, so a router from another bundle of the SDK has it too. */
-const NEEDS = Symbol.for("nirvanacp.sdk.router.needs");
+const NEEDS = Symbol.for("hacklet.sdk.router.needs");
 
 /** The context handle's internal call that ends its watches' expectation; a registered symbol, as `NEEDS`. */
-const EXPECT_NOTHING = Symbol.for("nirvanacp.sdk.context.expectNothing");
+const EXPECT_NOTHING = Symbol.for("hacklet.sdk.context.expectNothing");
 
 /** The router's registry of screens waiting for data; internal to the React bindings. */
 export function needsOf(router: Router): Needs | undefined {
@@ -249,8 +249,8 @@ export function needsOf(router: Router): Needs | undefined {
  * the contexts' navigations, a status per context from the matched route's `ready` watch and
  * the account watch, the shell's user events and Back. Its effects become client calls.
  */
-export function createRouter(genesis: Genesis, options: RouterOptions): Router {
-  const { manifest, limits } = genesis;
+export function createRouter(hacklet: Hacklet, options: RouterOptions): Router {
+  const { manifest, limits } = hacklet;
   const table: RouteTable = {
     origins: manifest.origins,
     routes: options.routes.map(route => tableRoute(route, options.onError)),
@@ -259,7 +259,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   };
   const routes = new Map(options.routes.map(route => [route.id, route]));
   for (const id of unreachableRoutes(table)) {
-    console.warn(`Genesis router: route ${id} is unreachable, because an earlier route matches every URL it matches. Put narrower routes first.`);
+    console.warn(`Hacklet router: route ${id} is unreachable, because an earlier route matches every URL it matches. Put narrower routes first.`);
   }
   const contextIds = manifest.contexts.map(context => context.id);
   const listeners = new Set<() => void>();
@@ -272,10 +272,10 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   const budget = createBudget(() => Date.now(), globalThis);
   let resumed = true;
 
-  let state = restore(savedSession(genesis.saved?.router), table);
+  let state = restore(savedSession(hacklet.saved?.router), table);
   /**
    * The entry each context was restored to from the saved state, by context, when that entry is
-   * off the context's start page. Genesis loads it as a fresh document with no history behind it,
+   * off the context's start page. Hacklet loads it as a fresh document with no history behind it,
    * so Android Back there goes to the start page rather than leaving. A link from outside the
    * applet drops the context's entry: Back from a page the person was sent to leaves.
    */
@@ -419,9 +419,9 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     state = result.state;
     clocks();
     const rest = result.effects.filter(effect => !run(effect));
-    if (changed) genesis.save({ router: serialize(state).state });
+    if (changed) hacklet.save({ router: serialize(state).state });
     if (changed) holdLoading();
-    if (changed) genesis.setActiveContext(state.active);
+    if (changed) hacklet.setActiveContext(state.active);
     const tells = changed || pendingChanged;
     const outer = cause;
     cause = event;
@@ -444,9 +444,9 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   /** Shows the website the rules reveal now, or the UI. */
   function show() {
     const shown = revealedNow();
-    if (shown === genesis.website.state.shown) return;
-    if (shown === null) genesis.website.hide();
-    else genesis.website.show(shown);
+    if (shown === hacklet.website.state.shown) return;
+    if (shown === null) hacklet.website.hide();
+    else hacklet.website.show(shown);
   }
 
   /** Runs an effect that maps to a call. Returns false for the Back effects the caller handles. */
@@ -458,7 +458,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       case "context.navigate": {
         const intent = startIntent(effect.id, effect.mode, effect.url);
         if (intent && effect.sameDocument) intent.inPage = true;
-        genesis.context(effect.id).navigate(effect.url, { mode: effect.mode, sameDocument: effect.sameDocument, linkHint: effect.linkHint }).catch(error => {
+        hacklet.context(effect.id).navigate(effect.url, { mode: effect.mode, sameDocument: effect.sameDocument, linkHint: effect.linkHint }).catch(error => {
           if (dropIntent(effect.id, intent)) notify();
           failed("navigate")(error);
         });
@@ -466,14 +466,14 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       }
       case "context.back": {
         const intent = startIntent(effect.id, "back", null, effect.steps ?? 1);
-        genesis.context(effect.id).back(effect.steps).catch(error => {
+        hacklet.context(effect.id).back(effect.steps).catch(error => {
           if (dropIntent(effect.id, intent)) notify();
           failed("back")(error);
         });
         return true;
       }
       case "context.reload":
-        genesis.context(effect.id).reload().catch(failed("reload"));
+        hacklet.context(effect.id).reload().catch(failed("reload"));
         return true;
       case "schedule":
         schedule(effect.id, effect.token);
@@ -507,12 +507,12 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     const fallback = fallbacks.get(id);
     // While a navigation of the context is open, the status describes its target, not this page.
     if (!fallback || intents.has(id)) return false;
-    const { index, url } = genesis.context(id).state;
+    const { index, url } = hacklet.context(id).state;
     if (fallback.reloaded || index !== fallback.index || entryKey(url) !== fallback.key) return false;
     fallback.reloaded = true;
     fallback.reloading = true;
     if (debug.on) debug.add("route.fallback", { context: id });
-    genesis.context(id).reload().catch(error => {
+    hacklet.context(id).reload().catch(error => {
       fallback.reloading = false;
       failed("reload")(error);
     });
@@ -586,7 +586,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
 
   /** Tells the context's watches that no navigation is coming, so they present its current page again. */
   function expectNothing(id: string) {
-    (genesis.context(id) as ContextHandle & { [EXPECT_NOTHING]?: () => void })[EXPECT_NOTHING]?.();
+    (hacklet.context(id) as ContextHandle & { [EXPECT_NOTHING]?: () => void })[EXPECT_NOTHING]?.();
   }
 
   /** Ends `intent` when it is still the context's. */
@@ -649,7 +649,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     dispatch({ type: "user.done", id });
     // Declining a sign-in the first context needs at its own page leaves no applet page to return
     // to, so Done leaves the applet instead of doing nothing.
-    if (state === before && revealedNow() === id && state.contexts[id]?.pin === "auth") genesis.leave();
+    if (state === before && revealedNow() === id && state.contexts[id]?.pin === "auth") hacklet.leave();
     for (const listener of [...doneListeners]) listener(id);
   }
 
@@ -673,7 +673,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       else if (effect.type === "confirmLeave") {
         const leave = () => {
           dispatch({ type: "guard", guard: null });
-          if (!back(fromHost) && fromHost) genesis.leave();
+          if (!back(fromHost) && fromHost) hacklet.leave();
         };
         // Answer the host first; the prompt may take longer than the Back answer window.
         setTimeout(() => prompt(effect.message, leave), 0);
@@ -755,16 +755,16 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     }
     const ask = target.skipGuard === true ? (go: () => void) => { go(); } : guarded;
     if ("screen" in target) {
-      if (!table.screens.includes(target.screen)) throw new GenesisError("NOT_FOUND", `No screen ${target.screen}`);
+      if (!table.screens.includes(target.screen)) throw new HackletError("NOT_FOUND", `No screen ${target.screen}`);
       const screen: Screen = { key: screenKey(), id: target.screen, params: target.params ?? {} };
       ask(() => dispatch({ type: "navigate.screen", screen, mode: target.mode ?? "push" }));
       return;
     }
     const base = state.contexts[state.active]?.url ?? manifest.contexts[0].startUrl;
     let url: string;
-    try { url = new URL(target.url, base).href; } catch { throw new GenesisError("INVALID_ARGUMENT", `Not a URL: ${target.url}`); }
+    try { url = new URL(target.url, base).href; } catch { throw new HackletError("INVALID_ARGUMENT", `Not a URL: ${target.url}`); }
     const id = target.context ?? defaultContext(url);
-    if (!state.contexts[id]) throw new GenesisError("NOT_FOUND", `No context ${id}`);
+    if (!state.contexts[id]) throw new HackletError("NOT_FOUND", `No context ${id}`);
     const shown = state.contexts[id].url;
     const inPage = target.sameDocument ?? (limits.inPageNavigation === true && shown !== null && sameOrigin(shown, url) && navigationOf(url) === "inPage");
     // The context shows this page already: switch to it instead of adding a history entry.
@@ -832,7 +832,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
    * screen waits for data, also past the readiness deadline: a page that rests stops reading, so
    * the screen would never fill. A visit is held awake, at full speed, for at most
    * `HOLD_AWAKE_MAX_MS` in all, and `running` after that. Every other context runs as much as
-   * Genesis decides.
+   * Hacklet decides.
    */
   function holdLoading() {
     if (destroyed) return;
@@ -849,7 +849,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       }
       if (level === entry.level) continue;
       entry.hold?.();
-      entry.hold = level === null ? null : genesis.context(id).hold(level);
+      entry.hold = level === null ? null : hacklet.context(id).hold(level);
       entry.level = level;
     }
   }
@@ -858,7 +858,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   function update(id: string) {
     if (destroyed) return;
     const entry = tracked.get(id)!;
-    const context = genesis.context(id);
+    const context = hacklet.context(id);
     const { url } = context.state;
     const match = matchRoute(table, url);
     const route = match.kind === "route" ? routes.get(match.routeId)! : null;
@@ -920,7 +920,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   }
 
   function statusOf(id: string, entry: Tracked, route: RouterRoute | null, params: Readonly<Record<string, string>>): RouteStatus {
-    const context = genesis.context(id).state;
+    const context = hacklet.context(id).state;
     // A page that shows nothing about the account, such as a form, keeps the account already known.
     const known = options.account ? accountOf(entry) ?? account : undefined;
     const signedIn = known === undefined ? undefined : known !== false;
@@ -937,7 +937,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
     if (value.idle) return { ...base, status: "loading" };
     if (value.status === "error") return { ...base, status: "error", stale: value.stale, error: value.error };
     // After an in-page commit, a late read of the view being left is not the new route's.
-    const inPage = genesis.context(id).navigation?.sameDocument === true;
+    const inPage = hacklet.context(id).navigation?.sameDocument === true;
     if (value.status === "ready" && !value.stale && (value.bound || !inPage) && truthy(value)) return { ...base, status: "ready" };
     return { ...base, status: "loading", stale: value.stale && truthy(value) };
   }
@@ -968,12 +968,12 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
       for (const other of contextIds) if (other !== id && tracked.has(other)) update(other);
       return;
     }
-    const shown = genesis.website.state.shown;
+    const shown = hacklet.website.state.shown;
     // The reporting page already shows the new account; only its older copies go.
-    genesis.context(id).forget({ keepInputs: true });
+    hacklet.context(id).forget({ keepInputs: true });
     for (const other of contextIds) {
       if (other === id) continue;
-      const context = genesis.context(other);
+      const context = hacklet.context(other);
       if (other === shown) {
         context.forget();
         context.resync();
@@ -987,16 +987,16 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   // ---- Wiring -----------------------------------------------------------------------------------
 
   clocks();
-  stops.push(genesis.onResume(() => {
+  stops.push(hacklet.onResume(() => {
     resumed = true;
     clocks();
   }));
-  stops.push(genesis.onSuspend(() => {
+  stops.push(hacklet.onSuspend(() => {
     resumed = false;
     clocks();
   }));
   for (const id of contextIds) {
-    const context = genesis.context(id);
+    const context = hacklet.context(id);
     const entry: Tracked = { routeId: null, ready: null, stopReady: null, account: null, sent: "", status: null, gone: false, hold: null, level: null, held: null };
     tracked.set(id, entry);
     if (options.account) {
@@ -1052,20 +1052,20 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   }
 
   // View website from the menu names no context while the UI shows: the active one is meant.
-  stops.push(genesis.website.on("viewWebsite", id => viewWebsite(id ?? state.active)));
+  stops.push(hacklet.website.on("viewWebsite", id => viewWebsite(id ?? state.active)));
   // The person opened a link from outside the applet; it already restarted, so no guard asks.
-  stops.push(genesis.website.on("showContext", id => {
+  stops.push(hacklet.website.on("showContext", id => {
     restoredEntries.delete(id ?? state.active);
     dispatch({ type: "user.showContext", id: id ?? state.active });
   }));
-  stops.push(genesis.website.on("done", id => done(id ?? state.active)));
-  stops.push(genesis.onBack(() => back(true)));
+  stops.push(hacklet.website.on("done", id => done(id ?? state.active)));
+  stops.push(hacklet.onBack(() => back(true)));
   show();
 
   transition = { seq: 0, kind: "none", from: null, to: currentScreen() };
   followVisit(transition.to?.key ?? null);
   recordedRevealed = revealedNow();
-  genesis.setActiveContext(state.active);
+  hacklet.setActiveContext(state.active);
 
   const router: Router = {
     get state() { return state; },
@@ -1091,7 +1091,7 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
         dispatch({ type: "navigate.url", url: open.status.url, context: target, mode: open.kind, ...(open.inPage ? { sameDocument: true } : {}) });
         return;
       }
-      genesis.context(target).reload().catch(failed("reload"));
+      hacklet.context(target).reload().catch(failed("reload"));
     },
     viewWebsite: id => { viewWebsite(id ?? state.active); },
     done: id => { done(id ?? state.active); },
@@ -1131,9 +1131,9 @@ export function createRouter(genesis: Genesis, options: RouterOptions): Router {
   return router;
 }
 
-/** Reports a navigation the router started and Genesis refused; a retired applet needs no report. */
+/** Reports a navigation the router started and Hacklet refused; a retired applet needs no report. */
 const failed = (method: string) => (error: unknown) => {
-  if (!(error instanceof GenesisError && error.code === "RETIRED")) console.error(`Genesis router: ${method} failed`, error);
+  if (!(error instanceof HackletError && error.code === "RETIRED")) console.error(`Hacklet router: ${method} failed`, error);
 };
 
 interface Intent {
@@ -1205,7 +1205,7 @@ function savedSession(router: unknown) {
 }
 
 function missing(id: string): never {
-  throw new GenesisError("NOT_FOUND", `No context ${id}`);
+  throw new HackletError("NOT_FOUND", `No context ${id}`);
 }
 
 function absolute(url: string | null, base: string): string | null {

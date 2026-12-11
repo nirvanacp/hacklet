@@ -25,8 +25,8 @@ Speed comes from the shape of the applet, not from tuning at the end. Each rule 
 
 ### Start from kept data
 
-- Open the first screen's feeds, and the feeds of screens the person opens often, with `persist: true` in both the module's `feed()` and the data layer's `feedStore`, so a cold start draws the last copy before the website loads ([services and data](services-and-data.md#website-state-is-kept-by-genesis)).
-- Report the first frame with `cachedOrAfter(store)` from the scaffold's `src/data/index.ts`: the renderer calls `genesis.ready()` once the persisted copy is drawn or 150 ms have passed. Calling `ready()` earlier flashes a skeleton before the cached rows; waiting longer delays the first frame.
+- Open the first screen's feeds, and the feeds of screens the person opens often, with `persist: true` in both the module's `feed()` and the data layer's `feedStore`, so a cold start draws the last copy before the website loads ([services and data](services-and-data.md#website-state-is-kept-by-hacklet)).
+- Report the first frame with `cachedOrAfter(store)` from the scaffold's `src/data/index.ts`: the renderer calls `hacklet.ready()` once the persisted copy is drawn or 150 ms have passed. Calling `ready()` earlier flashes a skeleton before the cached rows; waiting longer delays the first frame.
 - Show kept data at once as `stale` on Back and on return to the applet; never put a skeleton over content the person has seen ([native feel](native-feel.md#stale-data-and-errors)).
 - Open a detail with what the list already knows, so its first frame is drawn content, not a skeleton ([navigation](navigation.md#opening-a-screen)).
 
@@ -46,7 +46,7 @@ The hidden page renders and runs scripts on the same phone. Every image it decod
 - Use one context. Declare every other context `"start": "lazy"`, so it starts only when first used ([navigation](navigation.md#lazy-contexts)).
 - Never keep a page busy to keep it warm: no polling with `read`, no timers that call the page, no watches that nothing on screen reads. Records arrive through feeds.
 - Hold a page (`useHold`) only while it does work alone, such as playing media, and release the hold the moment that work ends ([page modules](page-modules.md#how-a-covered-page-runs)).
-- Keep open watches at or below `genesis.limits.watchesMax − 5`; the router and the shell open their own.
+- Keep open watches at or below `hacklet.limits.watchesMax − 5`; the router and the shell open their own.
 
 ### Render narrowly
 
@@ -82,17 +82,17 @@ Load more is one bounded step per call ([interactions](interactions.md#loading-m
 - A cold open is: swipe the app from Recents, wait 30 s, tap its icon. Compare with the official app on the same phone, never clearing its data and never tapping a control that acts on the account. Scroll with `adb shell input swipe`.
 - Record the screen at 60 fps and step through the frames for pressed states, flashes and first rows (`ffmpeg -i run.mp4 -vf fps=60 frames/%04d.png`).
 - Memory comes from `adb shell dumpsys meminfo` (summed PSS of the app's processes), scrolling from `adb shell dumpsys gfxinfo <package> framestats` over scripted flings.
-- In a Genesis runtime checkout, `node android/tools/bench.mjs --device <serial> --applet <id> --scenario idle|cold|journey --seconds <n>` measures CPU, memory and the time to first data. Run it before and after any change that could affect speed.
+- In a Hacklet runtime checkout, `node android/tools/bench.mjs --device <serial> --applet <id> --scenario idle|cold|journey --seconds <n>` measures CPU, memory and the time to first data. Run it before and after any change that could affect speed.
 
 ## The debug log
 
-Turn the applet's debug log on in Genesis's Applet info (Troubleshooting, Debug log), walk the journeys, then read it from the developer build:
+Turn the applet's debug log on in Hacklet's Applet info (Troubleshooting, Debug log), walk the journeys, then read it from the developer build:
 
 ```sh
-adb -s <serial> exec-out run-as app.nirvana.genesis.dev cat files/logs/<applet-id>/log-0.jsonl
+adb -s <serial> exec-out run-as hacklet.nirvana.computer.dev cat files/logs/<applet-id>/log-0.jsonl
 ```
 
-Use `run-as app.nirvana.genesis` on a debug build of Genesis. Each line is one event. With the log off, nothing is recorded and nothing costs time.
+Use `run-as hacklet.nirvana.computer` on a debug build of Hacklet. Each line is one event. With the log off, nothing is recorded and nothing costs time.
 
 | Event | Fields | Read it for |
 | --- | --- | --- |
@@ -108,13 +108,13 @@ Use `run-as app.nirvana.genesis` on a debug build of Genesis. Each line is one e
 | `feed.trim`, `feed.parts` | record counts | A feed passed its `max` or size limit, or was sent in parts |
 | `net.drop` | `bytes`, `max` | A tapped body over 4 MiB was refused; one the engine refused leaves no line |
 | `error`, `rejection` | message and source | Uncaught errors in the UI or a page |
-| `app.*` | the applet's own fields | Events the applet writes with `genesis.debug(event, data)` |
+| `app.*` | the applet's own fields | Events the applet writes with `hacklet.debug(event, data)` |
 
 ## Common regressions
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| A skeleton flashes before cached rows on a cold start | `genesis.ready()` ran before the persisted copy was drawn, or the feed is not persisted | `persist` on both sides and `cachedOrAfter` |
+| A skeleton flashes before cached rows on a cold start | `hacklet.ready()` ran before the persisted copy was drawn, or the feed is not persisted | `persist` on both sides and `cachedOrAfter` |
 | `screen.shown` over 100 ms with a small `longMs` | The tap handler awaited a command or a read before `navigate` | `navigate` first; run the command after |
 | `screen.shown` with a large `longMs` | The destination renders a long list or computes in render | `VirtualList`, memo rows, move the computation into a `derived` store |
 | A detail opens as a skeleton although the list showed it | The destination reads only its own feed | Seed it from the list's record ([navigation](navigation.md#opening-a-screen)) |

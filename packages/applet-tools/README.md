@@ -1,17 +1,17 @@
 # @nirvanacp/applet-tools
 
-The command-line tools for Let applets. An applet is a phone app that runs in the Genesis Android app on top of a live website.
+The command-line tools for Hacklet applets. An applet is a phone app that runs in the Hacklet Android app on top of a live website.
 
 The tools do the whole cycle:
 
 - create an applet;
 - check and build it;
-- install it on a phone with Genesis;
+- install it on a phone with Hacklet;
 - copy sign-ins to the phone;
 - run its remote backend for testing;
 - publish and release it.
 
-The command is `let-applet`, also installed as `genesis-applet`. Both names run the same program.
+The command is `hacklet applet`.
 
 ## Install
 
@@ -26,9 +26,9 @@ A created applet lists the tools as an exact dev dependency. Inside its folder, 
 ```sh
 cd hn-reader
 npm install
-npm run check      # genesis-applet check .
-npm run build      # genesis-applet build .
-npx let-applet dev install . --device <serial>
+npm run check      # hacklet applet check .
+npm run build      # hacklet applet build .
+npx hacklet applet dev install . --device <serial>
 ```
 
 To add the tools to an existing project:
@@ -40,7 +40,7 @@ npm install --save-dev --save-exact @nirvanacp/applet-tools@0.5.0
 Requirements:
 
 - Node 24.15.0 or later.
-- For device commands: `adb` from the Android SDK platform tools, and a phone with a debuggable Genesis. That is the Genesis Dev build (`app.nirvana.genesis.dev`, the `-developer.apk` on the Genesis releases page) or a debug build.
+- For device commands: `adb` from the Android SDK platform tools, and a phone with a debuggable Hacklet. That is the Hacklet Dev build (`hacklet.nirvana.computer.dev`, the `-developer.apk` on the Hacklet releases page) or a debug build.
 - For `service`: `openssl`.
 
 ## Quick start
@@ -51,11 +51,11 @@ cd hn-reader && npm install
 npm run check
 npm run build
 adb devices                                   # find the serial
-npx let-applet dev install . --device <serial> --application app.nirvana.genesis.dev
-npx let-applet dev status hn-reader --device <serial> --application app.nirvana.genesis.dev
+npx hacklet applet dev install . --device <serial> --application hacklet.nirvana.computer.dev
+npx hacklet applet dev status hn-reader --device <serial> --application hacklet.nirvana.computer.dev
 ```
 
-`dev install` writes the build into Genesis's private folder through `adb run-as`, then opens Genesis, which imports it and writes a receipt. The applet then shows in Genesis's applet list.
+`dev install` writes the build into Hacklet's private folder through `adb run-as`, then opens Hacklet, which imports it and writes a receipt. The applet then shows in Hacklet's applet list.
 
 ## Commands
 
@@ -64,13 +64,13 @@ Every command accepts `--json`, which prints the result as JSON. Device commands
 | Flag | Meaning |
 | --- | --- |
 | `--device <serial>` | The adb serial, as `adb devices` prints it. Required |
-| `--application <id>` | The Genesis package. Default: `$GENESIS_APPLICATION_ID`, or `app.nirvana.genesis`. Use `app.nirvana.genesis.dev` for Genesis Dev |
-| `--adb <path>` | The adb program. Default: `$GENESIS_ADB`, then adb in `$ANDROID_HOME`, `$ANDROID_SDK_ROOT`, `~/Library/Android/sdk` or `~/Android/Sdk`, then `adb` on `PATH` |
+| `--application <id>` | The Hacklet package. Default: `$HACKLET_APPLICATION_ID`, or `hacklet.nirvana.computer`. Use `hacklet.nirvana.computer.dev` for Hacklet Dev |
+| `--adb <path>` | The adb program. Default: `$HACKLET_ADB`, then adb in `$ANDROID_HOME`, `$ANDROID_SDK_ROOT`, `~/Library/Android/sdk` or `~/Android/Sdk`, then `adb` on `PATH` |
 
 ### create
 
 ```
-let-applet create <directory> --origin <https://host> [--id <id>] [--name <name>]
+hacklet applet create <directory> --origin <https://host> [--id <id>] [--name <name>]
   [--template react|vanilla] [--kind web] [--language typescript|javascript] [--ci]
 ```
 
@@ -78,11 +78,11 @@ let-applet create <directory> --origin <https://host> [--id <id>] [--name <name>
 | --- | --- | --- |
 | `--origin` | required | The website, an exact `https://host` origin |
 | `--id` | the directory name | The applet id: `a-z`, `0-9` and `-` |
-| `--name` | the host name | The name shown in Genesis |
+| `--name` | the host name | The name shown in Hacklet |
 | `--template` | `react` | `react` or `vanilla` (no UI framework) |
 | `--kind` | `web` | The UI kind; only `web` is implemented |
 | `--language` | `typescript` | `typescript` or `javascript` (the same sources without types and without `tsconfig.json`) |
-| `--ci` | off | Also writes GitHub workflows that check every push and release tags, pinned to the Let release these tools come from |
+| `--ci` | off | Also writes GitHub workflows that check every push and release tags, pinned to the Hacklet release these tools come from |
 
 It writes:
 
@@ -104,7 +104,7 @@ It writes:
 ### check
 
 ```
-let-applet check <directory> [--servelets <directory>]
+hacklet applet check <directory> [--servelets <directory>]
 ```
 
 Checks an applet without building it. In order, it:
@@ -113,7 +113,7 @@ Checks an applet without building it. In order, it:
 2. Compares the applet with the tools (below), and fails with `APPLET_INCOMPATIBLE` on a difference.
 3. Runs the type check: `build.check`, or `tsc` when `tsconfig.json` exists.
 4. Bundles the page module named by `build.page` with esbuild and imports it in Node, which checks its readers and commands.
-5. For each local service, runs `let-servelet check` on its servelet.
+5. For each local service, runs `hacklet servelet check` on its servelet.
 
 It fails with `DATA_LAYER_INVALID` when a file under `src/data`, `src/shared` or `src/page` imports a UI framework (React, Preact, Vue, Svelte, Solid, Lit, Angular and others, or `@nirvanacp/sdk/react`) or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`): these folders are the data layer every renderer reads.
 
@@ -124,7 +124,7 @@ Check and build run the applet's own code in Node. This is not a sandbox: check 
 ### build
 
 ```
-let-applet build <directory> [--out <directory>] [--debug] [--servelets <directory>]
+hacklet applet build <directory> [--out <directory>] [--debug] [--servelets <directory>]
 ```
 
 Runs the same checks, then builds into `--out` (default `<directory>/dist`):
@@ -133,30 +133,30 @@ Runs the same checks, then builds into `--out` (default `<directory>/dist`):
 | --- | --- |
 | `revision/` | `bundle.json`, `index.html`, `page.js` and the UI's other files |
 | `revision/servelets/<serviceId>/` | `servelet.wasm` and `servelet.json` for each local service |
-| `applet-<id>.bundle.json` | The import file that `dev install` sends and that Genesis can import |
+| `applet-<id>.bundle.json` | The import file that `dev install` sends and that Hacklet can import |
 
-The UI is built by `build.foreground.command` in `build.foreground.dir`, for any framework, or by esbuild from `build.foreground.entry`. `--debug` defines `__GENESIS_DEBUG__` in the esbuild outputs. The bundle records the compatibility versions it was built for.
+The UI is built by `build.foreground.command` in `build.foreground.dir`, for any framework, or by esbuild from `build.foreground.entry`. `--debug` defines `__HACKLET_DEBUG__` in the esbuild outputs. The bundle records the compatibility versions it was built for.
 
 A local service names a servelet by id. The tools look for it in `--servelets`, then `$LET_SERVELETS_DIR`, then the `servelets/` folder of the nearest ancestor directory.
 
 ### dev install
 
 ```
-let-applet dev install <directory> --device <serial>
+hacklet applet dev install <directory> --device <serial>
 ```
 
-Installs an applet folder (its `dist/`) or a build folder on the phone, and waits up to 15 seconds for Genesis's receipt. It prints the applet id, its status and its revision.
+Installs an applet folder (its `dist/`) or a build folder on the phone, and waits up to 15 seconds for Hacklet's receipt. It prints the applet id, its status and its revision.
 
 It fails with:
 
-- `PACKAGE_REJECTED` when Genesis refuses the bundle;
-- `APPLET_INCOMPATIBLE` when Genesis lists the applet as incompatible, with each mismatched version (applet → device);
-- `UNKNOWN_STATUS` when no receipt comes. Open Genesis on the phone, then run `dev status`.
+- `PACKAGE_REJECTED` when Hacklet refuses the bundle;
+- `APPLET_INCOMPATIBLE` when Hacklet lists the applet as incompatible, with each mismatched version (applet → device);
+- `UNKNOWN_STATUS` when no receipt comes. Open Hacklet on the phone, then run `dev status`.
 
 ### dev status
 
 ```
-let-applet dev status [<applet-id>] --device <serial>
+hacklet applet dev status [<applet-id>] --device <serial>
 ```
 
 Lists the installed applets with their name, revision and status. When the status is not `current`, it adds the direction (`newer`, `outdated` or `mixed`) and each mismatched version, applet against device. With an applet id, it also prints the last import receipt.
@@ -164,43 +164,43 @@ Lists the installed applets with their name, revision and status. When the statu
 ### dev cookies
 
 ```
-let-applet dev cookies <directory> --device <serial> [--port 9222]
+hacklet applet dev cookies <directory> --device <serial> [--port 9222]
 ```
 
-Copies the cookies of the applet's websites from a desktop Chrome to Genesis on the phone, so you test signed in without typing passwords on the phone.
+Copies the cookies of the applet's websites from a desktop Chrome to Hacklet on the phone, so you test signed in without typing passwords on the phone.
 
 1. Start Chrome with `--remote-debugging-port=9222`.
 2. Sign in to the website there.
 3. Run the command.
 
-Only cookies of the applet's hosts and their parent domains are sent, and expired and partitioned cookies stay behind. The command prints counts per domain, never names or values. Websites already open in the applet need Reload from the Genesis menu.
+Only cookies of the applet's hosts and their parent domains are sent, and expired and partitioned cookies stay behind. The command prints counts per domain, never names or values. Websites already open in the applet need Reload from the Hacklet menu.
 
-The import goes into Android WebView's sign-ins. It needs a debuggable Genesis, and does not reach applets that use GeckoView.
+The import goes into Android WebView's sign-ins. It needs a debuggable Hacklet, and does not reach applets that use GeckoView.
 
 ### service
 
 ```
-let-applet service start|status|stop <directory> --local [--service-file <path>]
-let-applet service start|status|stop|provision <directory> --device <serial> [--service-file <path>]
+hacklet applet service start|status|stop <directory> --local [--service-file <path>]
+hacklet applet service start|status|stop|provision <directory> --device <serial> [--service-file <path>]
 ```
 
 Runs an applet's remote backend, a Node server, on your computer for testing.
 
 | Action | What it does |
 | --- | --- |
-| `start` | Creates a private token and a self-signed certificate, starts the service's `entry` with Node, and waits up to 15 s for its health path to answer `{ "ready": true }`. With `--device`, it also forwards the port with `adb reverse` and gives Genesis the origin, token and certificate |
+| `start` | Creates a private token and a self-signed certificate, starts the service's `entry` with Node, and waits up to 15 s for its health path to answer `{ "ready": true }`. With `--device`, it also forwards the port with `adb reverse` and gives Hacklet the origin, token and certificate |
 | `status` | Whether the started process is running |
 | `stop` | Stops it. Its data stays |
-| `provision` | Gives Genesis a remote service you run yourself: set `GENESIS_SERVICE_ORIGIN` and `GENESIS_SERVICE_TOKEN_FILE` |
+| `provision` | Gives Hacklet a remote service you run yourself: set `HACKLET_SERVICE_ORIGIN` and `HACKLET_SERVICE_TOKEN_FILE` |
 
-The service config is `backend/service.json` by default, or `--service-file`. State lives in `$GENESIS_SERVICE_STATE_ROOT` or `~/.local/share/genesis/services`, under the applet and service ids. The token must be 32 to 4096 printable ASCII characters.
+The service config is `backend/service.json` by default, or `--service-file`. State lives in `$HACKLET_SERVICE_STATE_ROOT` or `~/.local/share/hacklet/services`, under the applet and service ids. The token must be 32 to 4096 printable ASCII characters.
 
-A local service is a servelet, which Genesis runs on the phone. For it the command prints "This applet's services run on the phone; nothing to start."
+A local service is a servelet, which Hacklet runs on the phone. For it the command prints "This applet's services run on the phone; nothing to start."
 
 ### kit export
 
 ```
-let-applet kit export --out <directory>
+hacklet applet kit export --out <directory>
 ```
 
 Writes the guidance kit for this tools version: the applet and servelet guides, their templates, and `kit.json` with the framework version and compatibility table.
@@ -208,7 +208,7 @@ Writes the guidance kit for this tools version: the applet and servelet guides, 
 ### applets
 
 ```
-let-applet applets [<repository>]
+hacklet applet applets [<repository>]
 ```
 
 Lists the applets of a repository with their versions, published builds and release tags. An `applet.json` at the root makes a single-applet repository. Otherwise, each immediate subfolder with an `applet.json` is one applet.
@@ -216,14 +216,14 @@ Lists the applets of a repository with their versions, published builds and rele
 ### publish
 
 ```
-let-applet publish <directory> [--verify] [--servelets <directory>]
+hacklet applet publish <directory> [--verify] [--servelets <directory>]
 ```
 
 Writes `published/applet-<id>.bundle.json` and its `.release.json`, a record of the version, the sources, the tools and the Node version. `--verify` rebuilds and fails with `PUBLISH_MISMATCH` when the result differs from what is published.
 
 It needs:
 
-- tools and SDK installed with npm (`npm ci`), run with `npx let-applet`;
+- tools and SDK installed with npm (`npm ci`), run with `npx hacklet applet`;
 - a committed `package-lock.json` at the repository root;
 - a semantic version in `package.json`;
 - exact dependency versions.
@@ -233,17 +233,17 @@ Raise the version with `npm version patch --no-git-tag-version`.
 ### release
 
 ```
-let-applet release <directory> [--dry-run] [--servelets <directory>]
+hacklet applet release <directory> [--dry-run] [--servelets <directory>]
 ```
 
-Tags the published version: `v<version>`, or `<id>/v<version>` in a multi-applet repository. It needs a clean repository and never pushes. The release workflow from the Let templates creates the tag itself when the version reaches `main`, so in a repository that uses it, run `release --dry-run` to check a release before merging and push no tag.
+Tags the published version: `v<version>`, or `<id>/v<version>` in a multi-applet repository. It needs a clean repository and never pushes. The release workflow from the Hacklet templates creates the tag itself when the version reaches `main`, so in a repository that uses it, run `release --dry-run` to check a release before merging and push no tag.
 
 ### ci
 
 ```
-let-applet ci plan [--source <repository>] [--tag <tag>]
-let-applet ci verify --path <applet> [--source <repository>] [--servelets <directory>]
-let-applet ci assets --path <applet> --out <directory> --repository-id <n> --repository <owner/name>
+hacklet applet ci plan [--source <repository>] [--tag <tag>]
+hacklet applet ci verify --path <applet> [--source <repository>] [--servelets <directory>]
+hacklet applet ci assets --path <applet> --out <directory> --repository-id <n> --repository <owner/name>
   --commit <sha> --tag <tag> --run <url> [--source <repository>]
 ```
 
@@ -262,9 +262,9 @@ The steps of the workflows that `create --ci` writes. `--source` defaults to the
 - `applet.json`'s `schemaVersion` must be the tools' manifest schema;
 - the `@nirvanacp/sdk` version in `package.json`, and the one installed in `node_modules`, must both be the tools' version.
 
-On a difference they fail with `APPLET_INCOMPATIBLE` and say what to change. Genesis makes its own check when it imports or loads a bundle. It compares the bundle's format, manifest schema, protocol and page control API versions with its own.
+On a difference they fail with `APPLET_INCOMPATIBLE` and say what to change. Hacklet makes its own check when it imports or loads a bundle. It compares the bundle's format, manifest schema, protocol and page control API versions with its own.
 
-The tools, the SDK and the guidance kit share one version. Version 0.5.0 builds bundles for Genesis 0.5.0.
+The tools, the SDK and the guidance kit share one version. Version 0.5.0 builds bundles for Hacklet 0.5.0.
 
 ## Errors and exit codes
 
@@ -276,7 +276,7 @@ Errors print as `CODE: message`, or as JSON with `--json`. A usage error exits w
 | `INVALID_ARGUMENT` | A flag value is not valid |
 | `INVALID_MANIFEST` | `applet.json` is not valid |
 | `INVALID_PACKAGE` | `package.json` is missing or not valid |
-| `APPLET_INCOMPATIBLE` | The applet and the tools, or the applet and Genesis, differ in version |
+| `APPLET_INCOMPATIBLE` | The applet and the tools, or the applet and Hacklet, differ in version |
 | `PAGE_MODULE_INVALID` | The page module failed to bundle, import or validate |
 | `DATA_LAYER_INVALID` | A file under `src/data`, `src/shared` or `src/page` imports a UI framework or is a component file |
 | `NOT_IMPLEMENTED` | A `create` choice that is not implemented |
@@ -284,12 +284,12 @@ Errors print as `CODE: message`, or as JSON with `--json`. A usage error exits w
 | `DEVICE_UNAVAILABLE` | The device is not connected and authorized, or adb failed |
 | `ADB_NOT_FOUND` | adb was not found |
 | `INVALID_APPLICATION` | `--application` is not a package name |
-| `HOST_NOT_DEBUGGABLE` | Genesis on the device is not debuggable |
-| `PACKAGE_REJECTED` | Genesis refused the bundle |
-| `UNKNOWN_STATUS` | No receipt came; open Genesis, then run `dev status` |
+| `HOST_NOT_DEBUGGABLE` | Hacklet on the device is not debuggable |
+| `PACKAGE_REJECTED` | Hacklet refused the bundle |
+| `UNKNOWN_STATUS` | No receipt came; open Hacklet, then run `dev status` |
 | `BROWSER_UNAVAILABLE`, `BROWSER_TIMEOUT`, `BROWSER_FAILED` | Chrome's debugging port did not answer |
 | `NO_COOKIES` | The browser has no cookies for the applet's hosts |
-| `COOKIES_REJECTED` | Genesis refused the cookies |
+| `COOKIES_REJECTED` | Hacklet refused the cookies |
 | `SERVICE_DECLARATION_REQUIRED` | No service config |
 | `SERVICE_PROCESS`, `PORT_OCCUPIED`, `PROCESS_IDENTITY_MISMATCH`, `SERVICE_STOP_TIMEOUT`, `SERVICE_HEALTH_FAILED` | Starting or stopping the backend failed |
 | `INVALID_SERVICE_ORIGIN`, `INVALID_CREDENTIAL`, `CREDENTIAL_REQUIRED`, `SERVICE_REJECTED` | Provisioning failed |
@@ -313,7 +313,7 @@ The package also exports the commands as functions, for scripts:
 | `publishApplet`, `releaseRecord`, `releaseApplet`, `listRepository` | `publish`, the release record, `release` and `applets` |
 | `listApplets(directory)`, `findRepository(directory)`, `tagFor(layout, id, version)`, `tagsFor(root, layout, id)` | Repository layout and tags |
 | `appletCompat`, `bundleCompat`, `requireCompatible`, `TOOLS_TABLE`, `TOOLS_VERSION` | The version checks |
-| `Device` | One debuggable Genesis on one adb device |
+| `Device` | One debuggable Hacklet on one adb device |
 | `readApplet`, `requireValue`, `safePath`, `sha256` | Helpers |
 
 ## Licence

@@ -40,14 +40,14 @@ Nothing else is public. The page module and the data layer (`src/page`, `src/sha
 | `contexts` | One to three website sessions, each `{ id, startUrl, start? }` with `startUrl` on a declared origin. The first context is active at launch. Each context keeps its own history. `start: "lazy"` starts a context's page the first time the applet uses it, instead of at launch; the first context cannot be lazy. Use one context by default (see [navigation](navigation.md#lazy-contexts)). |
 | `capabilities.storage` | Enables document storage for this applet. |
 | `capabilities.services` | HTTPS backends. `config` points at the service file that the tools use (see [services and data](services-and-data.md)). |
-| `capabilities.notifications` | Optional. `{}` lets the UI notify the user with `genesis.notifications.post`. Adding `service` (a declared service id) and `path` (starting with one `/`) also has the shell ask that service for news in the background, about every `intervalMinutes` (an integer from 15 to 1440, default 60). `service` and `path` go together. See [notifications](services-and-data.md#notifications). |
+| `capabilities.notifications` | Optional. `{}` lets the UI notify the user with `hacklet.notifications.post`. Adding `service` (a declared service id) and `path` (starting with one `/`) also has the shell ask that service for news in the background, about every `intervalMinutes` (an integer from 15 to 1440, default 60). `service` and `path` go together. See [notifications](services-and-data.md#notifications). |
 | `shell.accent` | `#rrggbb` brand color. The shell fills the applet's home-screen shortcut and Recents icon with it, and draws the first letter of `name` on it when there is no `shell.icon`. |
 | `shell.icon` | Optional. A PNG under `assets/` (`assets/icon.png`), square, 192 to 1024 px on a side and at most 256 KiB. Use original artwork the applet may use, not the website's logo copied from its pages. The launcher, launch splash, home-screen shortcut and Recents card show it; the shell places it inside the adaptive icon's safe zone on the accent color, so keep the art's own background transparent or matching. `check` fails at `/shell/icon` when the file is missing, not a PNG, not square or out of range. |
 | `build.foreground` | `{ entry }`, a source file the tool bundles with esbuild, or `{ command, dir }`, a command that writes the built UI into `dir`. See [frameworks](frameworks.md). |
 | `build.page` | Optional. The page module file, bundled into `page.js` with the page agent. |
 | `build.check` | Optional. A type check command that replaces `tsc -p tsconfig.json --noEmit`. |
 
-The `build` section stays out of the bundled manifest. Routes and screens are code (see [`@nirvanacp/sdk/router`](#nirvanacpsdkrouter)). A manifest that still has `routes`, `foreground.screens` or `adapter` fails with one message that says where each moved. Unknown fields are errors. `genesis-applet check` reports each error with a JSON pointer such as `/contexts/1/startUrl`.
+The `build` section stays out of the bundled manifest. Routes and screens are code (see [`@nirvanacp/sdk/router`](#nirvanacpsdkrouter)). A manifest that still has `routes`, `foreground.screens` or `adapter` fails with one message that says where each moved. Unknown fields are errors. `hacklet applet check` reports each error with a JSON pointer such as `/contexts/1/startUrl`.
 
 ## `@nirvanacp/sdk`
 
@@ -55,36 +55,36 @@ The `build` section stays out of the bundled manifest. Routes and screens are co
 
 | Export | Signature | Purpose |
 | --- | --- | --- |
-| `connect` | `connect(options?: ConnectOptions): Promise<Genesis>` | Connects the UI document to Genesis. Rejects with `PROTOCOL_MISMATCH` when Genesis speaks another protocol. |
+| `connect` | `connect(options?: ConnectOptions): Promise<Hacklet>` | Connects the UI document to Hacklet. Rejects with `PROTOCOL_MISMATCH` when Hacklet speaks another protocol. |
 | `ConnectOptions` | `{ transport?: Transport; url?: string }` | The WebView bridge and `location.href` by default. |
-| `Genesis` | interface | The connected applet, described below. |
+| `Hacklet` | interface | The connected applet, described below. |
 | `openSession` | `openSession(transport: Transport, url: string): Promise<Session>` | The raw message session under `connect`, for tools and tests. |
 | `Session` | interface | `bound`, `retired`, `request(method, params?, options?)` and `on(name, handler)`. |
-| `webViewTransport` | `webViewTransport(bridge?): Transport` | The transport over the bridge that Genesis installs in the UI WebView. Throws `NOT_READY` outside Genesis. |
+| `webViewTransport` | `webViewTransport(bridge?): Transport` | The transport over the bridge that Hacklet installs in the UI WebView. Throws `NOT_READY` outside Hacklet. |
 | `Transport` | `{ send(text); onMessage(listener); close() }` | A message channel. Implement it to run the client against something other than the WebView. |
 
 ```ts
 import { connect } from "@nirvanacp/sdk";
 
-const genesis = await connect();
-document.getElementById("root")!.textContent = genesis.manifest.name;
-genesis.ready();
+const hacklet = await connect();
+document.getElementById("root")!.textContent = hacklet.manifest.name;
+hacklet.ready();
 ```
 
-`Genesis` has these members:
+`Hacklet` has these members:
 
 | Member | Purpose |
 | --- | --- |
 | `appletId`, `revision`, `manifest`, `limits`, `compat` | The installed applet, its bundled manifest, the host's limits and its compatibility values. |
 | `contextIds` | The declared context ids, in manifest order. |
 | `context(id?)` | The `ContextHandle` of a context, the first one by default. |
-| `forgetCached(contextId?)` | Forgets the page values Genesis kept to show before a page reads, in memory and on the phone, of one context or every context. `ContextHandle.forget` does it for its context too. |
+| `forgetCached(contextId?)` | Forgets the page values Hacklet kept to show before a page reads, in memory and on the phone, of one context or every context. `ContextHandle.forget` does it for its context too. |
 | `entities` | `EntityStore` | The records that watches with `entity` filed, from every context: `get(kind, key)`, `subscribe(kind, key, listener)`, `put(kind, key, record, at)` and `clear()`. A newer `at` (the value's `updatedAt`) wins. It is in memory only and keeps `ENTITIES_MAX` (2000) entries, dropping the ones put least recently. `ContextHandle.forget` clears it. |
-| `setActiveContext(id)` | Tells Genesis which context the applet shows now, so it never discards that context's page and restores it when it was discarded. The router calls it; an applet without the router calls it once at start, for the context it shows first, and again on each switch, because until then Genesis may discard any idle page, the shown one included. Sent only where `limits.discard` is true, and only when it changed. When Genesis discards an idle context's page, the context becomes unbound and loading, and its watches keep their data, `stale`, until the restored page reads (see [protocol](protocol.md#activity)). |
+| `setActiveContext(id)` | Tells Hacklet which context the applet shows now, so it never discards that context's page and restores it when it was discarded. The router calls it; an applet without the router calls it once at start, for the context it shows first, and again on each switch, because until then Hacklet may discard any idle page, the shown one included. Sent only where `limits.discard` is true, and only when it changed. When Hacklet discards an idle context's page, the context becomes unbound and loading, and its watches keep their data, `stale`, until the restored page reads (see [protocol](protocol.md#activity)). |
 | `website` | Shows and hides a context's website (see [Website](#website)). |
-| `onBack(handler)` | Handles Android Back. The newest handler runs first, and the first that returns `true` consumes Back. When none does, Genesis leaves the applet. Handlers answer at once. |
+| `onBack(handler)` | Handles Android Back. The newest handler runs first, and the first that returns `true` consumes Back. When none does, Hacklet leaves the applet. Handlers answer at once. |
 | `leave()` | Leaves the applet, after a consumed Back that asked the person first. |
-| `saved`, `save({ router?, app? })` | State kept when Genesis recreates the UI. `save` replaces each key given, debounced by 500 ms. |
+| `saved`, `save({ router?, app? })` | State kept when Hacklet recreates the UI. `save` replaces each key given, debounced by 500 ms. |
 | `storage` | Document storage (`Storage`). |
 | `services.request(serviceId, path, { method?, body? })` | Calls a declared backend service. |
 | `notifications.post(input)` | Notifies the user (see [Notifications](#notifications)). |
@@ -100,7 +100,7 @@ genesis.ready();
 
 ### Contexts
 
-`genesis.context(id)` returns a `ContextHandle`. [Page modules](page-modules.md#reads) explains reads and watches, and [interactions](interactions.md#input) explains inputs, evidence and their results.
+`hacklet.context(id)` returns a `ContextHandle`. [Page modules](page-modules.md#reads) explains reads and watches, and [interactions](interactions.md#input) explains inputs, evidence and their results.
 
 | Export | Purpose |
 | --- | --- |
@@ -111,7 +111,7 @@ genesis.ready();
 | `Expect` | `{ url?, notUrl?, read? }`, which judges the page an input leads to. |
 | `PendingInput` | `{ op, args }` of an input that has not settled. |
 | `Watch` | `{ id, get(), subscribe(listener), resync(), close() }`. |
-| `WatchOptions` | `{ when?: UrlGuard[]; persist?: boolean; entity?: EntitySpec }`. With `when`, a value watch reads only on matching URLs; a feed watch ignores it. With `persist`, Genesis also keeps its last value on the phone for up to 7 days, to show on the next start. Both are part of the watch's specification. With `entity` (`{ kind, key? }`), each record the watch presents or receives, bound or not, is filed in `genesis.entities` under `kind` and its record key, or the value of its field `key`; a `one` read is filed only with `key`. |
+| `WatchOptions` | `{ when?: UrlGuard[]; persist?: boolean; entity?: EntitySpec }`. With `when`, a value watch reads only on matching URLs; a feed watch ignores it. With `persist`, Hacklet also keeps its last value on the phone for up to 7 days, to show on the next start. Both are part of the watch's specification. With `entity` (`{ kind, key? }`), each record the watch presents or receives, bound or not, is filed in `hacklet.entities` under `kind` and its record key, or the value of its field `key`; a `one` read is filed only with `key`. |
 
 | `ContextHandle` member | Signature |
 | --- | --- |
@@ -128,17 +128,17 @@ genesis.ready();
 
 `resync()` asks every open watch of the context for a fresh snapshot. `forget()` drops the copies the watches kept of earlier history entries, and every entity, so none shows after the account changed; with `current: true` it also clears the data shown now. It settles the context's pending inputs as `unknown` with `CONTEXT_REPLACED`, unless `keepInputs` is true. The router calls both when the account changes.
 
-A watch Genesis refuses to open, such as one past `limits.watchesMax` (`QUOTA_EXCEEDED`), turns `error` with that code, never staying `loading`; with the debug log on it writes an `error` line naming the watch. Each navigation of the context asks again, so a watch refused while too many were open opens once others close. Close the watches a screen no longer shows: an applet keeps its open watches under `watchesMax` per context, the router's own ready and account watches included.
+A watch Hacklet refuses to open, such as one past `limits.watchesMax` (`QUOTA_EXCEEDED`), turns `error` with that code, never staying `loading`; with the debug log on it writes an `error` line naming the watch. Each navigation of the context asks again, so a watch refused while too many were open opens once others close. Close the watches a screen no longer shows: an applet keeps its open watches under `watchesMax` per context, the router's own ready and account watches included.
 
 A closed watch keeps its copies: the context keeps up to 32 closed watches, dropping the one closed longest ago. Opening the same id with the same specification again shows the kept data at once, marked `stale` with `status: "loading"`, until the page sends a snapshot.
 
-`navigate`, `back`, `forward` and `reload` reject with a `GenesisError` when Genesis refuses them, such as a URL outside the declared origins or a retired context. `sameDocument: true` first offers a same-origin URL to the website's own router with `pushState` (or `replaceState`) and a `popstate` event, and loads the URL when the page does not change within one second (see [navigation](navigation.md#one-history-per-context)). Inputs resolve to an `ActionResult` and never reject for a page failure. Reads reject with a `GenesisError`. `at: { x?, y? }` puts a tap, mouse click or long press at a point inside the target, as fractions 0 to 1 of its box (default 0.5, the centre); `click` takes it only with `gesture: "tap"`, `gesture: "mouse"` or `input: "trusted"` (see [Page control](interactions.md#input)). Only `click` (a single tap), `hover`, `unhover`, `type` and `press` take `input: "trusted"`. It needs `limits.trustedInput`, and a context whose website is shown refuses it with `INPUT_UNAVAILABLE`. A trusted tap, key or text is accepted only from a call whose operation is `click`, `longPress`, `fill`, `type`, `press`, `select`, `check`, `submit`, `attachFiles`, `run` or `invoke`; from any other call it fails with `INPUT_UNAVAILABLE`. Trusted hover works from any call. One call sends trusted input at most 64 times, hover included, and the next one fails with `INPUT_UNAVAILABLE`. Input calls spend the context's input budget (`limits.inputBurst`, `limits.inputRefillMs`); one over it is `failed` with `RATE_LIMITED` and never reaches the page.
+`navigate`, `back`, `forward` and `reload` reject with a `HackletError` when Hacklet refuses them, such as a URL outside the declared origins or a retired context. `sameDocument: true` first offers a same-origin URL to the website's own router with `pushState` (or `replaceState`) and a `popstate` event, and loads the URL when the page does not change within one second (see [navigation](navigation.md#one-history-per-context)). Inputs resolve to an `ActionResult` and never reject for a page failure. Reads reject with a `HackletError`. `at: { x?, y? }` puts a tap, mouse click or long press at a point inside the target, as fractions 0 to 1 of its box (default 0.5, the centre); `click` takes it only with `gesture: "tap"`, `gesture: "mouse"` or `input: "trusted"` (see [Page control](interactions.md#input)). Only `click` (a single tap), `hover`, `unhover`, `type` and `press` take `input: "trusted"`. It needs `limits.trustedInput`, and a context whose website is shown refuses it with `INPUT_UNAVAILABLE`. A trusted tap, key or text is accepted only from a call whose operation is `click`, `longPress`, `fill`, `type`, `press`, `select`, `check`, `submit`, `attachFiles`, `run` or `invoke`; from any other call it fails with `INPUT_UNAVAILABLE`. Trusted hover works from any call. One call sends trusted input at most 64 times, hover included, and the next one fails with `INPUT_UNAVAILABLE`. Input calls spend the context's input budget (`limits.inputBurst`, `limits.inputRefillMs`); one over it is `failed` with `RATE_LIMITED` and never reaches the page.
 
 ```ts
 import { connect, css, field } from "@nirvanacp/sdk";
 
-const genesis = await connect();
-const context = genesis.context("primary");
+const hacklet = await connect();
+const context = hacklet.context("primary");
 // The page module publishes the feed "stories" from its start.
 const stories = context.watch<unknown, { title: string; link: string }>("stories", { reader: "stories" }, { persist: true });
 stories.subscribe(() => {
@@ -153,7 +153,7 @@ if (result.outcome !== "observed") console.warn(result.code, result.message);
 
 | Export | Signature | Purpose |
 | --- | --- | --- |
-| `WatchValue` | interface | `{ status, idle, stale, value, order, records, error, truncated, complete, view, updatedAt, bound }`. `bound` is true when the value was read from the page the context is on or is going to; it is false for kept copies, values kept on the phone and while nothing has been read. From `navigate`, `back` or `forward` until the next page commits, a read of the page being left is never presented, also for a watch opened meanwhile, such as the next screen's. `value` holds a `one` or `value` read, and `order` and `records` hold a list. `complete` is `false` while a list's "more" link is present. `updatedAt` is when the data last changed, in epoch milliseconds. A value Genesis kept from an earlier visit shows at once as `ready` and `stale`, with its `updatedAt`, until the page's own snapshot. |
+| `WatchValue` | interface | `{ status, idle, stale, value, order, records, error, truncated, complete, view, updatedAt, bound }`. `bound` is true when the value was read from the page the context is on or is going to; it is false for kept copies, values kept on the phone and while nothing has been read. From `navigate`, `back` or `forward` until the next page commits, a read of the page being left is never presented, also for a watch opened meanwhile, such as the next screen's. `value` holds a `one` or `value` read, and `order` and `records` hold a list. `complete` is `false` while a list's "more" link is present. `updatedAt` is when the data last changed, in epoch milliseconds. A value Hacklet kept from an earlier visit shows at once as `ready` and `stale`, with its `updatedAt`, until the page's own snapshot. |
 | `createWatchStore` | `createWatchStore({ historyEntriesMax, emptyHoldMs? }): WatchStore` | The client side of one watch stream. `ContextHandle.watch` uses it, and a custom transport or test can too. `emptyHoldMs` is how long stale data (a kept value, a history copy after Back, the last data during a reload) stays on show after the page's own read came back empty; a context passes `limits.documentReadyMs`. `expect(url, index?)` tells the store the context is going to `url` (the history entry `index` for Back and Forward), so it shows that entry's kept copy or an empty `loading` value at once; `expect(null)` shows the current page's value again. `ContextHandle.navigate`, `back` and `forward` call it. |
 | `WatchStore` | interface | `get`, `subscribe`, `emit`, `navigated`, `gone` and the other entry points of a stream. |
 | `EmitResult` | `"applied" \| "ignored" \| "resync"` | What `WatchStore.emit` did with a message. |
@@ -181,7 +181,7 @@ A locator's `options` take the other locator fields `within`, `has`, `nth`, `fra
 
 | Export | Purpose |
 | --- | --- |
-| `Website` | `genesis.website`, with `state`, `show(contextId)`, `hide()`, `subscribe(listener)` and `on(event, listener)`. |
+| `Website` | `hacklet.website`, with `state`, `show(contextId)`, `hide()`, `subscribe(listener)` and `on(event, listener)`. |
 | `WebsiteState` | `{ shown: string \| null }`, the context whose website is on screen. |
 
 `on` takes `viewWebsite` (View website in the menu), `done` (Done on the website bar) and `showContext` (a link from outside opened in a context). The listener gets the context id, or `null` for `viewWebsite` when the user chose it while the UI was shown: the UI then picks the context to show. Without a listener the client shows the website for `viewWebsite` (the first context for `null`) and `showContext`, and hides it for `done`. The router helper listens to all three, and shows its active context for `null`.
@@ -195,21 +195,21 @@ A locator's `options` take the other locator fields `within`, `has`, `nth`, `fra
 | `StorageKey` | `{ collection, key }`. |
 | `StorageChange` | `{ changes, namespaceRevision }`, given to `onChanged`. |
 | `StoredDocument` | `{ key, value, revision, updatedAtMs }`. |
-| `Services` | `genesis.services`, with `request(serviceId, path, { method?, body? })`. |
+| `Services` | `hacklet.services`, with `request(serviceId, path, { method?, body? })`. |
 | `ServiceResponse` | `{ status, body }`. HTTP error statuses arrive as responses. |
-| `SavedState` | `{ router?, app? }`, as `genesis.save` takes it. |
-| `Notifications` | `genesis.notifications`, with `post(input: NotificationInput): Promise<NotificationResult>`. |
+| `SavedState` | `{ router?, app? }`, as `hacklet.save` takes it. |
+| `Notifications` | `hacklet.notifications`, with `post(input: NotificationInput): Promise<NotificationResult>`. |
 | `NotificationInput` | `{ id, title, body?, url? }`. |
 | `NotificationResult` | `{ posted: true }`. |
-| `Files` | `genesis.files`, with `pick(options?: FilesPick): Promise<PickedFile[]>` and `release(ids): Promise<void>`. |
+| `Files` | `hacklet.files`, with `pick(options?: FilesPick): Promise<PickedFile[]>` and `release(ids): Promise<void>`. |
 | `FilesPick` | `{ accept?, multiple? }`. |
 | `FileHandle` | `{ id, name, type, size }` of a picked file. |
 | `PickedFile` | `FileHandle & { previewUrl }`. |
 | `previewUrl` | `previewUrl(id): string`, the URL the applet UI shows a picked file at. |
-| `Downloads` | `genesis.downloads`, with `save(input: DownloadSave): Promise<void>`. |
+| `Downloads` | `hacklet.downloads`, with `save(input: DownloadSave): Promise<void>`. |
 | `DownloadSave` | `{ context, url, filename? }`. |
-| `ShareInput` | `{ title?, text?, url? }`, as `genesis.share` takes it. |
-| `Links` | `genesis.links`, with `openExternal(url): Promise<void>`. |
+| `ShareInput` | `{ title?, text?, url? }`, as `hacklet.share` takes it. |
+| `Links` | `hacklet.links`, with `openExternal(url): Promise<void>`. |
 | `AttachVia` | `"input" \| "drop" \| "paste"`, how `attachFiles` hands files to the page. |
 | `GrantKind` | `"fullscreen" \| "download" \| "window" \| "handoff" \| "location"`, the website feature a one-time grant allows. |
 | `GrantResult` | `{ granted: true, expiresInMs }`, what `context.allow` resolves with; `expiresInMs` is 0 for a revealed context, which needs no grant. |
@@ -220,7 +220,7 @@ A locator's `options` take the other locator fields `within`, `has`, `nth`, `fra
 
 | Export | Purpose |
 | --- | --- |
-| `GenesisError` | An `Error` with a `code` from `ErrorCode`. |
+| `HackletError` | An `Error` with a `code` from `ErrorCode`. |
 | `ServiceError` | A service request the shell could not complete, with `CONFIGURATION_REQUIRED`, `AUTHENTICATION_FAILED`, `CERTIFICATE_FAILED`, `SERVICE_UNREACHABLE`, `DEADLINE`, `QUOTA_EXCEEDED` (while `limits.pendingRequestsMax` requests are open) or `SERVICE_FAILURE`. |
 | `serviceMessage` | `serviceMessage(error): string` turns a service error into a sentence for people. |
 
@@ -239,7 +239,7 @@ These come from `@nirvanacp/let` and describe what the calls send and answer.
 | `Evidence` | `{ target, state }` or `{ read }`, which shows an input took effect. |
 | `Field`, `Fields` | A field of a read specification, and a record of them. |
 | `InspectResult` | `{ count, first? }`, the value of `inspect`. |
-| `Limits` | The host's limits, as `genesis.limits` holds them. |
+| `Limits` | The host's limits, as `hacklet.limits` holds them. |
 | `ListValue` | `{ order, records, truncated? }`, the value of a list `read` or a list feed. |
 | `Locator` | How the agent finds elements. |
 | `Manifest` | The bundled `applet.json`. |
@@ -300,11 +300,11 @@ The data layer between the client and a renderer. It imports no UI framework and
 
 ## `@nirvanacp/sdk/router`
 
-The router helper keeps the Genesis presentation rules in code. Per context it decides whether the applet or the website shows, keeps overlay screens, orders Back and reports each route's status. It is optional. Without it the UI decides with `genesis.website` and `genesis.onBack`. See [navigation](navigation.md#when-the-website-shows).
+The router helper keeps the Hacklet presentation rules in code. Per context it decides whether the applet or the website shows, keeps overlay screens, orders Back and reports each route's status. It is optional. Without it the UI decides with `hacklet.website` and `hacklet.onBack`. See [navigation](navigation.md#when-the-website-shows).
 
 | Export | Signature | Purpose |
 | --- | --- | --- |
-| `createRouter` | `createRouter(genesis: Genesis, options: RouterOptions): Router` | Starts the router over a connected client. |
+| `createRouter` | `createRouter(hacklet: Hacklet, options: RouterOptions): Router` | Starts the router over a connected client. |
 | `RouterOptions` | `{ routes, screens?, account?, decide?, onError?, navigation?, viewTransitions? }` | The route table, the overlay screen ids, how to tell the signed-in state (`{ signedIn: ReadSpec, signInUrl?(url) }`), an optional replacement for the presentation rules, `onError` and `navigation` as the defaults of every route that sets none (`"applet"` and `"load"` when unset), and `viewTransitions: true` to cross-fade screen changes with the View Transitions API. Off by default; it never runs under reduced motion or while the website shows. Leave it off with a `ScreenStack`, which animates screens itself. |
 | `RouterRoute` | `{ id, pattern, query?, screen?, context?, ready?, requiresAccount?, website?, onError?, navigation? }` | One route. The first route whose pattern and query keys match a URL wins. `ready` is a read whose truthy value means the page is ready. `screen` defaults to the route id. `navigation: "inPage"` asks the website to route to the URL in its page where `limits.inPageNavigation` is true; a page that then fails or misses its deadline is reloaded once (see [navigation](navigation.md#one-history-per-context)). |
 | `Router` | interface | `state`, `version`, `subscribe`, `screen()`, `transition`, `status(contextId?)`, `presentation(contextId?)`, `revealed()`, `navigate`, `select`, `back`, `reload`, `viewWebsite`, `done`, `setLeaveGuard`, `onConfirmLeave`, `onScrollToTop`, `onDone`, `visit()` and `destroy`. |
@@ -324,8 +324,8 @@ The router helper keeps the Genesis presentation rules in code. Per context it d
 import { connect } from "@nirvanacp/sdk";
 import { createRouter } from "@nirvanacp/sdk/router";
 
-const genesis = await connect();
-const router = createRouter(genesis, {
+const hacklet = await connect();
+const router = createRouter(hacklet, {
   // Screens read feeds for their own loading and error states, so the routes need no `ready` read.
   routes: [
     { id: "home", pattern: "/", screen: "feed", context: "primary" },
@@ -348,10 +348,10 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 
 | Export | Signature | Purpose |
 | --- | --- | --- |
-| `mount` | `mount(element, options?: MountOptions): Promise<{ genesis, router }>` | Connects, renders into `#root`, reports the first layout after two animation frames, and unmounts when Genesis retires the UI. |
+| `mount` | `mount(element, options?: MountOptions): Promise<{ hacklet, router }>` | Connects, renders into `#root`, reports the first layout after two animation frames, and unmounts when Hacklet retires the UI. |
 | `MountOptions` | `ConnectOptions & { container?, router?: RouterOptions }` | With `router`, `mount` creates the router helper. |
-| `GenesisProvider` | `<GenesisProvider genesis router?>` | Provides a client you connected yourself. |
-| `useGenesis` | `useGenesis(): Genesis` | The connected client. |
+| `HackletProvider` | `<HackletProvider hacklet router?>` | Provides a client you connected yourself. |
+| `useHacklet` | `useHacklet(): Hacklet` | The connected client. |
 | `useContextState` | `useContextState(contextId?): ContextState` | A context's state. |
 | `useStore` | `useStore(store): T` | A data-layer store's snapshot, re-rendering when it changes; a covered screen of a `ScreenStack` holds the update until it is in front, as `useWatch` does. Screens read their data this way. |
 | `useWatch` | `useWatch(id, spec, { when?, persist?, context? }): WatchValue` | Opens a watch while the component is mounted, for a value reader such as an account name. Screen data comes from the data layer's feed stores instead. An equal `id` and specification share one watch. |
@@ -379,7 +379,7 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 | `SheetHost` | `<SheetHost variant? onClose? label? className?>` | A panel over a backdrop: `variant` `sheet` (the default) on the bottom edge with a drag grip, `drawer` on the start edge, `modal` at the center. The backdrop, Escape and a drag past a quarter close it through `onClose`, `router.back()` by default. Focus moves into it and back to the opener. While dragged the panel carries the class `nv-dragging`, and past the closing quarter the attribute `data-armed`, for a style that marks the moment a release would close it. A `ScreenStack` wraps its sheet, drawer and modal screens in one. |
 | `useRecords` | `useRecords(collection, { storage? })` | `{ records, loading, error, put, remove, commit }` over every document of a collection. |
 | `useService` | `useService(serviceId)` | `request(path, { method?, body? })` for a declared service. |
-| `useNotifications` | `useNotifications(): Notifications` | `genesis.notifications`. |
+| `useNotifications` | `useNotifications(): Notifications` | `hacklet.notifications`. |
 | `useFilePicker` | `useFilePicker(): { files, pick, remove, clear }` | Picked files held while the component is mounted, released when it unmounts. `pick(options?)` adds to `files` with `multiple` and replaces them without. |
 | `useGrant` | `useGrant(contextId?): { grant, allow(kind) }` | One-time grants of a context, the active context by default: `grant` is the `GrantKind` the hidden page may use now, or `null` once it ended. |
 | `useHold` | `useHold(active, { context?, level? }): void` | Holds a context's covered website while `active` is true, the active context and `"running"` by default; see [Holds](#holds). |
@@ -389,19 +389,19 @@ router.subscribe(() => console.log(router.screen()?.id, router.status().status))
 | `useLoadMore` | `useLoadMore(command, { deadlineMs?, context?, args?, isDone?, after? }?)` | Returns `{ state, load }` for a page module command that loads a list's next page. `load()` runs it as a [bounded command](interactions.md#bounded-commands), one at a time, and does nothing while `loading` or once `done`. `state` is `idle`, `loading`, `failed` (the page refused; the next `load()` tries again) or `done`, when `isDone(value)` says the end was reached (default: the command returned `false` or `{ done: true }`). A `retry` result returns to `idle`. Pass `after`, the key of the list's last row, or `null` while the list is empty or its screen is not `fresh`: `load()` then does nothing on an empty or unread list, and after a call that ended `retry`, such as one that reached its deadline at the end of the list, nothing until the last row changes. A list footer that calls `load()` whenever the end is near needs it. A navigation of the context, or the screen leaving, resets it to `idle` and drops the running call's result. |
 | `useAppResume` | `useAppResume(callback)` | Runs on resume from the background and, with the router, after Done on the website. |
 
-It also re-exports `createRouter`, `watchStatus` and the types `DataStatus`, `EntitySpec`, `ScreenData`, `ScreenDataOptions`, `ScreenWatch`, `CommandOutcome`, `LoadMore`, `LoadMoreState`, `CurrentScreen`, `NavigateTarget`, `Router`, `RouterOptions`, `RouterRoute`, `RouteStatus`, `ScreenTransition`, `TransitionKind`, `RouterVisit`, `ContextHandle`, `ContextState`, `Expect`, `PendingInput`, `Watch`, `WatchOptions`, `Genesis` and `WatchValue`. Hooks that take `contextId` use the router's active context by default, or the first context without a router.
+It also re-exports `createRouter`, `watchStatus` and the types `DataStatus`, `EntitySpec`, `ScreenData`, `ScreenDataOptions`, `ScreenWatch`, `CommandOutcome`, `LoadMore`, `LoadMoreState`, `CurrentScreen`, `NavigateTarget`, `Router`, `RouterOptions`, `RouterRoute`, `RouteStatus`, `ScreenTransition`, `TransitionKind`, `RouterVisit`, `ContextHandle`, `ContextState`, `Expect`, `PendingInput`, `Watch`, `WatchOptions`, `Hacklet` and `WatchValue`. Hooks that take `contextId` use the router's active context by default, or the first context without a router.
 
 ```tsx
 import { connect } from "@nirvanacp/sdk";
 import { createScheduler, feedStore } from "@nirvanacp/sdk/data";
 import { createRouter } from "@nirvanacp/sdk/router";
-import { GenesisProvider, useRouterActions, useStore } from "@nirvanacp/sdk/react";
+import { HackletProvider, useRouterActions, useStore } from "@nirvanacp/sdk/react";
 import { createRoot } from "react-dom/client";
 import { decide } from "./data/presentation";
 
-const genesis = await connect();
-const router = createRouter(genesis, { routes: [{ id: "home", pattern: "/", screen: "feed" }], decide });
-const stories = feedStore<{ title: string }>(genesis.context("primary"), "stories", { persist: true, scheduler: createScheduler() });
+const hacklet = await connect();
+const router = createRouter(hacklet, { routes: [{ id: "home", pattern: "/", screen: "feed" }], decide });
+const stories = feedStore<{ title: string }>(hacklet.context("primary"), "stories", { persist: true, scheduler: createScheduler() });
 
 function Feed() {
   const { items, keys } = useStore(stories);
@@ -412,8 +412,8 @@ function Feed() {
   </main>;
 }
 
-createRoot(document.getElementById("root")!).render(<GenesisProvider genesis={genesis} router={router}><Feed /></GenesisProvider>);
-requestAnimationFrame(() => requestAnimationFrame(() => genesis.ready()));
+createRoot(document.getElementById("root")!).render(<HackletProvider hacklet={hacklet} router={router}><Feed /></HackletProvider>);
+requestAnimationFrame(() => requestAnimationFrame(() => hacklet.ready()));
 ```
 
 ### `useRecords`
@@ -438,20 +438,20 @@ The shell adds the credential. A request it could not complete throws `ServiceEr
 ### Notifications
 
 ```ts
-await genesis.notifications.post({ id: `reply-${reply.id}`, title: "New reply", body: reply.text, url: `https://example.com/item?id=${reply.id}` });
+await hacklet.notifications.post({ id: `reply-${reply.id}`, title: "New reply", body: reply.text, url: `https://example.com/item?id=${reply.id}` });
 ```
 
-In React, `useNotifications()` returns the same object. It notifies the user under the applet's name, when the manifest declares `capabilities.notifications`; otherwise it throws `CONFIGURATION_REQUIRED`. `id` is 1 to 64 letters, digits, `.`, `_` or `-`, and a later notification with the same id replaces the earlier one. `title` is 1 to 120 characters and `body` at most 500. `url` is optional, `https` on one of the applet's origins, and opens in the applet when the user taps the notification; without it the tap opens the applet where it was. Anything else throws `INVALID_ARGUMENT`. The result `{ posted: true }` means Genesis accepted the request: it shows only if the user turned the applet's notifications on in Applet info, which is off by default.
+In React, `useNotifications()` returns the same object. It notifies the user under the applet's name, when the manifest declares `capabilities.notifications`; otherwise it throws `CONFIGURATION_REQUIRED`. `id` is 1 to 64 letters, digits, `.`, `_` or `-`, and a later notification with the same id replaces the earlier one. `title` is 1 to 120 characters and `body` at most 500. `url` is optional, `https` on one of the applet's origins, and opens in the applet when the user taps the notification; without it the tap opens the applet where it was. Anything else throws `INVALID_ARGUMENT`. The result `{ posted: true }` means Hacklet accepted the request: it shows only if the user turned the applet's notifications on in Applet info, which is off by default.
 
 ### Website dialogs
 
-A hidden context's page can open a JavaScript `alert`, `confirm` or `prompt`, or a `beforeunload` question. Genesis shows it at once as its own dialog over the applet UI, titled with the page's origin, and the website stays hidden; the user's answer goes straight to the page. The SDK has no dialog API and the applet does nothing. While the dialog is open, the page calls of that context do not use up their budget.
+A hidden context's page can open a JavaScript `alert`, `confirm` or `prompt`, or a `beforeunload` question. Hacklet shows it at once as its own dialog over the applet UI, titled with the page's origin, and the website stays hidden; the user's answer goes straight to the page. The SDK has no dialog API and the applet does nothing. While the dialog is open, the page calls of that context do not use up their budget.
 
 ### User actions
 
 ```tsx
 const { files, pick, clear } = useFilePicker();
-const context = useGenesis().context("primary");
+const context = useHacklet().context("primary");
 return <>
   <button type="button" onClick={() => void pick({ accept: ["image/*"], multiple: true })}>Add photos</button>
   {files.map(file => <img key={file.id} src={file.previewUrl} alt={file.name} />)}
@@ -464,7 +464,7 @@ return <>
 
 `files.pick`, `downloads.save`, `share`, `links.openExternal` and `notifications.enable` are things only the user may start. Each runs only within 3 seconds of a tap on the applet UI, once per tap, so call it straight from the tap's handler. Otherwise it rejects with `USER_ACTION_REQUIRED`; ask the user to tap again. They need `limits.userActions`, and reject with `UNKNOWN_METHOD` without it. Each waits as long as the user stays in a picker or prompt, up to 10 minutes. One tap starts one of them. [Website features](interactions.md#website-features) gives a React recipe for each feature: a composer with attachments, saving, sharing, fullscreen video, other apps, sign-in windows, dialogs and location.
 
-- `files.pick({ accept?, multiple? })` opens Android's photo picker for image and video types and the document picker for others. `accept` holds up to 16 MIME types (`image/*`) or `.ext` suffixes. It resolves with up to 16 files of at most 64 MiB each, or none when the user cancels. A file's `id` stays valid until `files.release(ids)`, until the UI is retired or the applet's window closes, or for 30 minutes. `previewUrl` shows the file in the applet UI, for example as an `<img>` or `<video>` source; website pages cannot load it. The bytes stay with Genesis: never put an `id` in storage. An `<input type="file">` in the applet UI opens no picker, and `genesis-applet build` warns about one.
+- `files.pick({ accept?, multiple? })` opens Android's photo picker for image and video types and the document picker for others. `accept` holds up to 16 MIME types (`image/*`) or `.ext` suffixes. It resolves with up to 16 files of at most 64 MiB each, or none when the user cancels. A file's `id` stays valid until `files.release(ids)`, until the UI is retired or the applet's window closes, or for 30 minutes. `previewUrl` shows the file in the applet UI, for example as an `<img>` or `<video>` source; website pages cannot load it. The bytes stay with Hacklet: never put an `id` in storage. An `<input type="file">` in the applet UI opens no picker, and `hacklet applet build` warns about one.
 - `context.attachFiles(target, files, { via? })` gives picked files, by id or as `PickedFile`s, to a hidden page (see the [page control guide](interactions.md#attaching-files)).
 - `downloads.save({ context, url, filename? })` saves an https URL with the cookies of the context's website, or a `data:` URL up to 240 KiB, to Downloads.
 - `share({ title?, text?, url? })` opens Android's share sheet.
@@ -476,10 +476,10 @@ return <>
 
 A covered website rests while the applet is not using it, and every call, input and navigation wakes it ([how a covered page runs](page-modules.md#how-a-covered-page-runs)). A hold is for work the page does alone:
 
-- `context.hold(level?)` asks Genesis to keep the context's covered website going and returns the release function. `"running"`, the default, keeps scripts, timers and media going without drawing, for as long as the hold lasts. `"awake"` is full speed for at most 30 seconds, after which the page falls back to its other holds.
+- `context.hold(level?)` asks Hacklet to keep the context's covered website going and returns the release function. `"running"`, the default, keeps scripts, timers and media going without drawing, for as long as the hold lasts. `"awake"` is full speed for at most 30 seconds, after which the page falls back to its other holds.
 - Holds are counted: the page stays at the highest level any unreleased hold asks for. Releasing twice does nothing. A new UI document starts with no holds.
 - `useHold(active, { context?, level? })` holds while `active` is true and the component is mounted.
-- It needs `limits.activity`. Without it, in an older Genesis where a covered website always runs, `hold` does nothing and returns a release function that does nothing.
+- It needs `limits.activity`. Without it, in an older Hacklet where a covered website always runs, `hold` does nothing and returns a release function that does nothing.
 
 Hold while a value watch says the page is working, and no longer:
 
@@ -496,7 +496,7 @@ function PlaybackHold() {
 
 `ErrorCode` is one of `RETIRED`, `CONFLICT`, `NOT_FOUND`, `DOCUMENT_TOO_LARGE`, `STORAGE_FAILURE`, `ORIGIN_NOT_DECLARED`, `MESSAGE_TOO_LARGE`, `PAGE_TOO_LARGE`, `PATCH_TOO_LARGE`, `DEADLINE`, `INVALID_STEPS`, `SERVICE_UNREACHABLE`, `SERVICE_FAILURE`, `AUTHENTICATION_FAILED`, `CERTIFICATE_FAILED`, `CONFIGURATION_REQUIRED`, `NOT_READY`, `UNKNOWN_METHOD`, `INVALID_ARGUMENT`, `QUOTA_EXCEEDED`, `PROTOCOL_MISMATCH`, `APPLET_INCOMPATIBLE`, `ENVELOPE_INVALID`, `CONTEXT_REPLACED`, `TARGET_NOT_FOUND`, `PRECONDITION_FAILED`, `ASYNC_READ`, `AUTH_REQUIRED`, `REJECTED`, `NOT_ACTIONABLE`, `AMBIGUOUS_TARGET`, `PROTECTED_FIELD`, `INPUT_UNAVAILABLE`, `UNKNOWN_OPERATION`, `USER_ACTION_REQUIRED`, `FILE_UNAVAILABLE` and `RATE_LIMITED`. Action results carry the same codes in `code`. The [protocol guide](protocol.md) says when each one occurs.
 
-`genesis.limits` holds most of the values below at run time. Read them from there rather than copying the numbers.
+`hacklet.limits` holds most of the values below at run time. Read them from there rather than copying the numbers.
 
 | Limit | `Limits` field | Value |
 | --- | --- | --- |
@@ -537,4 +537,4 @@ Every part checks the others before it runs:
 | Page control API (`adapterApi`) | 1 |
 | SDK and tools | the version the kit was released with |
 
-`check` and `build` compare `applet.json` and the `@nirvanacp/sdk` dependency with the tools and fail with `APPLET_INCOMPATIBLE`, listing each `field applet → current`. Update the applet to the current SDK and run `check` again. A bundle records its values in `bundle.json`. Genesis refuses to open an applet built for another version and marks it in the launcher as "Needs update" or "Needs a newer Genesis". `dev install` and `dev status` report the same mismatch. `connect` rejects with `PROTOCOL_MISMATCH` when the UI was built for another protocol. Protocol 2 changed how watches reach the UI, so an applet built against an SDK that speaks protocol 1 shows "Needs update" until it is rebuilt with the current SDK and installed again.
+`check` and `build` compare `applet.json` and the `@nirvanacp/sdk` dependency with the tools and fail with `APPLET_INCOMPATIBLE`, listing each `field applet → current`. Update the applet to the current SDK and run `check` again. A bundle records its values in `bundle.json`. Hacklet refuses to open an applet built for another version and marks it in the launcher as "Needs update" or "Needs a newer Hacklet". `dev install` and `dev status` report the same mismatch. `connect` rejects with `PROTOCOL_MISMATCH` when the UI was built for another protocol. Protocol 2 changed how watches reach the UI, so an applet built against an SDK that speaks protocol 1 shows "Needs update" until it is rebuilt with the current SDK and installed again.

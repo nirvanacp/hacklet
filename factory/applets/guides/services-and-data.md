@@ -1,6 +1,6 @@
 # Services and data
 
-An applet reads website data through feeds and keeps its own data in Genesis document storage, in a local servelet, in its own HTTPS service, or a mix. The website keeps its own data. Decide which store owns each record type and write it in `.specs/current.md`.
+An applet reads website data through feeds and keeps its own data in Hacklet document storage, in a local servelet, in its own HTTPS service, or a mix. The website keeps its own data. Decide which store owns each record type and write it in `.specs/current.md`.
 
 ## Choosing the store
 
@@ -11,7 +11,7 @@ An applet reads website data through feeds and keeps its own data in Genesis doc
 | Data the app owns that needs queries or rules, on this device | A local servelet ([servelet guidance](../../servelets/AGENTS.md)) |
 | Data shared across devices or with other tools, or computed on a server | A [declared service](#declaring-a-service) |
 
-- Never copy website data into a store as a second source of truth, and never as a cache for faster starts: a persisted feed is that cache ([website state is kept by Genesis](#website-state-is-kept-by-genesis)).
+- Never copy website data into a store as a second source of truth, and never as a cache for faster starts: a persisted feed is that cache ([website state is kept by Hacklet](#website-state-is-kept-by-hacklet)).
 - When a feature joins applet records with website data (categories over the website's bookmarks), store only what the applet owns, keyed by the website's stable ids, and read the rest from the feeds.
 - Keep one authoritative store per record type and name it in the current spec.
 - Do not invent synchronization or migrations the user did not ask for.
@@ -24,7 +24,7 @@ Website data reaches the screens on one path: the site's own responses or docume
 
 | File | Holds |
 | --- | --- |
-| `src/data/index.ts` | `createAppData(genesis)`: the feed stores, derived stores and entity tables |
+| `src/data/index.ts` | `createAppData(hacklet)`: the feed stores, derived stores and entity tables |
 | `src/data/presentation.ts` | `decide`, the presentation rule ([navigation](navigation.md#when-the-website-shows)) |
 | `src/data/actions.ts` | The write queue and its overlays ([interactions](interactions.md#writes)) |
 | `src/data/<record type>.ts` | One module per applet record type (saved items, settings, drafts) and its storage or service calls, behind a store |
@@ -36,7 +36,7 @@ Website data reaches the screens on one path: the site's own responses or docume
 
 ```ts
 // src/data/index.ts
-import type { Genesis } from "@nirvanacp/sdk";
+import type { Hacklet } from "@nirvanacp/sdk";
 import { createScheduler, feedStore, type FeedStore } from "@nirvanacp/sdk/data";
 import { FEEDS, type Story } from "../shared/types";
 
@@ -45,9 +45,9 @@ export interface AppData {
   close(): void;
 }
 
-export function createAppData(genesis: Genesis): AppData {
+export function createAppData(hacklet: Hacklet): AppData {
   const scheduler = createScheduler();
-  const stories = feedStore<Story>(genesis.context("primary"), FEEDS.stories, { persist: true, scheduler });
+  const stories = feedStore<Story>(hacklet.context("primary"), FEEDS.stories, { persist: true, scheduler });
   return {
     stories,
     close() {
@@ -57,7 +57,7 @@ export function createAppData(genesis: Genesis): AppData {
 }
 ```
 
-`src/main.ts` creates the data layer once and calls `data.close()` in `genesis.onRetired`.
+`src/main.ts` creates the data layer once and calls `data.close()` in `hacklet.onRetired`.
 
 **One scheduler.** Create one `createScheduler()` in `createAppData` and pass it to every store. Stores that share it change together: it tells listeners once per animation frame, or after 100 ms when frames stop (a hidden document), so a response that updates three feeds renders once. A store without a scheduler tells its listeners on every change.
 
@@ -74,7 +74,7 @@ const top = derived(scheduler, () => stories.getSnapshot().items.slice(0, 10), s
 
 | Option | Meaning |
 | --- | --- |
-| `persist` | Genesis keeps the last value on the phone and shows it, marked `stale`, at the next start. Set it to match `persist` on the module's `feed()`. |
+| `persist` | Hacklet keeps the last value on the phone and shows it, marked `stale`, at the next start. Set it to match `persist` on the module's `feed()`. |
 | `scheduler` | The data layer's one scheduler. |
 | `key` | The entity of a keyed feed, such as a thread id. |
 | `id` | The watch id. Default `name`, or `name:key` for a keyed feed. It must match `[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}`, or `feedStore` throws; pass `id` when a key would break it. |
@@ -102,7 +102,7 @@ What a screen draws in each status is in [native feel](native-feel.md#screen-sta
 
 - **Lists never empty under the reader.** While the watch has nothing from the current page, the store keeps its last items and value, so a list does not blank between pages.
 - **Identity is stable.** `keys` and `items` keep their array identity while their items are the same objects, and a record keeps its identity while its JSON is unchanged, so memoized rows skip. Key rows by `keys[i]`.
-- **Persist what a screen opens on.** Open the feeds of the first screen and of often-opened screens with `persist: true` ([website state is kept by Genesis](#website-state-is-kept-by-genesis)).
+- **Persist what a screen opens on.** Open the feeds of the first screen and of often-opened screens with `persist: true` ([website state is kept by Hacklet](#website-state-is-kept-by-hacklet)).
 - **Keyed feeds.** Open one store per entity the screen shows, such as `feedStore(context, FEEDS.thread, { key: postId, scheduler })`. Close the stores of entities the person has left behind, and keep a small least-recently-used set open so Back is instant.
 
 ## Entities
@@ -119,7 +119,7 @@ const posts = createEntities<Post>({ id: post => post.id });
 const timeline = derived(scheduler, () => timelineFeed.getSnapshot().items.map(post => posts.intern(post)), sameItems);
 ```
 
-`createEntities` is the data layer's own table. `genesis.entities` and `useEntity` are a different store: they hold records of watches opened with an `entity` option so a screen can draw a seed before its page answers ([navigation](navigation.md#opening-a-screen)).
+`createEntities` is the data layer's own table. `hacklet.entities` and `useEntity` are a different store: they hold records of watches opened with an `entity` option so a screen can draw a seed before its page answers ([navigation](navigation.md#opening-a-screen)).
 
 ### Overlays
 
@@ -131,9 +131,9 @@ The entity table is also where a write shows at once. Keep an overlay per id, in
 - After the write, a fresh copy that agrees with the overlay replaces the stored record and drops the overlay.
 - Build a new object only for ids that have an overlay, so every other row keeps its identity.
 
-## Website state is kept by Genesis
+## Website state is kept by Hacklet
 
-Genesis keeps the last value of every watch while the applet runs and shows it at once, as `stale`, when a page of that context opens again. Each entity of a keyed feed keeps its own value. A watch with `persist: true` is also kept on the phone for up to 7 days, so the next start shows it before the website loads. This is the applet's cache: open the feeds a screen starts on with `persist` in the data layer, and declare `persist` on the module's `feed()` to match. How the first frame waits for the kept copy is in [performance](performance.md#start-from-kept-data).
+Hacklet keeps the last value of every watch while the applet runs and shows it at once, as `stale`, when a page of that context opens again. Each entity of a keyed feed keeps its own value. A watch with `persist: true` is also kept on the phone for up to 7 days, so the next start shows it before the website loads. This is the applet's cache: open the feeds a screen starts on with `persist` in the data layer, and declare `persist` on the module's `feed()` to match. How the first frame waits for the kept copy is in [performance](performance.md#start-from-kept-data).
 
 | Limit | Value |
 | --- | --- |
@@ -145,7 +145,7 @@ Genesis keeps the last value of every watch while the applet runs and shows it a
 
 - Persist the feeds of the first screen and of screens the person opens often. Leave `persist` off for private content the person would not expect to see before the site loads, such as messages.
 - A value that read nothing never replaces a kept value with data, so a page that is still loading never blanks a cached list.
-- When the applet signs the user out or switches account, call `genesis.forgetCached()` (every context) or `genesis.forgetCached(contextId)`, or `context.forget()` for one context's watches, kept copies and entities, so the next account never sees the last one's data. Genesis erases kept values itself when the user clears the website's data.
+- When the applet signs the user out or switches account, call `hacklet.forgetCached()` (every context) or `hacklet.forgetCached(contextId)`, or `context.forget()` for one context's watches, kept copies and entities, so the next account never sees the last one's data. Hacklet erases kept values itself when the user clears the website's data.
 
 **Website sign-in.** By default every applet shares one website sign-in with the others: signing in to a site in one applet signs every applet in. The user can turn on a separate sign-in in Applet info; the applet then starts signed out in its own profile, and turning it off deletes that sign-in. Design every journey to work either way: never assume another applet is signed in, and handle `auth` on every page that needs an account.
 
@@ -171,7 +171,7 @@ await commit({
 - Use revision checks for every update of an existing document. On `CONFLICT`, reread and show the current state; do not overwrite.
 - Keep stored shapes versioned once they ship (`{ v: 1, ... }`), and read old shapes rather than rewriting the collection.
 - Storage belongs to the applet id. Changing the id loses it.
-- Each applet's screens run at their own origin, `https://genesis-<applet-id>.invalid`, so browser storage (`localStorage`, IndexedDB) and the applet's files are its own. Other applets cannot read them, and the applet cannot read theirs.
+- Each applet's screens run at their own origin, `https://hacklet-<applet-id>.invalid`, so browser storage (`localStorage`, IndexedDB) and the applet's files are its own. Other applets cannot read them, and the applet cannot read theirs.
 
 ## Declaring a service
 
@@ -199,20 +199,20 @@ A remote service is a backend on a server. Its config, by convention `backend/se
     "token": "APP_BACKEND_TOKEN",
     "database": "APP_BACKEND_DB",
     "port": "APP_BACKEND_PORT",
-    "certificate": "GENESIS_TLS_CERT",
-    "key": "GENESIS_TLS_KEY"
+    "certificate": "HACKLET_TLS_CERT",
+    "key": "HACKLET_TLS_KEY"
   }
 }
 ```
 
 The backend is a Node HTTPS server. It requires `Authorization: Bearer <token>` on every request, answers `GET <healthPath>` with status 200 and `{ "ready": true }`, accepts and returns JSON bodies up to 256 KiB, and does not redirect. The `environment` map names the variables through which it receives its token, database path, port and TLS certificate and key.
 
-The UI calls either kind with `genesis.services.request("bookmarks", path, { method, body })`, or `useService("bookmarks")` in React. For a remote service the shell adds the credential, which it keeps in the Android Keystore; the UI and the bundle never see it. Tokens, certificates and server addresses never go into the applet's files, records or bundle.
+The UI calls either kind with `hacklet.services.request("bookmarks", path, { method, body })`, or `useService("bookmarks")` in React. For a remote service the shell adds the credential, which it keeps in the Android Keystore; the UI and the bundle never see it. Tokens, certificates and server addresses never go into the applet's files, records or bundle.
 
 ## Handling service failures
 
 - A 4xx or 5xx status is a response: read its body and show a specific message. The exceptions are 401 and 403, which the shell turns into `ServiceError` with `AUTHENTICATION_FAILED`.
-- `ServiceError` means the shell could not complete the request. `CONFIGURATION_REQUIRED` means the user has not connected the service yet; tell them to use Service connections in the Genesis menu. Use `serviceMessage(error)` for the others.
+- `ServiceError` means the shell could not complete the request. `CONFIGURATION_REQUIRED` means the user has not connected the service yet; tell them to use Service connections in the Hacklet menu. Use `serviceMessage(error)` for the others.
 - A local servelet never answers `CONFIGURATION_REQUIRED` or `AUTHENTICATION_FAILED`, and its 401 and 403 are ordinary responses. `SERVICE_FAILURE` means the servelet could not run; its message names the reason.
 - After `DEADLINE` or `SERVICE_UNREACHABLE` on a write, the write may have happened. Reread before offering to retry, or make the write idempotent with a client-generated id.
 - A failed read is not an empty collection. Keep showing the last good data with a failure notice.
@@ -259,12 +259,12 @@ if (request.method === "GET" && url.pathname === "/v1/notifications") {
 This section applies to remote services; a local servelet has nothing to start. Coding agents do not start, stop or provision backends unless the user asks. Maintain the commands so the user can:
 
 ```sh
-npx genesis-applet service start . --local                      # local process and health check
-npx genesis-applet service start . --device emulator-5554       # also forwards the port and connects Genesis on the device
-npx genesis-applet service status . --local
-npx genesis-applet service stop . --local                       # data is preserved
+npx hacklet applet service start . --local                      # local process and health check
+npx hacklet applet service start . --device emulator-5554       # also forwards the port and connects Hacklet on the device
+npx hacklet applet service status . --local
+npx hacklet applet service stop . --local                       # data is preserved
 ```
 
-With the Genesis developer build, add `--application app.nirvana.genesis.dev` to each `--device` command, as for `dev install`. The tools keep the token, a self-signed certificate, the database and the log in a private directory under `~/.local/share/genesis/services/<applet-id>/<service-id>/`. Never print, copy or commit its contents. `service provision . --device <serial>` with `GENESIS_SERVICE_ORIGIN` and `GENESIS_SERVICE_TOKEN_FILE` connects the device to a remote server instead. The user can also enter a server address and token under Service connections in the Genesis menu.
+With the Hacklet developer build, add `--application hacklet.nirvana.computer.dev` to each `--device` command, as for `dev install`. The tools keep the token, a self-signed certificate, the database and the log in a private directory under `~/.local/share/hacklet/services/<applet-id>/<service-id>/`. Never print, copy or commit its contents. `service provision . --device <serial>` with `HACKLET_SERVICE_ORIGIN` and `HACKLET_SERVICE_TOKEN_FILE` connects the device to a remote server instead. The user can also enter a server address and token under Service connections in the Hacklet menu.
 
 Give each service a fixed port that no other applet in the same workspace uses, and record it in the applet's service declaration. In a workspace, `node let/scripts/applet-servers.mjs <applet directory>` starts every backend the applet declares, and `--stop` stops them.

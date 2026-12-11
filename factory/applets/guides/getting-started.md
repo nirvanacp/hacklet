@@ -4,23 +4,23 @@ You need:
 
 - Node 24.15.0 or later, as the packages' `engines` names;
 - `adb` from the Android SDK platform tools;
-- an Android emulator or device, with the Genesis developer build installed as described below.
+- an Android emulator or device, with the Hacklet developer build installed as described below.
 
-You do not need the Genesis repository, Rust or the Android build tools. The tools and the SDK come from npm, and you can create the applet in any directory.
+You do not need the Hacklet repository, Rust or the Android build tools. The tools and the SDK come from npm, and you can create the applet in any directory.
 
 The tools are tested on macOS; Linux is expected to work; Windows is untested.
 
-**Compatibility.** Genesis and the Let packages share one version line. An applet built with tools `X.Y.*` runs on Genesis `X.Y.*`; `dev install` and `dev status` report a mismatch, and `check` reports a difference before you install. An applet's own version in its `package.json` belongs to you and is independent of both; see [publishing](publishing.md).
+**Compatibility.** Hacklet and the Hacklet packages share one version line. An applet built with tools `X.Y.*` runs on Hacklet `X.Y.*`; `dev install` and `dev status` report a mismatch, and `check` reports a difference before you install. An applet's own version in its `package.json` belongs to you and is independent of both; see [publishing](publishing.md).
 
-## Install the Genesis developer build
+## Install the Hacklet developer build
 
-Download `genesis-<version>-developer.apk` from the [Genesis releases page](https://github.com/nirvanacp/runtime/releases) and install it on your emulator or device:
+Download `hacklet-<version>-developer.apk` from the [Hacklet releases page](https://github.com/nirvanacp/runtime/releases) and install it on your emulator or device:
 
 ```sh
-adb -s <serial> install genesis-<version>-developer.apk
+adb -s <serial> install hacklet-<version>-developer.apk
 ```
 
-`adb devices` lists the serials. The release build of Genesis, `genesis-<version>.apk`, refuses development installs, so you need this build to install an applet you are working on. It is a separate app, Genesis Dev (`app.nirvana.genesis.dev`), so it installs beside the release build, with its own applets and sign-ins.
+`adb devices` lists the serials. The release build of Hacklet, `hacklet-<version>.apk`, refuses development installs, so you need this build to install an applet you are working on. It is a separate app, Hacklet Dev (`hacklet.nirvana.computer.dev`), so it installs beside the release build, with its own applets and sign-ins.
 
 ## Create
 
@@ -32,7 +32,7 @@ cd my-applet
 npm install
 ```
 
-`npm install` installs the SDK, the tools and the template's other dependencies at the exact versions `create` wrote into `package.json`. From then on, run the tools as `npx let-applet` inside the applet.
+`npm install` installs the SDK, the tools and the template's other dependencies at the exact versions `create` wrote into `package.json`. From then on, run the tools as `npx hacklet applet` inside the applet.
 
 `--template react` is the default. `--template vanilla` writes the same applet in TypeScript without a framework, through `connect` from `@nirvanacp/sdk` and `createRouter` from `@nirvanacp/sdk/router`. `--language javascript` writes either template with the types removed and no `tsconfig.json`. To use another framework, or a project you already have, add an `applet.json` whose `build` section names your build command and its output directory, as [frameworks](frameworks.md) describes.
 
@@ -45,7 +45,7 @@ Lay out every applet this way. `create` writes the files marked in the last colu
 | Path | Holds | The scaffold writes |
 | --- | --- | --- |
 | `applet.json` | The manifest, schema 6: origins, contexts, capabilities, and a `build` section that names the UI entry and the page module | One context `primary` at the origin |
-| `src/main.ts` | Connects, creates the router with `decide`, creates the data layer, calls the renderer, and cleans up in `genesis.onRetired` | Yes |
+| `src/main.ts` | Connects, creates the router with `decide`, creates the data layer, calls the renderer, and cleans up in `hacklet.onRetired` | Yes |
 | `src/routes.ts` | The router's routes and overlay screens ([navigation](navigation.md#routes-in-code)) | One route `home` at `/` to screen `home` |
 | `src/page.ts` | `definePageModule`: feeds, value readers, commands and `start` ([page modules](page-modules.md)) | One persisted list feed `links`, published by `start` from each document |
 | `src/page/*.ts` | Normalizers and commands, one file per source or sort of page | `links.ts`, the feed's normalizer |
@@ -66,17 +66,17 @@ Keep `src/page`, `src/page.ts`, `src/shared` and `src/data` free of any UI frame
 **The renderer seam.** The data layer and the router are the applet; the renderer only draws them. `src/view/renderer.ts` names the one input every renderer takes:
 
 ```ts
-import type { Genesis } from "@nirvanacp/sdk";
+import type { Hacklet } from "@nirvanacp/sdk";
 import type { Router } from "@nirvanacp/sdk/router";
 import type { AppData } from "../data";
 
 export interface RendererInput {
-  genesis: Genesis;
+  hacklet: Hacklet;
   router: Router;
   data: AppData;
 }
 
-/** Draws the UI into `root` and calls `genesis.ready()` after its first frame; the returned function removes it. */
+/** Draws the UI into `root` and calls `hacklet.ready()` after its first frame; the returned function removes it. */
 export type Renderer = (root: HTMLElement, input: RendererInput) => () => void;
 ```
 
@@ -94,7 +94,7 @@ import { FEEDS } from "./shared/types";
 
 export default definePageModule({
   readers: {
-    // persist: Genesis keeps the last copy and replays it at the next start, so the screen opens with it.
+    // persist: Hacklet keeps the last copy and replays it at the next start, so the screen opens with it.
     [FEEDS.links]: feed({ persist: true, max: 100 }),
   },
   start(page) {
@@ -105,7 +105,7 @@ export default definePageModule({
 
 Where a site loads its records with its own requests, as most apps do, the module copies those responses instead with `page.net.tap`, and parses them with the same kind of pure normalizer ([page modules](page-modules.md#responses-as-a-source)).
 
-The data layer opens a store over the feed, `feedStore<Link>(genesis.context("primary"), FEEDS.links, { persist: true, scheduler })` in `src/data/index.ts` ([feed stores](services-and-data.md#feed-stores)), and the screen reads it:
+The data layer opens a store over the feed, `feedStore<Link>(hacklet.context("primary"), FEEDS.links, { persist: true, scheduler })` in `src/data/index.ts` ([feed stores](services-and-data.md#feed-stores)), and the screen reads it:
 
 ```tsx
 // src/screens/home.tsx
@@ -149,28 +149,28 @@ Add the smallest set of dependencies and capabilities the requested features nee
 ```sh
 npm run check                                      # compatibility, manifest, TypeScript and the page module
 npm run build                                      # writes dist/ with the bundle
-npx let-applet dev install . --device emulator-5554 --application app.nirvana.genesis.dev
-npx let-applet dev status my-applet --device emulator-5554 --application app.nirvana.genesis.dev
+npx hacklet applet dev install . --device emulator-5554 --application hacklet.nirvana.computer.dev
+npx hacklet applet dev status my-applet --device emulator-5554 --application hacklet.nirvana.computer.dev
 ```
 
-`npm run check` and `npm run build` run `genesis-applet check .` and `genesis-applet build .`; `genesis-applet` is another name for `let-applet`. `--application` names the Genesis app to install into; without it, the device commands use `app.nirvana.genesis`, which is the release build, or a debug build made from Genesis source. Set `GENESIS_APPLICATION_ID=app.nirvana.genesis.dev` in your shell to leave it out.
+`npm run check` and `npm run build` run `hacklet applet check .` and `hacklet applet build .`. `--application` names the Hacklet app to install into; without it, the device commands use `hacklet.nirvana.computer`, which is the release build, or a debug build made from Hacklet source. Set `HACKLET_APPLICATION_ID=hacklet.nirvana.computer.dev` in your shell to leave it out.
 
 `check` compares the applet with the tools and fails with `APPLET_INCOMPATIBLE` on a difference. It then validates the manifest against schema 6, type-checks the project (the `build.check` command, or `tsc` when there is a `tsconfig.json`), and bundles and imports the page module that `build.page` names. Importing runs the applet's code, so check only applets you trust. It enforces the framework-free folders of the [project layout](#project-layout). `check` and `build` warn, without failing, when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip.
 
-`build` bundles the UI and the page module into `dist/`. `--debug` sets the constant `__GENESIS_DEBUG__` to `true` instead of `false` in the code esbuild bundles (the page script, and the UI when `build.foreground` names an `entry`), so code guarded by `if (__GENESIS_DEBUG__)` stays in the build. A project's own UI build command does not see it. `dev install` takes the applet directory (it uses `dist/`) or a build output directory. It does not build, so run `build` first. It copies the bundle to the developer build, which applies it without restarting Genesis, and reports the accepted revision or the rejection reason, including an incompatible SDK. `dev status` lists the installed applets with their status and, given an id, its last install receipt. Every command accepts `--json`; device commands accept `--adb <path>` and `--application <id>`. Release builds install only the applets bundled into the APK and published releases that people add from GitHub ([publishing](publishing.md)).
+`build` bundles the UI and the page module into `dist/`. `--debug` sets the constant `__HACKLET_DEBUG__` to `true` instead of `false` in the code esbuild bundles (the page script, and the UI when `build.foreground` names an `entry`), so code guarded by `if (__HACKLET_DEBUG__)` stays in the build. A project's own UI build command does not see it. `dev install` takes the applet directory (it uses `dist/`) or a build output directory. It does not build, so run `build` first. It copies the bundle to the developer build, which applies it without restarting Hacklet, and reports the accepted revision or the rejection reason, including an incompatible SDK. `dev status` lists the installed applets with their status and, given an id, its last install receipt. Every command accepts `--json`; device commands accept `--adb <path>` and `--application <id>`. Release builds install only the applets bundled into the APK and published releases that people add from GitHub ([publishing](publishing.md)).
 
-To sign in once on your laptop instead of on the phone, start Chrome with a separate profile and a DevTools port (`chrome --user-data-dir=<directory> --remote-debugging-port=9222`), sign in to the applet's websites there, and run `npx let-applet dev cookies . --device <serial> --application app.nirvana.genesis.dev`. It copies only the cookies of the manifest's origins into the developer build and reports counts per domain. Websites can treat imported cookies as a new sign-in and email the account about it, and Google sign-ins do not transfer. Partitioned cookies are not imported. Reload websites that were already open from the Genesis menu.
+To sign in once on your laptop instead of on the phone, start Chrome with a separate profile and a DevTools port (`chrome --user-data-dir=<directory> --remote-debugging-port=9222`), sign in to the applet's websites there, and run `npx hacklet applet dev cookies . --device <serial> --application hacklet.nirvana.computer.dev`. It copies only the cookies of the manifest's origins into the developer build and reports counts per domain. Websites can treat imported cookies as a new sign-in and email the account about it, and Google sign-ins do not transfer. Partitioned cookies are not imported. Reload websites that were already open from the Hacklet menu.
 
 ## Working in a workspace
 
-This section is for Genesis platform developers, who change the framework and applets side by side. Applet builders skip it.
+This section is for Hacklet platform developers, who change the framework and applets side by side. Applet builders skip it.
 
-A workspace is a folder that holds the Let checkout, the runtime checkout and an `applets/` folder of applet repositories, each its own git repository:
+A workspace is a folder that holds the Hacklet checkout, the runtime checkout and an `applets/` folder of applet repositories, each its own git repository:
 
 ```
 <workspace>/
   let/        this repository
-  runtime/    the Genesis runtime
+  runtime/    the Hacklet runtime
   applets/    applet repositories, at any depth; a repository holds one applet or several
 ```
 
@@ -182,4 +182,4 @@ node let/scripts/link-framework.mjs applets/<repository> --unlink # npm ci, back
 node let/scripts/applet-servers.mjs applets/<repository> [--device <serial>] [--check | --stop]
 ```
 
-`link-framework` replaces the npm copies of the Let packages in the repository's `node_modules` with copies of the checkout's `let/packages/*` without changing `package.json` or the lockfile; a Genesis debug build runs it by itself for the applets it bundles when the framework files changed. `publish` refuses tools and an SDK that differ from the lockfile, so run `--unlink` before publishing. `applet-servers` starts, checks or stops the computer-side backends an applet declares, and has nothing to do for servelets, which run on the phone.
+`link-framework` replaces the npm copies of the Hacklet packages in the repository's `node_modules` with copies of the checkout's `let/packages/*` without changing `package.json` or the lockfile; a Hacklet debug build runs it by itself for the applets it bundles when the framework files changed. `publish` refuses tools and an SDK that differ from the lockfile, so run `--unlink` before publishing. `applet-servers` starts, checks or stops the computer-side backends an applet declares, and has nothing to do for servelets, which run on the phone.

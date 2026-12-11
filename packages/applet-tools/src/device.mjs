@@ -6,7 +6,7 @@ import path from 'node:path';
 import { readBuild } from './build.mjs';
 import { toolError } from './manifest.mjs';
 
-const IMPORTS = 'files/genesis-import';
+const IMPORTS = 'files/hacklet-import';
 const IMPORT_NAME = /^(applet-[a-z0-9-]+\.bundle|service-[a-z0-9-]+|cookies-[a-z0-9-]+)\.json$/;
 const RECEIPT_MS = 15000;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -23,14 +23,14 @@ function defaultAdb() {
   return found ?? 'adb';
 }
 
-/** One debuggable Genesis install on one adb device. Every file goes through `run-as`. */
+/** One debuggable Hacklet install on one adb device. Every file goes through `run-as`. */
 export class Device {
   constructor(options = {}) {
     if (!options.device || !/^[a-zA-Z0-9._:-]+$/.test(options.device)) throw toolError('DEVICE_REQUIRED', 'Select a device with --device <serial>');
     this.serial = options.device;
-    this.application = options.application ?? process.env.GENESIS_APPLICATION_ID ?? 'app.nirvana.genesis';
+    this.application = options.application ?? process.env.HACKLET_APPLICATION_ID ?? 'hacklet.nirvana.computer';
     if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(this.application)) throw toolError('INVALID_APPLICATION', 'Invalid application id');
-    this.adb = options.adb ?? process.env.GENESIS_ADB ?? defaultAdb();
+    this.adb = options.adb ?? process.env.HACKLET_ADB ?? defaultAdb();
   }
 
   run(args, input, timeout = 15000) {
@@ -67,7 +67,7 @@ export class Device {
 
   /** Starts the activity. It is `singleTask`: a running app scans from `onNewIntent`, a background one also on resume. */
   scan() {
-    this.run(['shell', 'am', 'start', '-n', `${this.application}/app.nirvana.genesis.MainActivity`]);
+    this.run(['shell', 'am', 'start', '-n', `${this.application}/hacklet.nirvana.computer.MainActivity`]);
   }
 
   async waitForReceipt(name) {
@@ -79,7 +79,7 @@ export class Device {
       }
       await delay(250);
     }
-    throw toolError('UNKNOWN_STATUS', `No receipt for ${name} after ${RECEIPT_MS / 1000} s. Open Genesis on the device, then run dev status`);
+    throw toolError('UNKNOWN_STATUS', `No receipt for ${name} after ${RECEIPT_MS / 1000} s. Open Hacklet on the device, then run dev status`);
   }
 
   /** Writes one import, triggers a scan and returns its receipt. */
@@ -104,7 +104,7 @@ async function findBuild(directory) {
 const describeMismatches = mismatches => (mismatches ?? []).map(m => `  ${m.field} ${m.applet} → ${m.host}`).join('\n');
 
 /**
- * Sends the build to the device and reports the receipt's status. A bundle the device's Genesis
+ * Sends the build to the device and reports the receipt's status. A bundle the device's Hacklet
  * classifies as incompatible is listed there but cannot launch, so that fails here too.
  */
 export async function installApplet(directory, options = {}) {
@@ -112,10 +112,10 @@ export async function installApplet(directory, options = {}) {
   const device = new Device(options);
   const name = path.basename(importFile);
   const receipt = await device.submit(name, await readFile(importFile, 'utf8'));
-  if (!receipt.ok) throw toolError('PACKAGE_REJECTED', `Genesis rejected ${appletId}: ${receipt.code ? `${receipt.code} ` : ''}${receipt.error ?? 'no reason given'}`);
+  if (!receipt.ok) throw toolError('PACKAGE_REJECTED', `Hacklet rejected ${appletId}: ${receipt.code ? `${receipt.code} ` : ''}${receipt.error ?? 'no reason given'}`);
   if (receipt.status === 'incompatible') {
-    const needs = receipt.direction === 'newer' ? 'needs a newer Genesis' : 'needs an update';
-    throw toolError('APPLET_INCOMPATIBLE', `Genesis on ${device.serial} lists ${appletId} as incompatible (${receipt.direction}): it ${needs} (applet → device):\n${describeMismatches(receipt.mismatches)}`);
+    const needs = receipt.direction === 'newer' ? 'needs a newer Hacklet' : 'needs an update';
+    throw toolError('APPLET_INCOMPATIBLE', `Hacklet on ${device.serial} lists ${appletId} as incompatible (${receipt.direction}): it ${needs} (applet → device):\n${describeMismatches(receipt.mismatches)}`);
   }
   return { appletId, status: receipt.status ?? 'current', revision: receipt.revision };
 }

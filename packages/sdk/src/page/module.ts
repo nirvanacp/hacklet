@@ -57,7 +57,7 @@ export interface FeedOptions {
    */
   keyed?: boolean;
   /**
-   * The applet's watches of this feed open with `persist`, so Genesis replays its last copy, marked
+   * The applet's watches of this feed open with `persist`, so Hacklet replays its last copy, marked
    * stale, before the page publishes. A declaration for the applet's data layer and tools; the page
    * itself keeps no copy.
    */
@@ -161,7 +161,7 @@ export interface PageRuntime {
     tap(patterns: string[], handler: (response: NetResponse) => void): () => void;
     /**
      * Cancels the page's requests of `rule.types` and to `rule.urls` while the website is hidden;
-     * Genesis lifts the rule while it shows the website. Each call replaces the rule. No-op without support.
+     * Hacklet lifts the rule while it shows the website. Each call replaces the rule. No-op without support.
      */
     block(rule: BlockRule): void;
     /** @deprecated The types alone; use `block({ types })`. */

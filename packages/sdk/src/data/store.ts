@@ -38,7 +38,7 @@ export function createScheduler(): Scheduler {
       try {
         listener();
       } catch (error) {
-        console.error("Genesis: a store listener failed", error);
+        console.error("Hacklet: a store listener failed", error);
       }
     }
   };

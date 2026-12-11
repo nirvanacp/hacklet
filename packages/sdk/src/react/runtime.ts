@@ -2,20 +2,20 @@ import { createContext, useContext, useMemo, useRef, useSyncExternalStore } from
 import type { ContextHandle, Watch } from "../client/context.js";
 import type { EntityStore } from "../client/entities.js";
 import type { Needs } from "../router/needs.js";
-import type { Genesis } from "../client/session.js";
+import type { Hacklet } from "../client/session.js";
 import type { CurrentScreen, Router, RouterVisit } from "../router/router.js";
 import type { ScreenPhase } from "./screen-phase.js";
 import { debug } from "../client/debug.js";
 
-/** What every hook of `@nirvanacp/sdk/react` reads from the surrounding `GenesisProvider`. */
+/** What every hook of `@nirvanacp/sdk/react` reads from the surrounding `HackletProvider`. */
 export interface Runtime {
-  genesis: Genesis;
+  hacklet: Hacklet;
   router: Router | null;
   /** Watches opened by `useWatch`, by context and id, so `useRecord` can read them. */
   watches: Registry;
   /** Scroll positions by screen key, with the URL of the entry they were recorded on. */
   scroll: Map<string, { url: string; top: number }>;
-  /** The client's entities: `genesis.entities`. */
+  /** The client's entities: `hacklet.entities`. */
   entities: EntityStore;
   /** Screens waiting for a required watch, by context; the router holds the active page awake for them. */
   needs: Needs;
@@ -75,7 +75,7 @@ export const RuntimeContext = createContext<Runtime | null>(null);
 
 export function useRuntime(): Runtime {
   const runtime = useContext(RuntimeContext);
-  if (!runtime) throw new Error("Genesis hooks need mount or GenesisProvider");
+  if (!runtime) throw new Error("Hacklet hooks need mount or HackletProvider");
   return runtime;
 }
 
@@ -91,19 +91,19 @@ export function useRouterVersion(router: Router | null): number {
  * re-renders only when the active context changes, not on every router change.
  */
 export function useContextHandle(contextId?: string): ContextHandle {
-  const { genesis, router } = useRuntime();
+  const { hacklet, router } = useRuntime();
   const follows = contextId === undefined && router !== null;
   const active = useSyncExternalStore(useGated(follows ? router.subscribe : noSubscribe), () => router?.state.active);
-  return genesis.context(contextId ?? active);
+  return hacklet.context(contextId ?? active);
 }
 
 /** The context handle a call uses: the given one, else the active one at call time. */
 export function handleAt(runtime: Runtime, contextId?: string): ContextHandle {
-  return runtime.genesis.context(contextId ?? runtime.router?.state.active);
+  return runtime.hacklet.context(contextId ?? runtime.router?.state.active);
 }
 
 export function requireRouter(router: Router | null, hook: string): Router {
-  if (!router) throw new Error(`${hook} needs a router: pass \`router\` to mount or GenesisProvider`);
+  if (!router) throw new Error(`${hook} needs a router: pass \`router\` to mount or HackletProvider`);
   return router;
 }
 

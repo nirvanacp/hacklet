@@ -31,7 +31,7 @@ export interface FeedSnapshot<R = unknown, V = unknown> {
 export interface FeedStoreOptions {
   /** The entity of a keyed feed, such as a thread id. */
   key?: string;
-  /** Genesis keeps the last value on the phone and shows it, marked `stale`, at the next start. */
+  /** Hacklet keeps the last value on the phone and shows it, marked `stale`, at the next start. */
   persist?: boolean;
   /** Stores sharing a scheduler change together, once per flush. Without one, each change shows. */
   scheduler?: Scheduler;
@@ -55,7 +55,7 @@ const WATCH_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 export function feedStore<R = unknown, V = unknown>(context: ContextHandle, name: string, options: FeedStoreOptions = {}): FeedStore<R, V> {
   const { key, persist, scheduler } = options;
   const id = options.id ?? (key === undefined ? name : `${name}:${key}`);
-  if (!WATCH_ID.test(id)) throw new TypeError(`Genesis: "${id}" is not a valid watch id; pass options.id`);
+  if (!WATCH_ID.test(id)) throw new TypeError(`Hacklet: "${id}" is not a valid watch id; pass options.id`);
   const watch = context.watch(id, key === undefined ? { reader: name } : { reader: name, key }, persist ? { persist: true } : {}) as Watch<V, R>;
 
   let snapshot: FeedSnapshot<R, V> = {

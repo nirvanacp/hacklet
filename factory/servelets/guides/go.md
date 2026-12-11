@@ -2,15 +2,15 @@
 
 ## Layout
 
-`let-servelet create <directory> --id <id> --name "<Name>"` writes:
+`hacklet servelet create <directory> --id <id> --name "<Name>"` writes:
 
 | File | What it holds |
 | --- | --- |
 | `servelet.json` | The declaration ([contract](contract.md#serveletjson)) |
-| `go.mod` | Module `servelets/<id>`, Go 1.24, the Let Go library |
+| `go.mod` | Module `servelets/<id>`, Go 1.24, the Hacklet Go library |
 | `main.go` | `init` runs the migrations and registers the router; `main` stays empty |
 | `store.go` | The schema and the handlers of the example `notes` resource; replace it with your records |
-| `checks.json` | Requests `let-servelet check` sends ([verification](verification.md)) |
+| `checks.json` | Requests `hacklet servelet check` sends ([verification](verification.md)) |
 | `README.md` | Routes, record shapes and the schema table |
 | `.gitignore` | `/dist/` |
 
@@ -36,7 +36,7 @@ Do the work in `init` that every request needs, such as migrations and building 
 
 ## Building
 
-`let-servelet build <directory>` needs Go 1.24 or later on `PATH`. It writes `dist/go.work`, which adds the Let Go library from the copy inside the installed `@nirvanacp/servelet-tools` package (or from the Let repository when the tools run there), then runs `go mod download`, `go vet` and `go build` with `GOOS=wasip1 GOARCH=wasm` and `-buildmode=c-shared`, and checks the module's imports and exports. The library is not published as a Go module, so do not `go get` it; the workspace file supplies it, at the version that matches the tools.
+`hacklet servelet build <directory>` needs Go 1.24 or later on `PATH`. It writes `dist/go.work`, which adds the Hacklet Go library from the copy inside the installed `@nirvanacp/servelet-tools` package (or from the Hacklet repository when the tools run there), then runs `go mod download`, `go vet` and `go build` with `GOOS=wasip1 GOARCH=wasm` and `-buildmode=c-shared`, and checks the module's imports and exports. The library is not published as a Go module, so do not `go get` it; the workspace file supplies it, at the version that matches the tools.
 
 A build for the computer (`go build` without the flags) compiles, so editors and `go vet` work, but every database or log call panics.
 

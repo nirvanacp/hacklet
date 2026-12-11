@@ -15,7 +15,7 @@ import { createRoot } from "react-dom/client";
 import type { ActionResult, ActivityLevel, FilesPick, GrantKind, GrantResult, Locator, ReadSpec } from "@nirvanacp/let";
 import type { PickedFile } from "./client/actions.js";
 import type { CommandOptions, CommandResult, ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
-import { connect, type ConnectOptions, type Genesis } from "./client/session.js";
+import { connect, type ConnectOptions, type Hacklet } from "./client/session.js";
 import { emptyWatchValue, watchStatus, type DataStatus, type WatchValue } from "./client/watch.js";
 import { createNeeds } from "./router/needs.js";
 import { assignSlots, rowHeights, visibleRange } from "./react/lists.js";
@@ -25,25 +25,25 @@ import { handleAt, noSubscribe, requireRouter, RuntimeContext, StackScreenContex
 
 /**
  * `@nirvanacp/sdk/react`: React bindings over the client. Every hook reads the client of the
- * surrounding `GenesisProvider`; `mount` connects and renders in one call.
+ * surrounding `HackletProvider`; `mount` connects and renders in one call.
  */
 
 
-export function GenesisProvider({ genesis, router, children }: { genesis: Genesis; router?: Router | null; children?: ReactNode }) {
-  const runtime = useMemo<Runtime>(() => ({ genesis, router: router ?? null, watches: createRegistry(), scroll: new Map(), entities: genesis.entities, needs: (router && needsOf(router)) ?? createNeeds(), visits: new Map() }), [genesis, router]);
+export function HackletProvider({ hacklet, router, children }: { hacklet: Hacklet; router?: Router | null; children?: ReactNode }) {
+  const runtime = useMemo<Runtime>(() => ({ hacklet, router: router ?? null, watches: createRegistry(), scroll: new Map(), entities: hacklet.entities, needs: (router && needsOf(router)) ?? createNeeds(), visits: new Map() }), [hacklet, router]);
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
 }
 
-/** The connected client of the surrounding `GenesisProvider`. */
-export function useGenesis(): Genesis {
-  return useRuntime().genesis;
+/** The connected client of the surrounding `HackletProvider`. */
+export function useHacklet(): Hacklet {
+  return useRuntime().hacklet;
 }
 
 /** Reports `ui.ready` after the first committed layout has been painted. */
-function Ready({ genesis, children }: { genesis: Genesis; children?: ReactNode }) {
+function Ready({ hacklet, children }: { hacklet: Hacklet; children?: ReactNode }) {
   useLayoutEffect(() => {
-    requestAnimationFrame(() => requestAnimationFrame(() => genesis.ready()));
-  }, [genesis]);
+    requestAnimationFrame(() => requestAnimationFrame(() => hacklet.ready()));
+  }, [hacklet]);
   return children;
 }
 
@@ -55,25 +55,25 @@ export interface MountOptions extends ConnectOptions {
 }
 
 /**
- * Connects to Genesis, renders `element` into `#root` (or `container`), reports the first layout,
- * and unmounts when Genesis retires the document.
+ * Connects to Hacklet, renders `element` into `#root` (or `container`), reports the first layout,
+ * and unmounts when Hacklet retires the document.
  */
-export async function mount(element: ReactNode, options: MountOptions = {}): Promise<{ genesis: Genesis; router: Router | null }> {
+export async function mount(element: ReactNode, options: MountOptions = {}): Promise<{ hacklet: Hacklet; router: Router | null }> {
   const { container, router: routerOptions, ...connectOptions } = options;
   const target = container ?? document.getElementById("root") ?? document.body.appendChild(document.createElement("div"));
-  const genesis = await connect(connectOptions);
-  const router = routerOptions ? createRouter(genesis, routerOptions) : null;
+  const hacklet = await connect(connectOptions);
+  const router = routerOptions ? createRouter(hacklet, routerOptions) : null;
   const root = createRoot(target);
-  genesis.onRetired(() => {
+  hacklet.onRetired(() => {
     router?.destroy();
     root.unmount();
   });
   root.render(
-    <GenesisProvider genesis={genesis} router={router}>
-      <Ready genesis={genesis}>{element}</Ready>
-    </GenesisProvider>,
+    <HackletProvider hacklet={hacklet} router={router}>
+      <Ready hacklet={hacklet}>{element}</Ready>
+    </HackletProvider>,
   );
-  return { genesis, router };
+  return { hacklet, router };
 }
 
 // ---- Contexts -----------------------------------------------------------------------------------
@@ -227,10 +227,10 @@ export interface RouterView {
   onConfirmLeave: Router["onConfirmLeave"];
 }
 
-/** The router helper given to `mount` or `GenesisProvider`, re-rendering on its changes. */
+/** The router helper given to `mount` or `HackletProvider`, re-rendering on its changes. */
 export function useRouter(): RouterView {
   const { router } = useRuntime();
-  if (!router) throw new Error("useRouter needs a router: pass `router` to mount or GenesisProvider");
+  if (!router) throw new Error("useRouter needs a router: pass `router` to mount or HackletProvider");
   const version = useRouterVersion(router);
   return useMemo(() => ({
     active: router.state.active,
@@ -321,8 +321,8 @@ export function useRevealed(): string | null {
  * check for each document it changes.
  */
 export function useRecords<T>(collection: string, options: { storage?: Storage } = {}) {
-  const genesis = useGenesis();
-  const storage = options.storage ?? genesis.storage;
+  const hacklet = useHacklet();
+  const storage = options.storage ?? hacklet.storage;
   const [state, setState] = useState<{ records: StoredDocument<T>[]; loading: boolean; error: unknown }>(
     { records: [], loading: true, error: null });
   // The records last loaded and the lowest namespace revision their pages were read at.
@@ -377,7 +377,7 @@ export function useRecords<T>(collection: string, options: { storage?: Storage }
     const run = async () => {
       const result = await write();
       // The host gives a written document the namespace revision of its commit.
-      if (storage === genesis.storage) written.current.set(key, { revision: removes ? null : result.namespaceRevision, at: result.namespaceRevision });
+      if (storage === hacklet.storage) written.current.set(key, { revision: removes ? null : result.namespaceRevision, at: result.namespaceRevision });
       return result;
     };
     const next = (queue.current.get(key) ?? Promise.resolve()).then(run, run);
@@ -385,7 +385,7 @@ export function useRecords<T>(collection: string, options: { storage?: Storage }
     const settle = () => { if (queue.current.get(key) === next) queue.current.delete(key); };
     next.then(settle, settle);
     return next;
-  }, [storage, genesis]);
+  }, [storage, hacklet]);
 
   const commit = useCallback((batch: StorageBatch) => storage.commit(batch), [storage]);
   const put = useCallback((key: string, value: T, expectedRevision?: number | null) =>
@@ -401,9 +401,9 @@ export function useRecords<T>(collection: string, options: { storage?: Storage }
 
 /** `request(path, options)` for a declared service. Shell failures throw `ServiceError`. */
 export function useService(serviceId: string) {
-  const genesis = useGenesis();
+  const hacklet = useHacklet();
   return useCallback(<T = unknown>(path: string, options: { method?: string; body?: unknown } = {}) =>
-    genesis.services.request<T>(serviceId, path, options), [genesis, serviceId]);
+    hacklet.services.request<T>(serviceId, path, options), [hacklet, serviceId]);
 }
 
 /**
@@ -435,9 +435,9 @@ export function useHold(active: boolean, options: { context?: string; level?: Ac
   useEffect(() => (active ? handle.hold(level) : undefined), [handle, active, level]);
 }
 
-/** `post(input)` notifies the user; see `Genesis["notifications"]`. */
+/** `post(input)` notifies the user; see `Hacklet["notifications"]`. */
 export function useNotifications() {
-  return useGenesis().notifications;
+  return useHacklet().notifications;
 }
 
 /**
@@ -446,18 +446,18 @@ export function useNotifications() {
  * an `<img>` or `<video>`, and its `id` goes to `attachFiles`. Never store the ids.
  */
 export function useFilePicker() {
-  const genesis = useGenesis();
+  const hacklet = useHacklet();
   const [files, setFiles] = useState<readonly PickedFile[]>([]);
   const held = useRef<readonly PickedFile[]>([]);
   held.current = files;
   const release = useCallback((ids: string[]) => {
-    genesis.files.release(ids).catch(error => console.error("Genesis files.release failed", error));
-  }, [genesis]);
+    hacklet.files.release(ids).catch(error => console.error("Hacklet files.release failed", error));
+  }, [hacklet]);
 
   useEffect(() => () => release(held.current.map(file => file.id)), [release]);
 
   const pick = useCallback(async (options?: FilesPick) => {
-    const picked = await genesis.files.pick(options);
+    const picked = await hacklet.files.pick(options);
     if (!picked.length) return picked;
     const replaced = options?.multiple ? [] : held.current.map(file => file.id);
     const next = options?.multiple ? [...held.current, ...picked] : picked;
@@ -465,7 +465,7 @@ export function useFilePicker() {
     setFiles(next);
     if (replaced.length) release(replaced);
     return picked;
-  }, [genesis, release]);
+  }, [hacklet, release]);
   const remove = useCallback((id: string) => {
     if (!held.current.some(file => file.id === id)) return;
     const next = held.current.filter(file => file.id !== id);
@@ -896,20 +896,20 @@ export function ScrollMemory(props: HTMLAttributes<HTMLDivElement>) {
 
 /** Runs `callback` when the applet returns from the background and, with the router, when the person leaves the website with Done. */
 export function useAppResume(callback: () => void) {
-  const { genesis, router } = useRuntime();
+  const { hacklet, router } = useRuntime();
   const latest = useRef(callback);
   latest.current = callback;
   useEffect(() => {
-    const stopResume = genesis.onResume(() => latest.current());
+    const stopResume = hacklet.onResume(() => latest.current());
     const stopDone = router?.onDone(() => latest.current());
     return () => { stopResume(); stopDone?.(); };
-  }, [genesis, router]);
+  }, [hacklet, router]);
 }
 
 export { createRouter } from "./router/router.js";
 export type { CurrentScreen, NavigateTarget, Router, RouterOptions, RouterRoute, RouterVisit, RouteStatus, ScreenTransition, TransitionKind } from "./router/router.js";
 export type { CommandOptions, CommandOutcome, CommandResult, ContextHandle, ContextState, Expect, PendingInput, Watch, WatchOptions } from "./client/context.js";
-export type { Genesis } from "./client/session.js";
+export type { Hacklet } from "./client/session.js";
 export { watchStatus } from "./client/watch.js";
 export { useScreenActive } from "./react/runtime.js";
 export { ScreenStack, SheetHost } from "./react/stack.js";

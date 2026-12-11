@@ -13,11 +13,11 @@ Everything an applet does to a website lives here: writes, commands, page input,
 | Writing a post, comment or message | The website by default. When the user asks for a composer, rebuild it in the applet ([post with photos or video](#post-with-photos-or-video)) |
 | Applet data (categories, notes, saved lists) | `useRecords` or the applet's service ([services and data](services-and-data.md)) |
 | Attaching, saving, sharing, opening another app, fullscreen, sign-in windows, location, notifications | The applet, through a [website feature](#website-features) |
-| A website `alert`, `confirm`, `prompt` or leave question | Nothing: Genesis shows it ([website dialogs](#website-dialogs)) |
+| A website `alert`, `confirm`, `prompt` or leave question | Nothing: Hacklet shows it ([website dialogs](#website-dialogs)) |
 | Camera or microphone | The website, from an explicit control such as "Record in *website*" |
 
 - Applet code never fills credentials, never solves challenges and never submits anything the user did not ask for in that moment.
-- During development you sign in to test accounts yourself on the website's own form ([test accounts skill](../skills/genesis-test-accounts/SKILL.md)). That never becomes applet behavior.
+- During development you sign in to test accounts yourself on the website's own form ([test accounts skill](../skills/hacklet-test-accounts/SKILL.md)). That never becomes applet behavior.
 - List every control of each screen in `.specs/current.md`: what it does, where it happens (write, command, input, navigation, website or applet data), its optimistic, failed and unknown behavior, and how it was exercised on the device ([verification](verification.md#writes)).
 
 ## Writes
@@ -146,7 +146,7 @@ From the UI, `useCommand(name, contextId?)` calls `invoke` and returns its `Acti
 
 ## Input
 
-Input operations act on the page as a user would. Each is a method of a context handle (`genesis.context(id).click(target)`), a step of `run` written as `{ op, ...args }`, and a step a command returns. Targets are [locators](page-modules.md#locators). Each answers an `ActionResult` and never rejects for a problem in the page.
+Input operations act on the page as a user would. Each is a method of a context handle (`hacklet.context(id).click(target)`), a step of `run` written as `{ op, ...args }`, and a step a command returns. Targets are [locators](page-modules.md#locators). Each answers an `ActionResult` and never rejects for a problem in the page.
 
 | Operation | What it sends |
 | --- | --- |
@@ -189,7 +189,7 @@ await hn.run(
 
 ### Attaching files
 
-`attachFiles(target, files, { via })` hands 1 to 16 picked files, 128 MiB in all, to the page. `files` holds ids from `genesis.files.pick` or the picked files themselves. Only the user picks files, so the UI calls `files.pick` from a tap ([user actions](#user-actions-and-grants)); a page module cannot pick. The bytes go from Genesis straight to the page.
+`attachFiles(target, files, { via })` hands 1 to 16 picked files, 128 MiB in all, to the page. `files` holds ids from `hacklet.files.pick` or the picked files themselves. Only the user picks files, so the UI calls `files.pick` from a tap ([user actions](#user-actions-and-grants)); a page module cannot pick. The bytes go from Hacklet straight to the page.
 
 | `via` | Effect |
 | --- | --- |
@@ -363,27 +363,27 @@ Some things only the user may start: picking files, saving to Downloads, sharing
 
 | User action | Call |
 | --- | --- |
-| Pick files | `genesis.files.pick({ accept, multiple })`, or `pick` from `useFilePicker()` |
-| Save to Downloads | `genesis.downloads.save({ context, url, filename })` |
-| Share | `genesis.share({ title, text, url })` |
-| Open another app | `genesis.links.openExternal(url)` |
-| Turn notifications on | `genesis.notifications.enable()` |
+| Pick files | `hacklet.files.pick({ accept, multiple })`, or `pick` from `useFilePicker()` |
+| Save to Downloads | `hacklet.downloads.save({ context, url, filename })` |
+| Share | `hacklet.share({ title, text, url })` |
+| Open another app | `hacklet.links.openExternal(url)` |
+| Turn notifications on | `hacklet.notifications.enable()` |
 | Let the hidden page use a feature once | `context.allow(grant)`, or `allow` from `useGrant(contextId?)` |
 
-- Call it straight from the handler of a tap on the applet control that names it, before any other `await`. Genesis carries it out only within 3 s of that tap, once per tap.
+- Call it straight from the handler of a tap on the applet control that names it, before any other `await`. Hacklet carries it out only within 3 s of that tap, once per tap.
 - One tap starts one user action. Never chain two, and never start one from a timer, a watch, a page event, a backend, a retry or after a slow request.
 - A tap on the website and trusted input do not count as a tap on the applet UI.
-- Without a fresh tap it rejects with `GenesisError` code `USER_ACTION_REQUIRED`. Ask the user to tap again; never call it again yourself.
+- Without a fresh tap it rejects with `HackletError` code `USER_ACTION_REQUIRED`. Ask the user to tap again; never call it again yourself.
 - An `<input type="file">` in the applet UI opens no picker. Use `useFilePicker`: it holds picked files, shows each with its `previewUrl`, and releases them when the screen unmounts. Keep file ids in memory only.
 
 Every recipe below turns a rejection into a message with one helper:
 
 ```ts
-import { GenesisError } from "@nirvanacp/sdk";
+import { HackletError } from "@nirvanacp/sdk";
 
 /** The message for a failed user action: a tap that came too late asks for another tap. */
 export function actionMessage(error: unknown, fallback: string): string {
-  if (error instanceof GenesisError && error.code === "USER_ACTION_REQUIRED") return "Tap again to continue.";
+  if (error instanceof HackletError && error.code === "USER_ACTION_REQUIRED") return "Tap again to continue.";
   return fallback;
 }
 ```
@@ -410,7 +410,7 @@ export function actionMessage(error: unknown, fallback: string): string {
 
 ## User-paced writes
 
-Genesis is a different face for websites the user already uses, not an automation tool. Websites watch for bot-like input, and an account that looks automated can be locked.
+Hacklet is a different face for websites the user already uses, not an automation tool. Websites watch for bot-like input, and an account that looks automated can be locked.
 
 - Every input that changes something on a website (a vote, a post, a follow, a delete, a form submit) comes from one tap on the applet control that names it. One tap may run one input or one sequence (`run`, a command) that does that one thing. Filling a composer, attaching its files and clicking the site's Post button after one Post tap is one sequence.
 - No loops of writes over a list, no writes from timers, page events, watches or a backend, and no writes while the user is not in the applet.
@@ -428,7 +428,7 @@ The page agent treats a field as protected when it is a password or hidden input
 
 ## Website dialogs
 
-A website's `alert`, `confirm`, `prompt` or "leave this page?" question, often asked before it deletes, discards or leaves something, waits for the user. In a hidden context Genesis shows it at once as its own dialog over the applet, titled with the site's origin and with its exact text, and the website stays hidden. The user answers it there and the page continues.
+A website's `alert`, `confirm`, `prompt` or "leave this page?" question, often asked before it deletes, discards or leaves something, waits for the user. In a hidden context Hacklet shows it at once as its own dialog over the applet, titled with the site's origin and with its exact text, and the website stays hidden. The user answers it there and the page continues.
 
 - The applet renders nothing for it.
 - A page module never replaces `window.alert`, `confirm` or `prompt`, never removes the site's `beforeunload` question, and never answers a dialog for the user from a stored preference.
@@ -436,7 +436,7 @@ A website's `alert`, `confirm`, `prompt` or "leave this page?" question, often a
 
 ## Website features
 
-A hidden page cannot show a file picker, a download, a share sheet, a fullscreen player, a sign-in window or a location prompt. The applet keeps these features in its own screens: the UI asks Genesis from the user's tap, and Genesis shows Android's picker, sheet or prompt over the applet while the website stays hidden. Do not send the user to the website for them.
+A hidden page cannot show a file picker, a download, a share sheet, a fullscreen player, a sign-in window or a location prompt. The applet keeps these features in its own screens: the UI asks Hacklet from the user's tap, and Hacklet shows Android's picker, sheet or prompt over the applet while the website stays hidden. Do not send the user to the website for them.
 
 While you inspect the website ([product scope](product-scope.md#start-from-the-website)), list every place it offers one of these features, pick the handling from the table, and record it in the Website features table of `.specs/current.md`.
 
@@ -444,15 +444,15 @@ While you inspect the website ([product scope](product-scope.md#start-from-the-w
 | --- | --- | --- |
 | [Post with photos or video](#post-with-photos-or-video) | The applet's composer with `useFilePicker`, then `attachFiles` on the site's file input | `limits.userActions` |
 | [Attach a file elsewhere](#attach-a-file-elsewhere) | `useFilePicker`, then `attachFiles` | `limits.userActions` |
-| [Save an image or video](#save-an-image-or-video) | `genesis.downloads.save` with the media URL | `limits.userActions` |
+| [Save an image or video](#save-an-image-or-video) | `hacklet.downloads.save` with the media URL | `limits.userActions` |
 | [Save a file the site makes](#save-a-file-the-site-makes) | `allow("download")`, then a trusted click on the site's button | `limits.grants`, `limits.trustedInput` |
 | [Play a video fullscreen](#play-a-video-fullscreen) | `allow("fullscreen")`, then a trusted click on the site's player | `limits.grants`, `limits.trustedInput` |
 | [Media under the applet](#media-under-the-applet) | `useWatch` on a playing reader plus `useHold` | `limits.activity` |
-| [Share](#share) | `genesis.share` with the page's canonical URL | `limits.userActions` |
-| [Open in another app](#open-in-another-app) | `genesis.links.openExternal`, or `allow("handoff")` and a trusted click | `limits.userActions` or `limits.grants` |
+| [Share](#share) | `hacklet.share` with the page's canonical URL | `limits.userActions` |
+| [Open in another app](#open-in-another-app) | `hacklet.links.openExternal`, or `allow("handoff")` and a trusted click | `limits.userActions` or `limits.grants` |
 | [Sign in with another provider](#sign-in-with-another-provider) | `allow("window")`, then a trusted click on the provider button | `limits.grants`, `limits.trustedInput` |
 | [Location](#location) | `allow("location")`, then a trusted click on the site's control | `limits.grants`, `limits.trustedInput` |
-| [Turn notifications on](#turn-notifications-on) | `genesis.notifications.enable` from a switch | `capabilities.notifications` |
+| [Turn notifications on](#turn-notifications-on) | `hacklet.notifications.enable` from a switch | `capabilities.notifications` |
 | [Website dialogs](#website-dialogs) | Nothing | None |
 
 ### Post with photos or video
@@ -467,7 +467,7 @@ When the site's composer has no URL, such as a dialog on the feed, open the appl
 
 ```tsx
 import { css } from "@nirvanacp/sdk";
-import { useFilePicker, useGenesis } from "@nirvanacp/sdk/react";
+import { useFilePicker, useHacklet } from "@nirvanacp/sdk/react";
 import { useState } from "react";
 import { actionMessage } from "../actions";
 
@@ -477,7 +477,7 @@ const FILE_INPUT = css("[data-testid=composer] input[type=file]");
 const POST = css("[data-testid=composer] button[type=submit]");
 
 export function ComposeScreen() {
-  const site = useGenesis().context("primary");
+  const site = useHacklet().context("primary");
   const { files, pick, remove, clear } = useFilePicker();
   const [text, setText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -528,7 +528,7 @@ When the module has the file's `https` URL, save it straight from the applet. Th
 ```tsx
 <button type="button" onClick={async () => {
   try {
-    await genesis.downloads.save({ context: "primary", url, filename });
+    await hacklet.downloads.save({ context: "primary", url, filename });
     setMessage("Saving to Downloads");
   } catch (error) {
     setMessage(actionMessage(error, "Couldn't save this file."));
@@ -567,17 +567,17 @@ useHold(playing.value === true, { context: "primary" });
 
 ### Share
 
-Call `genesis.share({ title, url })` with the page's canonical address, read by the page module, not the applet's. `share` needs at least one of `title`, `text` and `url`, and resolves when the share sheet showed, not when the user shared. The site's own Share button cannot share from a hidden page.
+Call `hacklet.share({ title, url })` with the page's canonical address, read by the page module, not the applet's. `share` needs at least one of `title`, `text` and `url`, and resolves when the share sheet showed, not when the user shared. The site's own Share button cannot share from a hidden page.
 
 ### Open in another app
 
-`genesis.links.openExternal(url)` opens a `mailto`, `tel`, `sms`, `smsto`, `geo`, `intent` or `https` link in another app. An `https` link opens only in an app that claims it, never in a browser; otherwise it rejects with `NOT_FOUND`, and the applet opens the link in the context instead:
+`hacklet.links.openExternal(url)` opens a `mailto`, `tel`, `sms`, `smsto`, `geo`, `intent` or `https` link in another app. An `https` link opens only in an app that claims it, never in a browser; otherwise it rejects with `NOT_FOUND`, and the applet opens the link in the context instead:
 
 ```tsx
 try {
-  await genesis.links.openExternal(link);
+  await hacklet.links.openExternal(link);
 } catch (error) {
-  if (error instanceof GenesisError && error.code === "NOT_FOUND" && link.startsWith("https:")) navigate({ url: link });
+  if (error instanceof HackletError && error.code === "NOT_FOUND" && link.startsWith("https:")) navigate({ url: link });
   else setMessage(actionMessage(error, "No app can open this link."));
 }
 ```
@@ -590,11 +590,11 @@ Sign-in normally shows the website. When an applet screen offers the site's "Sig
 
 ### Location
 
-For the site's "Use my location" control, use `allow("location")` and a trusted click on it. The prompt shows over the applet, and the site gets the location only after the user allows it in Genesis and in Android.
+For the site's "Use my location" control, use `allow("location")` and a trusted click on it. The prompt shows over the applet, and the site gets the location only after the user allows it in Hacklet and in Android.
 
 ### Turn notifications on
 
-A switch in the applet's settings calls `genesis.notifications.enable()`, which asks Android when needed and resolves with `false` when the user or Android refused. Without `capabilities.notifications` in the manifest it rejects with `CONFIGURATION_REQUIRED`. See [notifications](services-and-data.md#notifications) for posting them.
+A switch in the applet's settings calls `hacklet.notifications.enable()`, which asks Android when needed and resolves with `false` when the user or Android refused. Without `capabilities.notifications` in the manifest it rejects with `CONFIGURATION_REQUIRED`. See [notifications](services-and-data.md#notifications) for posting them.
 
 ## What stays on the website
 
@@ -612,7 +612,7 @@ On the revealed website, features work as in a browser: downloads carry the webs
 
 - A pick returns up to 16 files of at most 64 MiB each. File ids last until released, until the applet closes, or 30 minutes. Never store them.
 
-Read the flags from `genesis.limits` before rendering a control. Each is absent in an older Genesis:
+Read the flags from `hacklet.limits` before rendering a control. Each is absent in an older Hacklet:
 
 | Flag | Without it |
 | --- | --- |
@@ -623,10 +623,10 @@ Read the flags from `genesis.limits` before rendering a control. Each is absent 
 When a flag is missing, keep the control and make it show the website, named in its label:
 
 ```tsx
-import { useGenesis, useRouter } from "@nirvanacp/sdk/react";
+import { useHacklet, useRouter } from "@nirvanacp/sdk/react";
 import { WebsiteCue } from "../ui/states"; // UI kit, copied into the applet
 
-const { limits } = useGenesis();
+const { limits } = useHacklet();
 const { viewWebsite } = useRouter();
 return limits.userActions === true
   ? <button type="button" onClick={() => void addFiles()}>Add photos</button>
@@ -661,4 +661,4 @@ A row whose video record carries a file the applet can play has three tap target
 | Content in a cross-origin iframe or a closed shadow root | It cannot be targeted; `frame` reports `cross-origin-frame` |
 | A menu opens only on CSS `:hover` | `hover` with `input: "trusted"` |
 | The website refuses an attached file | The site's error shows on the page and `until` does not hold: `unknown` with `DEADLINE`. Read the site's message and show it |
-| The website's scripts try to call Genesis | The agent removes the bridge before any website script runs, and the host checks every message's size and role |
+| The website's scripts try to call Hacklet | The agent removes the bridge before any website script runs, and the host checks every message's size and role |

@@ -7,7 +7,7 @@ import path from 'node:path';
 const KEY = /^[A-Z][A-Z0-9_]*$/;
 
 export function accountsFilePath() {
-  return process.env.GENESIS_ACCOUNTS_FILE || path.join(homedir(), '.config', 'genesis', 'accounts.env');
+  return process.env.HACKLET_ACCOUNTS_FILE || path.join(homedir(), '.config', 'hacklet', 'accounts.env');
 }
 
 /** Returns the file's keys and values in file order. Exits with a message when the file is missing. */

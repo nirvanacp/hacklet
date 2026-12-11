@@ -29,28 +29,28 @@ export interface Limits {
   historyEntriesMax: number;
   /** Open watches per context document, enforced by the page agent. */
   watchesMax: number;
-  /** The shell can send real input to a hidden context (`page.input`). Absent in an older Genesis. */
+  /** The shell can send real input to a hidden context (`page.input`). Absent in an older Hacklet. */
   trustedInput?: boolean;
   /**
    * The foreground can pick files, save, share, open links in apps and turn on notifications
-   * after a tap, and attach picked files to a page (`attachFiles`). Absent in an older Genesis.
+   * after a tap, and attach picked files to a page (`attachFiles`). Absent in an older Hacklet.
    */
   userActions?: boolean;
-  /** The foreground can let a hidden page use one website feature once (`context.grant`). Absent in an older Genesis. */
+  /** The foreground can let a hidden page use one website feature once (`context.grant`). Absent in an older Hacklet. */
   grants?: boolean;
-  /** The host rests covered contexts and takes `context.hold`. Absent in an older Genesis. */
+  /** The host rests covered contexts and takes `context.hold`. Absent in an older Hacklet. */
   activity?: boolean;
-  /** Input page calls one context takes at once before `RATE_LIMITED`. Absent in an older Genesis, which has no limit. */
+  /** Input page calls one context takes at once before `RATE_LIMITED`. Absent in an older Hacklet, which has no limit. */
   inputBurst?: number;
   /** Milliseconds for one input call of the burst to come back. */
   inputRefillMs?: number;
-  /** The user turned this applet's debug log on: the document sends its events with `debug.log`. Absent in an older Genesis. */
+  /** The user turned this applet's debug log on: the document sends its events with `debug.log`. Absent in an older Hacklet. */
   debugLog?: boolean;
-  /** The shell routes a `context.navigate` with `sameDocument` inside the page. Absent in an older Genesis. */
+  /** The shell routes a `context.navigate` with `sameDocument` inside the page. Absent in an older Hacklet. */
   inPageNavigation?: boolean;
   /**
    * The host may discard an idle covered context's page, and takes `context.active`. It discards
-   * only for a foreground whose hello declared `client.discard`. Absent in an older Genesis.
+   * only for a foreground whose hello declared `client.discard`. Absent in an older Hacklet.
    */
   discard?: boolean;
 }
@@ -190,7 +190,7 @@ export interface NotificationInput {
   url?: string;
 }
 
-/** `posted` is true when Genesis accepted it; the user decides in Applet info whether it shows. */
+/** `posted` is true when Hacklet accepted it; the user decides in Applet info whether it shows. */
 export interface NotificationResult {
   posted: boolean;
 }
@@ -307,7 +307,7 @@ export type NavigateMode = "push" | "replace";
 /**
  * Whether the page a `context.navigate` leaves shows a link to the URL, as the applet knows it:
  * `"absent"` lets the shell skip looking for the link and navigate at once. Omitted, the shell
- * looks as before; an older Genesis ignores the field.
+ * looks as before; an older Hacklet ignores the field.
  */
 export type LinkHint = "absent" | "present";
 

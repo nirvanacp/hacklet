@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The Let checkout this script belongs to.
+// The Hacklet checkout this script belongs to.
 export const letRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FRAMEWORK = ['let', 'sdk', 'applet-tools', 'servelet-tools'];
 // Written into the target's node_modules: the fingerprint of the framework it installed. npm ci
@@ -14,7 +14,7 @@ const FRAMEWORK_STAMP = path.join('node_modules', '.let-framework.json');
 const help = `Usage: node <let>/scripts/link-framework.mjs <directory> [--ensure | --unlink]
 
   <directory>  an applet repository, or any folder with a package.json that depends on the
-               Let packages
+               Hacklet packages
   (default)    install a copy of this checkout's packages/* into <directory>/node_modules, so
                the applets there build against the local framework instead of the npm
                registry copy
@@ -39,7 +39,7 @@ function requirePackage(directory) {
 /**
  * Installs this checkout's framework into `directory` the way the registry would: npm pack runs
  * each package's prepack step (builds, the servelet tools' Go library and templates) and the
- * target installs the tarballs. A copy, not a link: a linked SDK would resolve React from the Let
+ * target installs the tarballs. A copy, not a link: a linked SDK would resolve React from the Hacklet
  * checkout, a second copy beside the applet's own, and hooks would fail. --no-save keeps the
  * target's package.json and lockfile on the registry versions.
  */
@@ -54,12 +54,12 @@ export function linkFramework(directory) {
     rmSync(packed, { recursive: true, force: true });
   }
   if (fingerprint) writeFileSync(path.join(directory, FRAMEWORK_STAMP), `${JSON.stringify({ fingerprint })}\n`);
-  console.log(`${directory} uses the local Let packages. --unlink restores the registry copy.`);
+  console.log(`${directory} uses the local Hacklet packages. --unlink restores the registry copy.`);
 }
 
 /**
  * A SHA-256 over the path and content of every file git lists in the framework packages, tracked
- * or untracked but not ignored, so build output and node_modules do not count. Null when Let is
+ * or untracked but not ignored, so build output and node_modules do not count. Null when Hacklet is
  * not a git checkout; the framework then counts as changed every time.
  */
 export function frameworkFingerprint() {
@@ -82,7 +82,7 @@ export function ensureFramework(directory) {
   let installed = null;
   try { installed = JSON.parse(readFileSync(path.join(directory, FRAMEWORK_STAMP), 'utf8')).fingerprint; } catch {}
   if (fingerprint && installed === fingerprint) return;
-  console.log(`${directory}: the Let packages differ from ${letRoot}; installing this checkout's copy.`);
+  console.log(`${directory}: the Hacklet packages differ from ${letRoot}; installing this checkout's copy.`);
   linkFramework(directory);
 }
 

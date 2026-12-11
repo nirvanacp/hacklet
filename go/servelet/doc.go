@@ -1,4 +1,4 @@
-// Package servelet runs a Go HTTP handler as a Let servelet: a small backend that the host loads
+// Package servelet runs a Go HTTP handler as a Hacklet servelet: a small backend that the host loads
 // as a WebAssembly module and calls with one request at a time, with a SQLite database of its own.
 //
 // A servelet registers its handler in init and keeps main empty:
@@ -16,7 +16,7 @@
 //
 //	func main() {}
 //
-// Build it with let-servelet build. A build for the computer compiles, so go vet works, but every
+// Build it with hacklet servelet build. A build for the computer compiles, so go vet works, but every
 // database or log call panics.
 //
 // A servelet has one database per servelet id, which the applets that bundle that id share. The

@@ -11,7 +11,7 @@ import {
   type Step,
   type ReadSpec,
 } from "@nirvanacp/let";
-import { connect, GenesisError, type BridgeObject, type Connection } from "../bridge.js";
+import { connect, HackletError, type BridgeObject, type Connection } from "../bridge.js";
 import { waitUntil } from "./actionable.js";
 import { errorBody, messageOf, PageError } from "./errors.js";
 import { createBlobSender } from "./downloads.js";
@@ -43,11 +43,11 @@ let running = false;
 export function startAgent(module?: PageModule): void {
   if (typeof window === "undefined" || window.top !== window || running) return;
   running = true;
-  const scope = window as unknown as { __genesisBridge?: BridgeObject; __genesisNet?: Parameters<typeof createNet>[0] };
-  const bridge = scope.__genesisBridge;
-  const native = scope.__genesisNet;
-  try { delete scope.__genesisBridge; } catch { scope.__genesisBridge = undefined; }
-  try { delete scope.__genesisNet; } catch { scope.__genesisNet = undefined; }
+  const scope = window as unknown as { __hackletBridge?: BridgeObject; __hackletNet?: Parameters<typeof createNet>[0] };
+  const bridge = scope.__hackletBridge;
+  const native = scope.__hackletNet;
+  try { delete scope.__hackletBridge; } catch { scope.__hackletBridge = undefined; }
+  try { delete scope.__hackletNet; } catch { scope.__hackletNet = undefined; }
   if (!bridge) return;
 
   const view = trackView();
@@ -64,7 +64,7 @@ export function startAgent(module?: PageModule): void {
         onDocument: documentListener(view),
       });
     } catch (error) {
-      console.error("Genesis: the page module's start failed", error);
+      console.error("Hacklet: the page module's start failed", error);
       // Feeds it never published report the error instead of loading forever.
       feeds.fail(error);
     }
@@ -82,7 +82,7 @@ export function startAgent(module?: PageModule): void {
   view.onChange(() => current?.viewChanged());
   const bind = () => connect(bridge, location.href).then(
     connection => { connected = connection; current = serve(connection, module, view, files, feeds); },
-    error => console.error("Genesis could not bind this page", error),
+    error => console.error("Hacklet could not bind this page", error),
   );
   void bind();
   // A page restored from the back-forward cache was retired when it was hidden; bind it again.
@@ -109,7 +109,7 @@ function documentListener(view: ViewTracker): PageRuntime["onDocument"] {
     try {
       handler(document);
     } catch (error) {
-      console.error("Genesis: an onDocument handler failed", error);
+      console.error("Hacklet: an onDocument handler failed", error);
     }
   };
   const runAll = () => { for (const handler of [...handlers]) run(handler); };
@@ -178,14 +178,14 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
         : { callId, ...result };
     connection.request("page.result", params).catch((error: unknown) => {
       // A refused value still gets an answer: the refusal itself. A refused error answer, or a retired page, gets none.
-      if (!params.ok || (error instanceof GenesisError && error.code === "RETIRED")) return;
+      if (!params.ok || (error instanceof HackletError && error.code === "RETIRED")) return;
       connection.request("page.result", { callId, ok: false, error: errorBody(error) }).catch(() => {});
     });
   };
 
   if (compat.adapterApi !== COMPAT.adapterApi) {
-    const message = `This applet's page script uses adapter API ${COMPAT.adapterApi}; this Genesis uses ${compat.adapterApi}`;
-    console.error(`Genesis: ${message}`);
+    const message = `This applet's page script uses adapter API ${COMPAT.adapterApi}; this Hacklet uses ${compat.adapterApi}`;
+    console.error(`Hacklet: ${message}`);
     connection.on("call", (event: PageCallEvent) => {
       calls.set(event.callId, { event, arrived: Date.now(), view: view.current().n, cancelled: false, stopped: false });
       answer(event.callId, { ok: false, error: { code: "PROTOCOL_MISMATCH", message } });
@@ -213,7 +213,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       cancelled: () => call.cancelled,
       // A progress report the host refuses as RETIRED stops the call before its next step.
       progress: (state, completedSteps) => connection.request("page.progress", { callId, state, completedSteps }).then(() => {}, (error: unknown) => {
-        if (error instanceof GenesisError && error.code === "RETIRED") call.stopped = true;
+        if (error instanceof HackletError && error.code === "RETIRED") call.stopped = true;
       }),
       onPagehide: listener => connection.on("pagehide", listener),
       flush: () => watches.flush(),

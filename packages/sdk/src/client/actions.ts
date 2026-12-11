@@ -2,7 +2,7 @@ import { USER_ACTION_DEADLINE_MS, type DownloadSave, type FileHandle, type Files
 import type { Session } from "./session.js";
 
 /** Where the applet UI shows picked files, for an `<img>` or `<video>` source: on its own origin. */
-const PREVIEW_PATH = "/genesis-files/";
+const PREVIEW_PATH = "/hacklet-files/";
 
 /** A picked file with the URL the applet UI shows it at. */
 export interface PickedFile extends FileHandle {
@@ -11,7 +11,7 @@ export interface PickedFile extends FileHandle {
 }
 
 /**
- * Picked files. They stay with Genesis: the applet holds ids, valid until released, until the
+ * Picked files. They stay with Hacklet: the applet holds ids, valid until released, until the
  * applet is retired or its window closes, or for 30 minutes. Never store an id.
  */
 export interface Files {

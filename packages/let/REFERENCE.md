@@ -1,6 +1,6 @@
 # @nirvanacp/let reference
 
-The shared rules of the Let framework, with no DOM and no Node APIs. Let is the framework for building applets: phone apps that run in the Genesis Android app on top of live websites.
+The shared rules of the Hacklet framework, with no DOM and no Node APIs. Hacklet is the framework for building applets: phone apps that run in the Hacklet Android app on top of live websites.
 
 This package holds what every other part must agree on:
 
@@ -13,7 +13,7 @@ This package holds what every other part must agree on:
 - the protocol types;
 - the tree of implemented choices.
 
-The SDK, the tools and Genesis itself follow these rules. Genesis's Rust host holds the same constants.
+The SDK, the tools and Hacklet itself follow these rules. Hacklet's Rust host holds the same constants.
 
 Most applets never import it directly. `@nirvanacp/sdk`, `@nirvanacp/applet-tools` and `@nirvanacp/servelet-tools` depend on it. Import it yourself to validate a manifest, match routes or check a release record in your own code.
 
@@ -82,7 +82,7 @@ console.log("errors" in result ? result.errors : result.value.id);
 | --- | --- | --- |
 | `COMPAT` | object, below | The version of every serialized boundary |
 | `FRAMEWORK_VERSION` | `"0.5.0"` | The version of `@nirvanacp/sdk`, `@nirvanacp/applet-tools`, `@nirvanacp/servelet-tools` and the guidance kit. `@nirvanacp/let` has its own version |
-| `LET_VERSION` | `"0.1.0"` | The Let repository version; its release tag `v0.1.0` holds the reusable workflows applets pin |
+| `LET_VERSION` | `"0.1.0"` | The Hacklet repository version; its release tag `v0.1.0` holds the reusable workflows applets pin |
 | `MANIFEST_SCHEMA_VERSION` | `6` | `COMPAT.manifestSchema` |
 | `BUNDLE_FORMAT` | `3` | `COMPAT.bundleFormat` |
 | `RELEASE_FORMAT` | `1` | The format of a release record |
@@ -101,9 +101,9 @@ console.log("errors" in result ? result.errors : result.value.id);
 | `importEnvelope` | 1 | The import file around a bundle |
 | `credentialEnvelope` | 1 | The service credential import file |
 | `cookieEnvelope` | 1 | The development cookie import file |
-| `packagesIndex` | 1 | Genesis's `genesis.packages.json` |
+| `packagesIndex` | 1 | Hacklet's `hacklet.packages.json` |
 
-Genesis compares a bundle's bundle format, manifest schema, protocol and page control API with its own. When any of them differs, it refuses the bundle and marks the applet as needing an update.
+Hacklet compares a bundle's bundle format, manifest schema, protocol and page control API with its own. When any of them differs, it refuses the bundle and marks the applet as needing an update.
 
 ### Errors
 

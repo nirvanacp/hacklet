@@ -1,5 +1,5 @@
 ---
-name: genesis-test-accounts
+name: hacklet-test-accounts
 description: Sign in to a website's test account, or to several accounts on one site, on the device while building or verifying an applet, with the site's own form or through an OAuth provider such as "Continue with Google", using scripts that read the operator's accounts file so the agent never sees a username or password.
 ---
 
@@ -25,10 +25,10 @@ These are requirements. They hold even when a value would be quicker to copy by 
 The operator keeps one file per machine, outside every git repository:
 
 ```text
-~/.config/genesis/accounts.env       (or the path in GENESIS_ACCOUNTS_FILE)
+~/.config/hacklet/accounts.env       (or the path in HACKLET_ACCOUNTS_FILE)
 ```
 
-It never goes in an applet repository, in the Genesis repository or in `factory/`. The factory is copied into every applet, so a file kept there would spread to every applet repository.
+It never goes in an applet repository, in the Hacklet repository or in `factory/`. The factory is copied into every applet, so a file kept there would spread to every applet repository.
 
 Each line is `KEY=value`; blank lines and `#` comments are ignored. A key is `<HOST>_<FIELD>`, or `<HOST>_<FIELD>_<n>` for numbered accounts:
 
@@ -89,19 +89,19 @@ The host is the site whose sign-in form takes the value, which can differ from t
 
 ## Steps
 
-Run the scripts with Node from the applet directory. The paths below assume the kit sits at `let/` in the applet, as `let-applet create` lays it out. In a collection of applets, adjust the path to wherever the kit is.
+Run the scripts with Node from the applet directory. The paths below assume the kit sits at `let/` in the applet, as `hacklet applet create` lays it out. In a collection of applets, adjust the path to wherever the kit is.
 
-1. **Check the session first.** Open the applet from the Genesis launcher. If the screen that needs the account already shows a signed-in account, skip the rest.
+1. **Check the session first.** Open the applet from the Hacklet launcher. If the screen that needs the account already shows a signed-in account, skip the rest.
 2. **List the keys.**
 
    ```sh
-   node let/factory/applets/skills/genesis-test-accounts/scripts/list-accounts.mjs
+   node let/factory/applets/skills/hacklet-test-accounts/scripts/list-accounts.mjs
    ```
 
    The output names each account, how to sign in to it, and its keys, with `set` or `empty` instead of the value:
 
    ```text
-   Accounts file: /Users/me/.config/genesis/accounts.env
+   Accounts file: /Users/me/.config/hacklet/accounts.env
 
    news.ycombinator.com
      sign in: the site's own form
@@ -126,11 +126,11 @@ Run the scripts with Node from the applet directory. The paths below assume the 
    - **A "Continue with" button:** use the provider account the line names, and follow [Sign in through an OAuth provider](#sign-in-through-an-oauth-provider) instead of steps 4 to 7.
    - With numbered accounts, use account 0 for single-account journeys and keep the keys of one number together.
    - When no key matches, the keys you need are `empty`, or the `sign in:` line says the method or provider account is unknown or unmatched, the signed-in journeys are blocked: record that and tell the user which key to add or fix.
-4. **Open the sign-in form.** Open the page that needs the account. Genesis shows the website's sign-in for an `auth` page. Tap the username field so it has focus.
+4. **Open the sign-in form.** Open the page that needs the account. Hacklet shows the website's sign-in for an `auth` page. Tap the username field so it has focus.
 5. **Type the username.**
 
    ```sh
-   node let/factory/applets/skills/genesis-test-accounts/scripts/enter-secret.mjs NEWS_YCOMBINATOR_COM_USERNAME --device emulator-5554
+   node let/factory/applets/skills/hacklet-test-accounts/scripts/enter-secret.mjs NEWS_YCOMBINATOR_COM_USERNAME --device emulator-5554
    ```
 
    It prints `Typed NEWS_YCOMBINATOR_COM_USERNAME into the focused field.` and nothing else of the value.
@@ -159,7 +159,7 @@ When a site or provider asks for a code from an authenticator app (Google Authen
 2. Tap the code field, then type the code:
 
    ```sh
-   node let/factory/applets/skills/genesis-test-accounts/scripts/enter-secret.mjs ACCOUNTS_GOOGLE_COM_TOTP_SECRET_0 --device emulator-5554
+   node let/factory/applets/skills/hacklet-test-accounts/scripts/enter-secret.mjs ACCOUNTS_GOOGLE_COM_TOTP_SECRET_0 --device emulator-5554
    ```
 
    It prints `Typed the current code from ACCOUNTS_GOOGLE_COM_TOTP_SECRET_0 into the focused field.` When fewer than 5 seconds of the current 30-second code remain, it waits for the next code first.
@@ -184,7 +184,7 @@ Rule 6 applies to each sign-in. When the second sign-in hits a challenge, the mu
 `enter-secret.mjs` types with `adb shell input text` by default. If your environment gives you its own command for typing on the device, use that so the user can follow along. Put the command after `--` and write `{secret}` where the text goes. The script replaces `{secret}` with the value, runs the command without a shell, and replaces the value with `[redacted]` in anything the command prints:
 
 ```sh
-node let/factory/applets/skills/genesis-test-accounts/scripts/enter-secret.mjs X_COM_PASSWORD -- <device-command> <type-subcommand> '{secret}'
+node let/factory/applets/skills/hacklet-test-accounts/scripts/enter-secret.mjs X_COM_PASSWORD -- <device-command> <type-subcommand> '{secret}'
 ```
 
 Write the command the way you would type ordinary text with that tool, with `{secret}` in place of the text. Keep the quotes around `{secret}` so your shell passes it through unchanged.
@@ -201,4 +201,4 @@ Both scripts exit with status 1 and a message when the file or key is missing or
 
 ## Limits
 
-The scripts keep values out of your output. They do not stop a process from reading the file. Rule 1 is what keeps the values out of the conversation, so follow it even when a script fails. An operator who wants it enforced can deny reads of `~/.config/genesis/` in the agent's permission settings and allow the two scripts. While a value is being typed, it is briefly visible to other processes on the same machine as a command argument.
+The scripts keep values out of your output. They do not stop a process from reading the file. Rule 1 is what keeps the values out of the conversation, so follow it even when a script fails. An operator who wants it enforced can deny reads of `~/.config/hacklet/` in the agent's permission settings and allow the two scripts. While a value is being typed, it is briefly visible to other processes on the same machine as a command argument.

@@ -1,8 +1,8 @@
 # Reusable workflow for applet repositories: installs the repository's tools with npm ci,
 # rebuilds every applet with the tools and Node versions its published release record names, and
 # fails unless the rebuild equals the committed build.
-# Callers: factory/applets/templates/github/genesis-check.yml.
-name: Let applet check
+# Callers: factory/applets/templates/github/hacklet-check.yml.
+name: Hacklet applet check
 
 on:
   workflow_call:
@@ -43,7 +43,7 @@ jobs:
           if [ -n "$manager" ]; then npm install -g "$manager"; fi
       - run: npm ci --no-audit --no-fund
       - id: plan
-        run: npx let-applet ci plan --source .
+        run: npx hacklet applet ci plan --source .
 
   verify:
     name: Verify ${{ matrix.applet.appletId }}
@@ -61,7 +61,7 @@ jobs:
       - name: Require a published release
         if: ${{ !matrix.applet.tools }}
         run: |
-          echo "::error::$APPLET_PATH/published has no release record of $APPLET_ID. Run let-applet publish and commit published/."
+          echo "::error::$APPLET_PATH/published has no release record of $APPLET_ID. Run hacklet applet publish and commit published/."
           exit 1
       - name: Require the servelet inputs together
         if: ${{ inputs.servelets-repository != '' && (inputs.servelets-ref == '' || inputs.go-version == '') }}
@@ -99,4 +99,4 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Rebuild and compare
         working-directory: source
-        run: npx let-applet ci verify --source . --path "$APPLET_PATH" ${SERVELETS:+--servelets ../servelets}
+        run: npx hacklet applet ci verify --source . --path "$APPLET_PATH" ${SERVELETS:+--servelets ../servelets}

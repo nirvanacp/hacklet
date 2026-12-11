@@ -1,7 +1,7 @@
 import type { ErrorCode } from "@nirvanacp/let";
-import { GenesisError } from "./bridge.js";
+import { HackletError } from "./bridge.js";
 
-export { GenesisError };
+export { HackletError };
 
 export type { ActionResult } from "@nirvanacp/let";
 
@@ -47,7 +47,7 @@ export interface ServiceResponse<T = unknown> {
 }
 
 /** A service request the shell could not complete. HTTP error statuses are responses, not errors. */
-export class ServiceError extends GenesisError {
+export class ServiceError extends HackletError {
   constructor(code: ErrorCode, message: string) {
     super(code, message);
     this.name = "ServiceError";

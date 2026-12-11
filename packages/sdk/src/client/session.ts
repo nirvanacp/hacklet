@@ -12,7 +12,7 @@ import {
   type PageEmitEvent,
   type ShareInput,
 } from "@nirvanacp/let";
-import { GenesisError } from "../bridge.js";
+import { HackletError } from "../bridge.js";
 import type { Storage } from "../types.js";
 import { createContext, type ContextHandle, type ContextControl } from "./context.js";
 import { createEntityStore, type EntityStore } from "./entities.js";
@@ -31,7 +31,7 @@ const DEADLINE_GRACE_MS = 2000;
 const STALL_MS = 1000;
 
 /** The client stopped waiting for an answer; the host may still have acted on the request. */
-export class AnswerTimeout extends GenesisError {
+export class AnswerTimeout extends HackletError {
   constructor(method: string) {
     super("DEADLINE", `${method} did not answer in time`);
   }
@@ -49,7 +49,7 @@ export interface Session {
 
 interface Pending {
   resolve(value: unknown): void;
-  reject(error: GenesisError): void;
+  reject(error: HackletError): void;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -70,7 +70,7 @@ export function openSession(transport: Transport, url: string): Promise<Session>
       get bound() { return bound!; },
       get retired() { return retired; },
       request<T>(method: Method, params: unknown = {}, options: { timeoutMs?: number } = {}) {
-        if (retired) return Promise.reject(new GenesisError("RETIRED", "This page was closed"));
+        if (retired) return Promise.reject(new HackletError("RETIRED", "This page was closed"));
         const requestId = nextRequestId++;
         const timeoutMs = (options.timeoutMs ?? bound!.limits.rpcDeadlineMs) + DEADLINE_GRACE_MS;
         return new Promise<T>((resolve, reject) => {
@@ -101,7 +101,7 @@ export function openSession(transport: Transport, url: string): Promise<Session>
 
     function emit(name: string, data: unknown) {
       for (const handler of [...(handlers.get(name) ?? [])]) {
-        try { handler(data); } catch (error) { console.error(`Genesis ${name} handler failed`, error); }
+        try { handler(data); } catch (error) { console.error(`Hacklet ${name} handler failed`, error); }
       }
     }
 
@@ -109,7 +109,7 @@ export function openSession(transport: Transport, url: string): Promise<Session>
       retired = true;
       for (const entry of pending.values()) {
         clearTimeout(entry.timer);
-        entry.reject(new GenesisError("RETIRED", "This page was closed"));
+        entry.reject(new HackletError("RETIRED", "This page was closed"));
       }
       pending.clear();
       emit("retired", {});
@@ -123,7 +123,7 @@ export function openSession(transport: Transport, url: string): Promise<Session>
       if (message?.type === "refused" && !bound) {
         retired = true;
         transport.close();
-        rejectBound(new GenesisError(message.error?.code ?? "PROTOCOL_MISMATCH", message.error?.message ?? "The host refused this page"));
+        rejectBound(new HackletError(message.error?.code ?? "PROTOCOL_MISMATCH", message.error?.message ?? "The host refused this page"));
         return;
       }
       if (message?.type === "bound") {
@@ -138,7 +138,7 @@ export function openSession(transport: Transport, url: string): Promise<Session>
         if (!entry) return;
         pending.delete(message.requestId);
         clearTimeout(entry.timer);
-        if (message.error) entry.reject(new GenesisError(message.error.code, message.error.message, message.error.details));
+        if (message.error) entry.reject(new HackletError(message.error.code, message.error.message, message.error.details));
         else entry.resolve(message.result ?? null);
       } else if (message.type === "event") {
         if (message.name === "retired") retire();
@@ -152,7 +152,7 @@ export function openSession(transport: Transport, url: string): Promise<Session>
 }
 
 /** The connected client: the applet's contexts, the website's presentation, Back, saved state, storage, services, notifications and user actions. */
-export interface Genesis {
+export interface Hacklet {
   readonly appletId: string;
   readonly revision: number;
   readonly manifest: Manifest;
@@ -162,26 +162,26 @@ export interface Genesis {
   /** A context by id; the first context by default. */
   context(id?: string): ContextHandle;
   /**
-   * Forgets the page values Genesis kept to show before a page reads, in memory and on the
+   * Forgets the page values Hacklet kept to show before a page reads, in memory and on the
    * phone: those of one context, or of every context. Watches keep the data they show now.
    */
   forgetCached(contextId?: string): Promise<void>;
   /** The records watches with `entity` filed, from every context. `ContextHandle.forget` clears it. */
   readonly entities: EntityStore;
   /**
-   * Tells Genesis which context the applet shows now, so it never discards that one's page; the
+   * Tells Hacklet which context the applet shows now, so it never discards that one's page; the
    * router calls it. Sent only where `limits.discard` is true, and only when it changed.
    */
   setActiveContext(contextId: string | null): void;
   readonly website: Website;
   /**
    * Handles Android Back. The latest handler runs first; the first that returns true consumes
-   * Back. When none does, Genesis leaves the applet. Handlers must answer at once.
+   * Back. When none does, Hacklet leaves the applet. Handlers must answer at once.
    */
   onBack(handler: () => boolean): () => void;
   /** Leaves the applet, after a Back that was consumed to ask the user first. */
   leave(): void;
-  /** The state saved before Genesis recreated this UI, or undefined. */
+  /** The state saved before Hacklet recreated this UI, or undefined. */
   readonly saved: SavedState | undefined;
   /** Saves `router` and `app` state, each key replacing its earlier value. Debounced. */
   save(value: SavedState): void;
@@ -222,19 +222,19 @@ export interface ConnectOptions {
   url?: string;
 }
 
-/** Connects the UI document to Genesis. Rejects when the host refuses it or speaks another protocol. */
-export async function connect(options: ConnectOptions = {}): Promise<Genesis> {
+/** Connects the UI document to Hacklet. Rejects when the host refuses it or speaks another protocol. */
+export async function connect(options: ConnectOptions = {}): Promise<Hacklet> {
   const transport = options.transport ?? webViewTransport();
   const url = options.url ?? (globalThis as { location?: { href: string } }).location?.href ?? "";
   const session = await openSession(transport, url);
   const { compat } = session.bound;
   if (compat.protocol !== COMPAT.protocol || compat.sessionState !== COMPAT.sessionState) {
-    throw new GenesisError("PROTOCOL_MISMATCH", "This applet was built for another Genesis version");
+    throw new HackletError("PROTOCOL_MISMATCH", "This applet was built for another Hacklet version");
   }
-  return createGenesis(session);
+  return createHacklet(session);
 }
 
-function createGenesis(session: Session): Genesis {
+function createHacklet(session: Session): Hacklet {
   const { manifest, appletId, revision, limits, compat } = session.bound;
   const { website, onBack, leave } = createPresentation(session);
   startClientDebug(session, () => website.state.shown !== null);
@@ -288,11 +288,11 @@ function createGenesis(session: Session): Genesis {
     contextIds: manifest.contexts.map(context => context.id),
     context(id = first) {
       const context = contexts.get(id);
-      if (!context) throw new GenesisError("NOT_FOUND", `No context ${id}`);
+      if (!context) throw new HackletError("NOT_FOUND", `No context ${id}`);
       return context.handle;
     },
     async forgetCached(contextId) {
-      if (contextId !== undefined && !contexts.has(contextId)) throw new GenesisError("NOT_FOUND", `No context ${contextId}`);
+      if (contextId !== undefined && !contexts.has(contextId)) throw new HackletError("NOT_FOUND", `No context ${contextId}`);
       await session.request("store.forget", contextId === undefined ? {} : { context: contextId });
     },
     entities,
@@ -313,7 +313,7 @@ function createGenesis(session: Session): Genesis {
     ready() {
       if (readySent) return;
       readySent = true;
-      session.request("ui.ready").catch(error => console.error("Genesis ui.ready failed", error));
+      session.request("ui.ready").catch(error => console.error("Hacklet ui.ready failed", error));
     },
     onResume: subscribe(listeners.resume),
     onSuspend: subscribe(listeners.suspend),

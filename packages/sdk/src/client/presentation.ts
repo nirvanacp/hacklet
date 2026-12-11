@@ -29,7 +29,7 @@ export function createPresentation(session: Session) {
   const userListeners: Record<WebsiteEvent, Set<(contextId: string | null) => void>> = {
     viewWebsite: new Set(), done: new Set(), showContext: new Set(),
   };
-  const fail = (method: string) => (error: unknown) => console.error(`Genesis ${method} failed`, error);
+  const fail = (method: string) => (error: unknown) => console.error(`Hacklet ${method} failed`, error);
   const first = session.bound.manifest.contexts[0].id;
 
   function set(shown: string | null) {
@@ -79,7 +79,7 @@ export function createPresentation(session: Session) {
       try {
         if (handler()) { handled = true; break; }
       } catch (error) {
-        console.error("Genesis Back handler failed", error);
+        console.error("Hacklet Back handler failed", error);
       }
     }
     session.request("back.handled", { handled }).catch(fail("back.handled"));

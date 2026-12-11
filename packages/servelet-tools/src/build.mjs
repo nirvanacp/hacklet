@@ -28,7 +28,7 @@ function requireGoVersion(directory) {
   return version;
 }
 
-/** The modules `go.mod` requires, other than the Let library, which the workspace supplies. */
+/** The modules `go.mod` requires, other than the Hacklet library, which the workspace supplies. */
 async function requirements(directory) {
   const text = await readFile(path.join(directory, 'go.mod'), 'utf8');
   const modules = [];
@@ -39,7 +39,7 @@ async function requirements(directory) {
     }
   }
   if (modules.includes(LIBRARY_MODULE)) {
-    throw toolError('INVALID_SERVELET', `go.mod must not require ${LIBRARY_MODULE}; let-servelet build supplies it`);
+    throw toolError('INVALID_SERVELET', `go.mod must not require ${LIBRARY_MODULE}; hacklet servelet build supplies it`);
   }
   return modules;
 }
@@ -55,13 +55,13 @@ export function inspectModule(bytes) {
   }
   const exports = WebAssembly.Module.exports(module).map(entry => entry.name);
   const missing = EXPORTS.filter(name => !exports.includes(name));
-  if (missing.length) throw toolError('INVALID_MODULE', `The module does not export ${missing.join(', ')}; call servelet.Serve and build with let-servelet build`);
+  if (missing.length) throw toolError('INVALID_MODULE', `The module does not export ${missing.join(', ')}; call servelet.Serve and build with hacklet servelet build`);
   return module;
 }
 
 /**
  * Builds a servelet to `<directory>/dist/servelet.wasm`. The workspace file `dist/go.work` adds the
- * Let Go library, so the servelet's `go.mod` names only its own requirements.
+ * Hacklet Go library, so the servelet's `go.mod` names only its own requirements.
  */
 export async function buildServelet(target) {
   const directory = path.resolve(target);

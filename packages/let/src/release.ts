@@ -23,7 +23,7 @@ export interface ReleaseCapabilities {
 
 export interface ReleaseToolchain {
   /**
-   * The Genesis commit that built the bundle. Records made before the tools were published to npm
+   * The Hacklet commit that built the bundle. Records made before the tools were published to npm
    * carry it; new records identify the build by `tools`, `sdk` and `node` instead.
    */
   genesisCommit?: string;

@@ -26,7 +26,7 @@ function parse(args, permitted) {
   return { positional, options };
 }
 
-const help = `let-applet (also installed as genesis-applet)
+const help = `hacklet applet
   create <directory> --origin <https://host> [--id <id>] [--name <name>]
          [--template react|vanilla]              default react
          [--kind web] [--language typescript|javascript]
@@ -40,7 +40,7 @@ const help = `let-applet (also installed as genesis-applet)
   dev status [<applet-id>] --device <serial>     status and mismatches of installed applets
   dev cookies <directory> --device <serial> [--port 9222]
                                                  copy the applet's website cookies from a
-                                                 desktop Chrome to a debug Genesis build
+                                                 desktop Chrome to a debug Hacklet build
   service start|status|stop <directory> --local [--service-file <path>]
   service start|status|stop|provision <directory> --device <serial> [--service-file <path>]
   kit export --out <directory>
@@ -66,19 +66,19 @@ APPLET_INCOMPATIBLE on a difference. They then run the applet's code: the type c
 which is bundled with esbuild and imported in Node, and for build the UI build
 (build.foreground.command, or esbuild from build.foreground.entry). This is not a
 sandbox; check only applets you trust.
-build --debug defines __GENESIS_DEBUG__ in the esbuild outputs.
+build --debug defines __HACKLET_DEBUG__ in the esbuild outputs.
 check and build fail when a file under src/data, src/shared or src/page imports a UI
 framework or is a component file. They warn, without failing, on list() and one() readers, on
 page.feed("name") with a name no feed() reader declares, and when the page script is over
 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip; check measures the UI of the last
 build in dist/.
 A local service ({ "runtime": "local", "servelet": "<id>" }) names a servelet: check runs
-let-servelet check on it and build adds servelets/<serviceId>/servelet.wasm and servelet.json
+hacklet servelet check on it and build adds servelets/<serviceId>/servelet.wasm and servelet.json
 to the bundle. Servelets are looked up in --servelets, then $LET_SERVELETS_DIR, then the
 servelets/ directory of the nearest ancestor. service start|status|stop has nothing to do for
 local services.
 publish, release and their rebuilds run only from tools and an SDK installed with npm: run
-npm ci in the applet repository and use npx let-applet. publish and release also need a
+npm ci in the applet repository and use npx hacklet applet. publish and release also need a
 committed package-lock.json at the repository root, a semver package.json version and exact
 dependency versions. Raise versions with npm version <patch|minor|major> --no-git-tag-version.
 release needs a clean repository and never pushes; push the tag yourself.

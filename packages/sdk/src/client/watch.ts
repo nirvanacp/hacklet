@@ -25,7 +25,7 @@ export interface WatchValue<V = unknown, R = unknown> {
   /** The page the data was read from, or null before the first snapshot. */
   view: ViewId | null;
   /**
-   * Epoch milliseconds when the data last changed, or null without data. A value Genesis kept from
+   * Epoch milliseconds when the data last changed, or null without data. A value Hacklet kept from
    * an earlier visit shows, marked `stale`, with the time it was read, until the page's snapshot.
    */
   updatedAt: number | null;

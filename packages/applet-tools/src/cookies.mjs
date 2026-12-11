@@ -46,7 +46,7 @@ function readCookies(url) {
 const matches = (hosts, domain) => hosts.some(host => host === domain || host.endsWith(`.${domain}`));
 
 /**
- * Copies the cookies of the applet's websites from a desktop Chrome into a debug Genesis on the
+ * Copies the cookies of the applet's websites from a desktop Chrome into a debug Hacklet on the
  * device. Returns counts per domain; names and values never leave the payload.
  */
 export async function importCookies(directory, options = {}) {
@@ -78,7 +78,7 @@ export async function importCookies(directory, options = {}) {
   if (cookies.length === 0) throw toolError('NO_COOKIES', `The browser has no cookies for ${hosts.join(', ')}. Sign in there first.`);
   const name = `cookies-${manifest.id}.json`;
   const receipt = await device.submit(name, JSON.stringify({ version: 1, appletId: manifest.id, cookies }));
-  if (!receipt.ok) throw toolError('COOKIES_REJECTED', `Genesis rejected the cookies: ${receipt.error ?? 'no reason given'}`);
+  if (!receipt.ok) throw toolError('COOKIES_REJECTED', `Hacklet rejected the cookies: ${receipt.error ?? 'no reason given'}`);
   const domains = {};
   for (const { domain } of cookies) {
     const host = String(domain ?? '').replace(/^\./, '');
@@ -88,7 +88,7 @@ export async function importCookies(directory, options = {}) {
     appletId: manifest.id,
     imported: receipt.count ?? cookies.length,
     domains,
-    next: 'Websites already open in the applet need Reload from the Genesis menu.',
-    warnings: partitioned ? [...WARNINGS, `${partitioned} partitioned cookies were not imported: Genesis can't keep their partition.`] : WARNINGS,
+    next: 'Websites already open in the applet need Reload from the Hacklet menu.',
+    warnings: partitioned ? [...WARNINGS, `${partitioned} partitioned cookies were not imported: Hacklet can't keep their partition.`] : WARNINGS,
   };
 }

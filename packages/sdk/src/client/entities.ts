@@ -29,7 +29,7 @@ export function createEntityStore(max = ENTITIES_MAX): EntityStore {
   const id = (kind: string, key: string) => `${kind}\n${key}`;
   const tell = (k: string) => {
     for (const listener of [...listeners.get(k) ?? []]) {
-      try { listener(); } catch (error) { console.error("Genesis entity listener failed", error); }
+      try { listener(); } catch (error) { console.error("Hacklet entity listener failed", error); }
     }
   };
   return {

@@ -1,4 +1,4 @@
-# Releases Let when a commit lands on `main`: publishes the four framework packages to npm and
+# Releases Hacklet when a commit lands on `main`: publishes the four framework packages to npm and
 # tags the repository version `v<version>` (the root package.json) with a GitHub Release.
 # @nirvanacp/let has its own version, and the other packages point at it with exactly that version.
 # @nirvanacp/sdk, @nirvanacp/applet-tools and @nirvanacp/servelet-tools share FRAMEWORK_VERSION, and
@@ -106,7 +106,7 @@ jobs:
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
           if [ "$publish" = false ] && [ "$release" = false ]; then
-            echo "::notice::Let $VERSION is already released; nothing to do."
+            echo "::notice::Hacklet $VERSION is already released; nothing to do."
           fi
 
   publish:
@@ -171,7 +171,7 @@ jobs:
             echo "Tag $TAG already exists."
             exit 0
           fi
-          object="$(gh api "repos/$REPOSITORY/git/tags" -f tag="$TAG" -f message="Let $VERSION" \
+          object="$(gh api "repos/$REPOSITORY/git/tags" -f tag="$TAG" -f message="Hacklet $VERSION" \
             -f object="$GITHUB_SHA" -f type=commit --jq .sha)"
           gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$object" >/dev/null
           echo "Created tag $TAG on $GITHUB_SHA."
@@ -184,6 +184,6 @@ jobs:
           fi
           prerelease=()
           case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
-          gh release create "$TAG" --repo "$REPOSITORY" --verify-tag --title "Let $VERSION" \
+          gh release create "$TAG" --repo "$REPOSITORY" --verify-tag --title "Hacklet $VERSION" \
             --notes "$(for name in let sdk applet-tools servelet-tools; do echo "- @nirvanacp/$name $(jq -r .version "packages/$name/package.json")"; done; echo; echo "On npm, with provenance.")" \
             "${prerelease[@]}"

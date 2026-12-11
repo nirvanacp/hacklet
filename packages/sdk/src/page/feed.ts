@@ -199,7 +199,7 @@ function withoutLarge(label: string, records: PageRecord[]): PageRecord[] {
     large.push(record.key);
     return false;
   });
-  if (large.length) console.warn(`Genesis: the feed ${label} dropped ${large.length} records larger than ${FEED_RECORD_BYTES_MAX} bytes: ${large.join(", ")}`);
+  if (large.length) console.warn(`Hacklet: the feed ${label} dropped ${large.length} records larger than ${FEED_RECORD_BYTES_MAX} bytes: ${large.join(", ")}`);
   return kept;
 }
 
@@ -245,7 +245,7 @@ function jsonBytes(value: unknown): number | null {
   }
 }
 
-/** The page's own network, as the engine's bridge offers it (`window.__genesisNet`). */
+/** The page's own network, as the engine's bridge offers it (`window.__hackletNet`). */
 interface NativeNet {
   tap(patterns: string[], handler: (response: unknown) => void): () => void;
   block(rule: { types: string[]; urls: string[] }): void;
@@ -269,7 +269,7 @@ export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
         try {
           handler(response);
         } catch (error) {
-          console.error("Genesis: a net.tap handler failed", error);
+          console.error("Hacklet: a net.tap handler failed", error);
         }
       });
     },

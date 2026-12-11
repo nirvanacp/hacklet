@@ -1,4 +1,4 @@
-import { GenesisError } from "../bridge.js";
+import { HackletError } from "../bridge.js";
 import { ServiceError, type ServiceResponse } from "../types.js";
 import type { Session } from "./session.js";
 
@@ -15,7 +15,7 @@ export function createServices(session: Session): Services {
           serviceId, path, method: options.method ?? "GET", body: options.body ?? null,
         });
       } catch (error) {
-        if (error instanceof GenesisError) throw new ServiceError(error.code, error.message);
+        if (error instanceof HackletError) throw new ServiceError(error.code, error.message);
         throw error;
       }
     },

@@ -88,7 +88,7 @@ import { FEEDS } from "./shared/types";
  */
 export default definePageModule({
   readers: {
-    // persist: Genesis keeps the last copy and replays it at the next start, so the screen opens with it.
+    // persist: Hacklet keeps the last copy and replays it at the next start, so the screen opens with it.
     [FEEDS.links]: feed({ persist: true, max: 100 }),
   },
   start(page) {
@@ -97,7 +97,7 @@ export default definePageModule({
 });
 `;
 
-const DATA_INDEX = `import type { Genesis } from "@nirvanacp/sdk";
+const DATA_INDEX = `import type { Hacklet } from "@nirvanacp/sdk";
 import { createScheduler, feedStore, type FeedStore } from "@nirvanacp/sdk/data";
 import { FEEDS, type Link } from "../shared/types";
 
@@ -111,10 +111,10 @@ export interface AppData {
   close(): void;
 }
 
-export function createAppData(genesis: Genesis): AppData {
+export function createAppData(hacklet: Hacklet): AppData {
   // Stores sharing a scheduler change together, once per frame.
   const scheduler = createScheduler();
-  const links = feedStore<Link>(genesis.context("primary"), FEEDS.links, { persist: true, scheduler });
+  const links = feedStore<Link>(hacklet.context("primary"), FEEDS.links, { persist: true, scheduler });
   return {
     links,
     close() {
@@ -124,9 +124,9 @@ export function createAppData(genesis: Genesis): AppData {
 }
 
 /**
- * Resolves once \`store\` has items, such as the persisted copy Genesis replays at start, or after
+ * Resolves once \`store\` has items, such as the persisted copy Hacklet replays at start, or after
  * \`ms\`, whichever comes first. The renderer reports its first frame after it, so the first frame
- * Genesis shows has the cached rows when there are any instead of flashing a loading state.
+ * Hacklet shows has the cached rows when there are any instead of flashing a loading state.
  */
 export function cachedOrAfter<R>(store: FeedStore<R>, ms = 150): Promise<void> {
   return new Promise(resolve => {
@@ -160,7 +160,7 @@ export const decide: NonNullable<RouterOptions["decide"]> = (context, route) => 
 };
 `;
 
-const RENDERER = `import type { Genesis } from "@nirvanacp/sdk";
+const RENDERER = `import type { Hacklet } from "@nirvanacp/sdk";
 import type { Router } from "@nirvanacp/sdk/router";
 import type { AppData } from "../data";
 
@@ -170,13 +170,13 @@ import type { AppData } from "../data";
  * without touching the page module or the data layer.
  */
 export interface RendererInput {
-  genesis: Genesis;
+  hacklet: Hacklet;
   router: Router;
   data: AppData;
 }
 
 /**
- * Draws the UI into \`root\` and calls \`genesis.ready()\` after its first frame, once the cached
+ * Draws the UI into \`root\` and calls \`hacklet.ready()\` after its first frame, once the cached
  * copy is drawn or 150 ms have passed (\`cachedOrAfter\`); the returned function removes it.
  */
 export type Renderer = (root: HTMLElement, input: RendererInput) => () => void;
@@ -204,12 +204,12 @@ import { render } from "./ui/${renderer}";
 import "./theme.css";
 
 async function start() {
-  const genesis = await connect();
-  const router = createRouter(genesis, { routes: ROUTES, decide${options} });
-  const data = createAppData(genesis);
+  const hacklet = await connect();
+  const router = createRouter(hacklet, { routes: ROUTES, decide${options} });
+  const data = createAppData(hacklet);
   const root = document.getElementById("root") ?? document.body.appendChild(document.createElement("div"));
-  const unmount = render(root, { genesis, router, data });
-  genesis.onRetired(() => {
+  const unmount = render(root, { hacklet, router, data });
+  hacklet.onRetired(() => {
     unmount();
     data.close();
     router.destroy();
@@ -234,8 +234,8 @@ export function useData(): AppData {
 
 const REACT_APP = `import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import type { Genesis } from "@nirvanacp/sdk";
-import { GenesisProvider, ScreenStack } from "@nirvanacp/sdk/react";
+import type { Hacklet } from "@nirvanacp/sdk";
+import { HackletProvider, ScreenStack } from "@nirvanacp/sdk/react";
 import { cachedOrAfter, type AppData } from "../data";
 import type { Renderer } from "../view/renderer";
 import { Home } from "../screens/home";
@@ -245,23 +245,23 @@ import { DataContext } from "./data";
 const SCREENS = { home: Home };
 
 /** Reports the first painted frame once the cached copy is drawn or 150 ms have passed; the shell then shows the UI. */
-function Ready({ genesis, data }: { genesis: Genesis; data: AppData }) {
+function Ready({ hacklet, data }: { hacklet: Hacklet; data: AppData }) {
   useLayoutEffect(() => {
-    void cachedOrAfter(data.links).then(() => requestAnimationFrame(() => requestAnimationFrame(() => genesis.ready())));
-  }, [genesis, data]);
+    void cachedOrAfter(data.links).then(() => requestAnimationFrame(() => requestAnimationFrame(() => hacklet.ready())));
+  }, [hacklet, data]);
   return null;
 }
 
 /** The React renderer. The stack keeps the screens under the front one mounted and animates push, pop and tab changes. */
-export const render: Renderer = (root, { genesis, router, data }) => {
+export const render: Renderer = (root, { hacklet, router, data }) => {
   const app = createRoot(root);
   app.render(
-    <GenesisProvider genesis={genesis} router={router}>
+    <HackletProvider hacklet={hacklet} router={router}>
       <DataContext.Provider value={data}>
         <ScreenStack screens={SCREENS} />
-        <Ready genesis={genesis} data={data} />
+        <Ready hacklet={hacklet} data={data} />
       </DataContext.Provider>
-    </GenesisProvider>,
+    </HackletProvider>,
   );
   return () => app.unmount();
 };
@@ -340,7 +340,7 @@ function home(links: FeedSnapshot<Link>, open: (url: string) => void): HTMLEleme
 }
 
 /** The plain DOM renderer: it draws the routed screen again whenever the router or a store changes. */
-export const render: Renderer = (root, { genesis, router, data }) => {
+export const render: Renderer = (root, { hacklet, router, data }) => {
   // The destination's route decides what shows: a URL without a screen shows the website.
   const open = (url: string) => router.navigate({ url });
   const draw = () => {
@@ -350,7 +350,7 @@ export const render: Renderer = (root, { genesis, router, data }) => {
   const stops = [router.subscribe(draw), data.links.subscribe(draw)];
   draw();
   // Reports the first layout once the cached copy is drawn or 150 ms have passed; the shell then shows the UI.
-  void cachedOrAfter(data.links).then(() => genesis.ready());
+  void cachedOrAfter(data.links).then(() => hacklet.ready());
   return () => {
     for (const stop of stops) stop();
     root.replaceChildren();
@@ -373,7 +373,7 @@ html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink
 button, a, [role="button"] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .links button { transition: opacity .15s; }
 .links button:active:not(:disabled) { opacity: .55; transition-duration: 0s; }
-button:focus-visible { outline: 2px solid var(--genesis-accent, #2f6fde); }
+button:focus-visible { outline: 2px solid var(--hacklet-accent, #2f6fde); }
 /* Images reserve their box from width and height, so a late load never shifts the list. */
 img { max-width: 100%; height: auto; }
 /* Without React, screen changes cross-fade briefly (the router's viewTransitions option); with React, the ScreenStack animates them. */
@@ -389,7 +389,7 @@ const TEMPLATES = {
     dependencies: { react: '19.3.1', 'react-dom': '19.3.1' },
     devDependencies: { '@types/react': '19.3.0', '@types/react-dom': '19.3.0' },
     compilerOptions: { jsx: 'react-jsx' },
-    describe: 'React, through `GenesisProvider`, `ScreenStack` and `useStore` of `@nirvanacp/sdk/react`',
+    describe: 'React, through `HackletProvider`, `ScreenStack` and `useStore` of `@nirvanacp/sdk/react`',
   },
   vanilla: {
     entry: 'src/main.ts',
@@ -462,7 +462,7 @@ export async function createApplet(directory, options) {
   const label = markdownValue(name), site = markdownValue(origin.origin);
   const packageJson = {
     name: id, version: '0.1.0', private: true, type: 'module', engines: { node: '>=24.15.0' },
-    scripts: { check: 'genesis-applet check .', build: 'genesis-applet build .' },
+    scripts: { check: 'hacklet applet check .', build: 'hacklet applet build .' },
     dependencies: { '@nirvanacp/sdk': FRAMEWORK_VERSION, ...template.dependencies },
     devDependencies: { '@nirvanacp/applet-tools': FRAMEWORK_VERSION, ...template.devDependencies },
   };
@@ -473,9 +473,9 @@ export async function createApplet(directory, options) {
     '.gitignore': 'node_modules/\ndist/\n.env\n.env.*\n*.sqlite3\n*.sqlite3-*\n*.pem\n',
     'src/theme.css': THEME,
     'AGENTS.md': '# Applet workspace\n\nFollow [let/AGENTS.md](let/AGENTS.md) for every change. Read [.specs/current.md](.specs/current.md) first and keep `.specs` and `.changelog` current.\n',
-    'README.md': `# ${label}\n\nA Genesis applet over ${site}. The current state is in [.specs/current.md](.specs/current.md).\n\n## Build\n\n\`\`\`sh\nnpm install\nnpm run check\nnpm run build\nnpx genesis-applet dev install . --device <serial>\n\`\`\`\n\nSetup is described in [let/factory/applets/guides/getting-started.md](let/factory/applets/guides/getting-started.md).\n`,
+    'README.md': `# ${label}\n\nA Hacklet applet over ${site}. The current state is in [.specs/current.md](.specs/current.md).\n\n## Build\n\n\`\`\`sh\nnpm install\nnpm run check\nnpm run build\nnpx hacklet applet dev install . --device <serial>\n\`\`\`\n\nSetup is described in [let/factory/applets/guides/getting-started.md](let/factory/applets/guides/getting-started.md).\n`,
     '.specs/current.md': `# Current specification\n\n## Identity\n\nName ${label}, id \`${id}\`, origin ${site}. Created ${local}. Template \`${templateName}\`, ${javascript ? 'JavaScript' : 'TypeScript'}: the UI is ${template.describe}.\n\n${compatTable()}\n\n## Product scope\n\nNot established yet. Record the user's goals, preserved website workflows and exclusions here.\n\n## Contexts\n\n| Context | Start URL |\n| --- | --- |\n| primary | ${site}/ |\n\n## Routes\n\nThe router table is in \`src/routes.ts\`.\n\n| Route id | Pattern and example URL | Screen | Context | Ready reader | Loading, empty, sign-in and error | Back | Status | Evidence |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| home | \`/\`, ${site}/ | home | primary | none: the links feed's status | loading, empty and error notices; no sign-in | leaves the applet from the start page | implemented | none: scaffold, not verified |\n\nAny other URL shows the website. Presentation is explicit (\`src/data/presentation.ts\`): the website shows only when the person chooses View website, a page needs sign-in, or a URL has no screen.\n\n## Page module and data\n\n\`src/page.ts\`: persisted list feed \`links\` (at most 100 records), published by \`start\` from each parsed document through the normalizer \`src/page/links.ts\`, keyed by address. No commands. \`src/data\` holds it as a feed store; screen \`home\` reads it through the renderer seam \`src/view/renderer.ts\` and opens a link with \`navigate({ url })\`.\n\n## Verification\n\nNot run.\n`,
-    '.specs/decisions.md': `# Decisions\n\n## decision-0001: Scaffold\n\n- Date: ${local}.\n- Choice: template \`${templateName}\`, one context \`primary\`, one feed \`links\` published by the page module, one route \`home\` to screen \`home\`, explicit presentation, no storage or services.\n- Evidence: generated by \`genesis-applet create\`; nothing verified yet.\n`,
+    '.specs/decisions.md': `# Decisions\n\n## decision-0001: Scaffold\n\n- Date: ${local}.\n- Choice: template \`${templateName}\`, one context \`primary\`, one feed \`links\` published by the page module, one route \`home\` to screen \`home\`, explicit presentation, no storage or services.\n- Evidence: generated by \`hacklet applet create\`; nothing verified yet.\n`,
     [`.changelog/${stamp}-scaffold.md`]: `# Scaffold\n\n- Goal: start applet \`${id}\` for ${site}.\n- Changes: manifest, page module with one feed, data layer, renderer seam, router table, one screen, records, from the \`${templateName}\` template.\n- Verification: not run.\n`,
   };
   const sources = { ...SHARED_SOURCES, ...template.ui };
@@ -495,15 +495,15 @@ export async function createApplet(directory, options) {
 
 /** The repository files that `publishing.md` asks for, from its GitHub templates. */
 const CI_FILES = {
-  'genesis-check.yml': '.github/workflows/genesis-check.yml',
-  'genesis-release.yml': '.github/workflows/genesis-release.yml',
+  'hacklet-check.yml': '.github/workflows/hacklet-check.yml',
+  'hacklet-release.yml': '.github/workflows/hacklet-release.yml',
   'dependabot.yml': '.github/dependabot.yml',
   'gitattributes': '.gitattributes',
 };
 
 /**
- * Copies the GitHub templates from the exported kit, with the Let reusable workflows pinned to
- * the Let release these tools come from (`v<LET_VERSION>`). A tag, never a branch: a release must rebuild the same way.
+ * Copies the GitHub templates from the exported kit, with the Hacklet reusable workflows pinned to
+ * the Hacklet release these tools come from (`v<LET_VERSION>`). A tag, never a branch: a release must rebuild the same way.
  */
 async function writeWorkflows(output) {
   const templates = path.join(output, 'let', 'factory', 'applets', 'templates', 'github');

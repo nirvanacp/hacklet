@@ -1,9 +1,9 @@
 ---
-name: genesis-customize-applet
-description: Change an existing Genesis applet's screens, routes, feeds, commands or data while preserving its identity, data and explicit choices.
+name: hacklet-customize-applet
+description: Change an existing Hacklet applet's screens, routes, feeds, commands or data while preserving its identity, data and explicit choices.
 ---
 
-# Customize a Genesis applet
+# Customize a Hacklet applet
 
 Read [factory instructions](../../AGENTS.md), [rules](../../guides/rules.md), [records](../../guides/applet-records.md), [native feel](../../guides/native-feel.md) and [performance](../../guides/performance.md). Read the other guides as each step needs them; the [kit README](../../README.md#guides) lists them by need.
 
@@ -16,4 +16,4 @@ Read [factory instructions](../../AGENTS.md), [rules](../../guides/rules.md), [r
 
 ## Publishing
 
-Publish only when the user asks for a release. Follow [publishing](../../guides/publishing.md): raise the version with `npm version <patch|minor|major> --no-git-tag-version`, run `genesis-applet publish` and `publish --verify`, commit `published/` with the version change, then run `genesis-applet release --dry-run`. Never create, push, move or reuse a tag, and never change a published applet's id; tell the user that bringing the commit to `main` publishes the release.
+Publish only when the user asks for a release. Follow [publishing](../../guides/publishing.md): raise the version with `npm version <patch|minor|major> --no-git-tag-version`, run `hacklet applet publish` and `publish --verify`, commit `published/` with the version change, then run `hacklet applet release --dry-run`. Never create, push, move or reuse a tag, and never change a published applet's id; tell the user that bringing the commit to `main` publishes the release.

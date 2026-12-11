@@ -1,6 +1,6 @@
-# Let
+# Hacklet
 
-Build the user's app from a website address and an ordinary description of what they want. The user does not need to know how Let works or list every screen.
+Build the user's app from a website address and an ordinary description of what they want. The user does not need to know how Hacklet works or list every screen.
 
 ## Which instructions apply
 

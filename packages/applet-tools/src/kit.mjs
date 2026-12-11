@@ -17,7 +17,7 @@ export async function emptyDirectory(directory) {
 export async function exportKit(directory) {
   const output = await emptyDirectory(directory);
   const packed = fileURLToPath(new URL('../kit/', import.meta.url));
-  // In the Let repository the kit comes from its root; an installed package carries a packed copy.
+  // In the Hacklet repository the kit comes from its root; an installed package carries a packed copy.
   let source = fileURLToPath(new URL('../../../', import.meta.url));
   try { await access(path.join(source, 'factory', 'applets', 'AGENTS.md')); }
   catch { source = packed; }

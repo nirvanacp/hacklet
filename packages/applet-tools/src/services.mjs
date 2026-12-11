@@ -24,7 +24,7 @@ export async function manageService(action, directory, options = {}) {
   if (!service) throw creatorError('SERVICE_DECLARATION_REQUIRED', 'This applet needs backend/service.json for local service tooling');
   const entry = await containedFile(base, service.entry);
   const device = options.local ? null : new Device(options);
-  const state = path.join(process.env.GENESIS_SERVICE_STATE_ROOT ?? path.join(homedir(), '.local/share/genesis/services'), manifest.id, service.serviceId);
+  const state = path.join(process.env.HACKLET_SERVICE_STATE_ROOT ?? path.join(homedir(), '.local/share/hacklet/services'), manifest.id, service.serviceId);
   const pidFile = path.join(state, 'process.json');
   let managed;
   try { managed = JSON.parse(await readFile(pidFile, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw creatorError('SERVICE_STATE_INVALID', 'Invalid managed service process metadata'); }
@@ -58,13 +58,13 @@ export async function manageService(action, directory, options = {}) {
     // in the Keystore, probes the health path and writes the receipt.
     const name = `service-${manifest.id}-${service.serviceId}.json`;
     const receipt = await device.submit(name, JSON.stringify({ version: 1, appletId: manifest.id, serviceId: service.serviceId, origin, token, ...(certificate ? { certificate } : {}), healthPath: service.healthPath }));
-    if (!receipt.ok) throw creatorError('SERVICE_REJECTED', `Genesis rejected the service record: ${receipt.error ?? 'no reason given'}`);
+    if (!receipt.ok) throw creatorError('SERVICE_REJECTED', `Hacklet rejected the service record: ${receipt.error ?? 'no reason given'}`);
     if (receipt.health !== 'ready') throw creatorError('SERVICE_HEALTH_FAILED', 'The device could not reach or authenticate to the service; check server health and credentials');
   }
-  if (action === 'provision' && process.env.GENESIS_SERVICE_ORIGIN) {
-    if (!process.env.GENESIS_SERVICE_TOKEN_FILE) throw creatorError('CREDENTIAL_REQUIRED', 'Set GENESIS_SERVICE_TOKEN_FILE to a private token file');
-    const token = (await readFile(process.env.GENESIS_SERVICE_TOKEN_FILE, 'utf8')).trim();
-    await provision(process.env.GENESIS_SERVICE_ORIGIN, token);
+  if (action === 'provision' && process.env.HACKLET_SERVICE_ORIGIN) {
+    if (!process.env.HACKLET_SERVICE_TOKEN_FILE) throw creatorError('CREDENTIAL_REQUIRED', 'Set HACKLET_SERVICE_TOKEN_FILE to a private token file');
+    const token = (await readFile(process.env.HACKLET_SERVICE_TOKEN_FILE, 'utf8')).trim();
+    await provision(process.env.HACKLET_SERVICE_ORIGIN, token);
     return result({ ready: true, kind: 'remote' });
   }
   await mkdir(state, { recursive: true, mode: 0o700 }); await chmod(state, 0o700);

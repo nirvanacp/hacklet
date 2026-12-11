@@ -6,7 +6,7 @@ export function createStorage(session: Session): Storage {
   const listeners = new Set<(change: StorageChange) => void>();
   session.on("storage.changed", (change: StorageChange) => {
     for (const listener of [...listeners]) {
-      try { listener(change); } catch (error) { console.error("Genesis storage.onChanged listener failed", error); }
+      try { listener(change); } catch (error) { console.error("Hacklet storage.onChanged listener failed", error); }
     }
   });
   return {

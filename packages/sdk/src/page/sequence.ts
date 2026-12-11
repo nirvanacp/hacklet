@@ -57,7 +57,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   const navigates = sequence.navigates === true || leaves(steps.at(-1));
   const send = context.trusted;
   if (!send && steps.some(isTrusted)) {
-    return { outcome: "failed", code: "INPUT_UNAVAILABLE", message: "Trusted input is not available in this Genesis" };
+    return { outcome: "failed", code: "INPUT_UNAVAILABLE", message: "Trusted input is not available in this Hacklet" };
   }
   const prepareStep = (step: Step) => isTrusted(step) && send ? prepareTrusted(step, inner, send) : prepare(step, inner);
   let completed = 0;

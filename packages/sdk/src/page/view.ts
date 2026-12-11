@@ -24,7 +24,7 @@ export function trackView(): ViewTracker {
     key = next;
     n++;
     for (const listener of [...listeners]) {
-      try { listener(); } catch (error) { console.error("Genesis view listener failed", error); }
+      try { listener(); } catch (error) { console.error("Hacklet view listener failed", error); }
     }
   });
   return {

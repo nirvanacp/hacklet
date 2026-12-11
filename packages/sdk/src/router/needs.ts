@@ -17,7 +17,7 @@ export function createNeeds(): Needs {
   const listeners = new Set<() => void>();
   const tell = () => {
     for (const listener of [...listeners]) {
-      try { listener(); } catch (error) { console.error("Genesis needs listener failed", error); }
+      try { listener(); } catch (error) { console.error("Hacklet needs listener failed", error); }
     }
   };
   return {

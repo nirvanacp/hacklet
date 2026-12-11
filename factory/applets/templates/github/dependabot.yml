@@ -1,5 +1,5 @@
 # Copy to .github/dependabot.yml.
-# Dependabot proposes updates to the pinned workflow versions, including the Let reusable
+# Dependabot proposes updates to the pinned workflow versions, including the Hacklet reusable
 # workflows (nirvanacp/let).
 version: 2
 updates:

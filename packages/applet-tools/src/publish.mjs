@@ -16,7 +16,7 @@ export const recordName = id => `applet-${id}.release.json`;
 
 const SDK = '@nirvanacp/sdk';
 const LOCKFILE = 'package-lock.json';
-const INSTALL = 'Run npm ci in the applet repository and use npx let-applet';
+const INSTALL = 'Run npm ci in the applet repository and use npx hacklet applet';
 const insideNodeModules = file => file.split(path.sep).includes('node_modules');
 
 /**
@@ -126,7 +126,7 @@ const recordText = record => JSON.stringify(record, null, 2) + '\n';
 async function buildRelease(base, { builtAt, home, servelets }) {
   const { manifest } = await readApplet(base, { servelets });
   const pkg = await readPackage(base);
-  const temporary = await mkdtemp(path.join(os.tmpdir(), 'genesis-publish-'));
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'hacklet-publish-'));
   try {
     const built = await buildApplet(base, path.join(temporary, 'dist'), { builtAt, servelets });
     requireValue(built.appletId === manifest.id, `The build produced applet ${built.appletId}, but applet.json names ${manifest.id}`);
@@ -190,13 +190,13 @@ async function writePublished(base, pkg, { servelets }) {
   return {
     appletId: manifest.id, version: pkg.version, sha256: record.bundle.sha256, size: record.bundle.size, builtAt,
     tools: toolchain.tools, sdk: toolchain.sdk, home: record.home ?? null, bundle: bundleFile, record: recordFile, removed, warnings,
-    next: 'Commit published/, run genesis-applet release --dry-run, then bring the commit to main',
+    next: 'Commit published/, run hacklet applet release --dry-run, then bring the commit to main',
   };
 }
 
 async function verifyPublished(base, manifest, { servelets }) {
   const published = await readPublished(base, manifest.id);
-  requireValue(published, `${path.join(PUBLISHED, recordName(manifest.id))} does not exist; run genesis-applet publish first`);
+  requireValue(published, `${path.join(PUBLISHED, recordName(manifest.id))} does not exist; run hacklet applet publish first`);
   const { record } = published;
   requireValue(published.bundleBytes, `${path.join(PUBLISHED, record.bundle.file)} is missing`);
   const toolchain = await installedTools(base, { requireLockfile: false });

@@ -7,8 +7,8 @@ import { checkApplet, noReactInPage, PAGE_ENTRY, pageEntry, runCommand, sizeWarn
 import { bundleCompat, installedSdk } from './compat.mjs';
 import { containedFile, requireValue, sha256 } from './manifest.mjs';
 
-const MARKER = '.genesis-applet-output';
-const MARKER_TEXT = `genesis-applet:${BUNDLE_FORMAT}\n`;
+const MARKER = '.hacklet-output';
+const MARKER_TEXT = `hacklet-applet:${BUNDLE_FORMAT}\n`;
 /** The revision directory under the output: the same layout the host installs and serves. */
 const REVISION = 'revision';
 /** Text files travel as UTF-8 in the import file; everything else as base64. */
@@ -21,7 +21,7 @@ const TEXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.map']);
 const ROOT_ATTRIBUTE = /(?<![\w-])(?:src|href)\s*=\s*["']?\//gi;
 const SRCSET = /(?<![\w-])srcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 const CSS_URL = /\burl\(\s*["']?\//gi;
-/** The largest import file Genesis accepts, as `IMPORT_MAX_BYTES` in the runtime's contracts. */
+/** The largest import file Hacklet accepts, as `IMPORT_MAX_BYTES` in the runtime's contracts. */
 const IMPORT_MAX_BYTES = 64 * 1024 * 1024;
 const JS_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'`]\//g;
 const ROOT_URL_RULES = {
@@ -35,7 +35,7 @@ const esbuildOptions = (base, debug) => ({
   absWorkingDir: base, bundle: true, write: false, metafile: true, format: 'iife', platform: 'browser', target: 'es2022',
   jsx: 'automatic', minify: true, legalComments: 'none', logLevel: 'silent',
   loader: { '.svg': 'file', '.png': 'file', '.woff2': 'file' }, assetNames: 'assets/[name]-[hash]',
-  define: { 'process.env.NODE_ENV': '"production"', __GENESIS_DEBUG__: String(debug) },
+  define: { 'process.env.NODE_ENV': '"production"', __HACKLET_DEBUG__: String(debug) },
 });
 
 async function listFiles(directory, prefix = '') {
@@ -80,7 +80,7 @@ function indexHtml(manifest, hasCss) {
   return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
     + '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
     + `<title>${escapeHtml(manifest.name)}</title>\n`
-    + (accent ? `<style>:root{--genesis-accent:${accent}}</style>\n` : '')
+    + (accent ? `<style>:root{--hacklet-accent:${accent}}</style>\n` : '')
     + (hasCss ? `<link rel="stylesheet" href="${link('foreground.css')}">\n` : '')
     + `</head>\n<body>\n<div id="root"></div>\n<script src="${link('foreground.js')}"></script>\n</body>\n</html>\n`;
 }
@@ -151,7 +151,7 @@ async function prepareOutput(base, output) {
     requireValue(existing.isDirectory(), 'The output path is not a directory');
     const marker = await readFile(path.join(resolved, MARKER), 'utf8').catch(() => null);
     const empty = (await readdir(resolved)).length === 0;
-    requireValue(empty || marker?.startsWith('genesis-applet:'), 'Refusing to replace a directory genesis-applet did not create');
+    requireValue(empty || marker?.startsWith('hacklet-applet:'), 'Refusing to replace a directory hacklet applet did not create');
   }
   return resolved;
 }
@@ -160,7 +160,7 @@ async function prepareOutput(base, output) {
  * Builds `dist/`: `revision/` is the revision directory (`bundle.json`, `index.html`, `page.js`
  * and the built UI's other files) and `applet-<id>.bundle.json` is the import file that
  * `dev install` and the APK carry. The `build` section of `applet.json` is not part of the
- * bundled manifest. `debug` defines `__GENESIS_DEBUG__` in the esbuild outputs. `builtAt` (an ISO time) fixes
+ * bundled manifest. `debug` defines `__HACKLET_DEBUG__` in the esbuild outputs. `builtAt` (an ISO time) fixes
  * `compat.builtAt`, so two builds of the same sources are byte-identical; without it the build
  * records the current time.
  */
@@ -214,7 +214,7 @@ export async function buildApplet(directory, output, { debug = false, builtAt, s
   const importJson = JSON.stringify({ envelope: COMPAT.importEnvelope, bundle: bundleJson, entries });
   const importBytes = Buffer.byteLength(importJson, 'utf8');
   requireValue(importBytes <= IMPORT_MAX_BYTES,
-    `${importName} is ${importBytes} bytes; Genesis imports at most ${IMPORT_MAX_BYTES} (binary assets grow by a third in it)`);
+    `${importName} is ${importBytes} bytes; Hacklet imports at most ${IMPORT_MAX_BYTES} (binary assets grow by a third in it)`);
 
   const staging = `${destination}.staging-${randomUUID()}`;
   try {
@@ -240,6 +240,6 @@ export async function readBuild(directory) {
   const bundleJson = JSON.parse(await readFile(path.join(base, REVISION, 'bundle.json'), 'utf8').catch(() => 'null'));
   requireValue(bundleJson?.format === BUNDLE_FORMAT && typeof bundleJson.manifest?.id === 'string', `${base} is not a bundle format ${BUNDLE_FORMAT} build`);
   const importFile = path.join(base, `applet-${bundleJson.manifest.id}.bundle.json`);
-  requireValue(await stat(importFile).then(info => info.isFile(), () => false), `Missing ${path.basename(importFile)}; run genesis-applet build again`);
+  requireValue(await stat(importFile).then(info => info.isFile(), () => false), `Missing ${path.basename(importFile)}; run hacklet applet build again`);
   return { appletId: bundleJson.manifest.id, importFile, bundle: bundleJson };
 }

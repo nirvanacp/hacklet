@@ -1,8 +1,8 @@
 # @nirvanacp/servelet-tools
 
-The command-line tools for Let servelets. A servelet is a small backend, written in Go, that Genesis runs on the phone. Genesis compiles it to WebAssembly and gives it a SQLite database. An applet calls it as a local service, with `genesis.services.request`, and no server or network is involved.
+The command-line tools for Hacklet servelets. A servelet is a small backend, written in Go, that Hacklet runs on the phone. Hacklet compiles it to WebAssembly and gives it a SQLite database. An applet calls it as a local service, with `hacklet.services.request`, and no server or network is involved.
 
-The command is `let-servelet`. It creates a servelet, builds it to `servelet.wasm`, checks it, and runs it on your computer over HTTP for testing.
+The command is `hacklet servelet`. It creates a servelet, builds it to `servelet.wasm`, checks it, and runs it on your computer over HTTP for testing.
 
 ## Install
 
@@ -12,16 +12,16 @@ npm install --save-dev --save-exact @nirvanacp/servelet-tools@0.5.0
 
 Or run it once with `npx @nirvanacp/servelet-tools@0.5.0 <command>`.
 
-You need Node 24.15.0 or later, and Go 1.24 or later on `PATH` for `build`, `check` and `run`. The package carries the Let Go library (`github.com/nirvanacp/let/go/servelet`) and the templates. `@nirvanacp/applet-tools` depends on it, so applet repositories already have it.
+You need Node 24.15.0 or later, and Go 1.24 or later on `PATH` for `build`, `check` and `run`. The package carries the Hacklet Go library (`github.com/nirvanacp/let/go/servelet`) and the templates. `@nirvanacp/applet-tools` depends on it, so applet repositories already have it.
 
 ## Quick start
 
 A servelet lives in its applet's repository under `servelets/<id>/`, and the folder name must equal the servelet id.
 
 ```sh
-npx let-servelet create servelets/notes --name Notes
-npx let-servelet check servelets/notes
-npx let-servelet run servelets/notes
+npx hacklet servelet create servelets/notes --name Notes
+npx hacklet servelet check servelets/notes
+npx hacklet servelet run servelets/notes
 curl -s localhost:8790/health
 curl -s -X POST localhost:8790/v1/notes -d '{"id":"n1","title":"First","body":"Hello"}'
 ```
@@ -38,10 +38,10 @@ Then declare the service in `applet.json`:
 "capabilities": { "services": [{ "id": "notes", "config": "backend/notes.json" }] }
 ```
 
-`let-applet check` then checks the servelet too, and `let-applet build` puts `servelet.wasm` and `servelet.json` in the bundle. The applet calls it like this:
+`hacklet applet check` then checks the servelet too, and `hacklet applet build` puts `servelet.wasm` and `servelet.json` in the bundle. The applet calls it like this:
 
 ```ts
-const { status, body } = await genesis.services.request("notes", "/v1/notes?limit=10");
+const { status, body } = await hacklet.services.request("notes", "/v1/notes?limit=10");
 ```
 
 ## Commands
@@ -51,7 +51,7 @@ Every command accepts `--json`, which prints the result as JSON.
 ### create
 
 ```
-let-servelet create <directory> [--id <id>] [--name <name>] [--language go]
+hacklet servelet create <directory> [--id <id>] [--name <name>] [--language go]
   [--framework default|chi|gin|echo] [--runtime local] [--engine wasm]
 ```
 
@@ -62,7 +62,7 @@ let-servelet create <directory> [--id <id>] [--name <name>] [--language go]
 | `--language` | `go` | Only Go is implemented |
 | `--framework` | `default` | The router: `default` (the standard library's `http.ServeMux`), `chi`, `gin` or `echo` |
 | `--runtime` | `local` | Only `local`, on the phone, is implemented |
-| `--engine` | `wasm` | Only `wasm`, inside Genesis, is implemented |
+| `--engine` | `wasm` | Only `wasm`, inside Hacklet, is implemented |
 
 The directory must be empty or missing (`TARGET_EXISTS`). It writes:
 
@@ -82,17 +82,17 @@ The directory must be empty or missing (`TARGET_EXISTS`). It writes:
 ### build
 
 ```
-let-servelet build <directory>
+hacklet servelet build <directory>
 ```
 
-Writes `<directory>/dist/servelet.wasm`. It writes `dist/go.work`, which adds the Let Go library, so `go.mod` names only the servelet's own requirements. It then runs `go mod download`, `go vet` and `go build` with `GOOS=wasip1 GOARCH=wasm`. Finally it checks that the module imports only WASI and the host's functions, and exports the servelet interface (version 1).
+Writes `<directory>/dist/servelet.wasm`. It writes `dist/go.work`, which adds the Hacklet Go library, so `go.mod` names only the servelet's own requirements. It then runs `go mod download`, `go vet` and `go build` with `GOOS=wasip1 GOARCH=wasm`. Finally it checks that the module imports only WASI and the host's functions, and exports the servelet interface (version 1).
 
 `go.mod` must not require `github.com/nirvanacp/let/go/servelet` itself (`INVALID_SERVELET`).
 
 ### check
 
 ```
-let-servelet check <directory>
+hacklet servelet check <directory>
 ```
 
 Builds the servelet, starts it over a throwaway in-memory database, and sends `GET <healthPath>`, which must answer 2xx. Then it sends each request in `checks.json` in order and compares the status:
@@ -110,7 +110,7 @@ Without `checks.json` only the health request runs. SQL failures do not stop the
 ### run
 
 ```
-let-servelet run <directory> [--port 8790] [--database <file>]
+hacklet servelet run <directory> [--port 8790] [--database <file>]
 ```
 
 Builds the servelet and serves it on `http://127.0.0.1:<port>`, until you stop the process. The database is `<directory>/dist/run.sqlite3` by default and persists between runs.
@@ -125,9 +125,9 @@ Log lines print to stderr as `servelet: <line>`.
 
 `check` and `run` execute the servelet's code in Node, with no time limit. Run only servelets you trust.
 
-## How the runner differs from Genesis
+## How the runner differs from Hacklet
 
-The runner is the same interface as Genesis's host, with the same message limits:
+The runner is the same interface as Hacklet's host, with the same message limits:
 
 | Limit | Value |
 | --- | --- |
@@ -138,7 +138,7 @@ The runner is the same interface as Genesis's host, with the same message limits
 
 The differences:
 
-| | Runner | Genesis |
+| | Runner | Hacklet |
 | --- | --- | --- |
 | Caller | None: `servelet.Caller(r)` is empty | The id of the applet that sent the request |
 | Time | No limit | 5 s per request |
@@ -154,7 +154,7 @@ Errors print as `CODE: message`. A usage error exits with 2, and every other err
 | --- | --- |
 | `USAGE` | Wrong command or flags, a bad id or name, or a directory name that differs from the id |
 | `TARGET_EXISTS` | `create` was given a directory that is not empty |
-| `INVALID_SERVELET` | `servelet.json` is missing or not valid, or `go.mod` requires the Let library |
+| `INVALID_SERVELET` | `servelet.json` is missing or not valid, or `go.mod` requires the Hacklet library |
 | `SERVELET_NOT_FOUND` | No servelet of that id where the applet tools looked |
 | `GO_NOT_FOUND` | Go is not on `PATH` |
 | `GO_TOO_OLD` | Go is older than 1.24 |
@@ -186,7 +186,7 @@ Errors print as `CODE: message`. A usage error exits with 2, and every other err
 
 ## Compatibility
 
-Version 0.5.0 builds servelets for Genesis 0.5.0. The tools build format 1 `servelet.json` and the servelet interface version 1, which Genesis checks before it runs a module. The Go library's reference is in the Let repository at `go/servelet/README.md`.
+Version 0.5.0 builds servelets for Hacklet 0.5.0. The tools build format 1 `servelet.json` and the servelet interface version 1, which Hacklet checks before it runs a module. The Go library's reference is in the Hacklet repository at `go/servelet/README.md`.
 
 ## Licence
 

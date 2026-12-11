@@ -41,9 +41,9 @@ export async function releaseApplet(directory, { dryRun = false, servelets } = {
 
   const published = await readPublished(applet.directory, manifest.id);
   const relative = path.join(applet.path, PUBLISHED);
-  requireValue(published, `${relative} has no release of ${manifest.id}; run genesis-applet publish and commit it`);
-  requireValue(published.record.version === applet.version, `${relative} holds version ${published.record.version}, but package.json is ${applet.version}; run genesis-applet publish`);
-  requireValue(published.current, `${relative}/${published.record.bundle.file} does not match its release record; run genesis-applet publish`);
+  requireValue(published, `${relative} has no release of ${manifest.id}; run hacklet applet publish and commit it`);
+  requireValue(published.record.version === applet.version, `${relative} holds version ${published.record.version}, but package.json is ${applet.version}; run hacklet applet publish`);
+  requireValue(published.current, `${relative}/${published.record.bundle.file} does not match its release record; run hacklet applet publish`);
   const ignored = git(root, ['check-ignore', '--no-index', path.join(relative, published.record.bundle.file)], { allowFailure: true });
   requireValue(!ignored, `${relative} is ignored by git; remove the ignore rule so the build is committed`);
 
@@ -56,9 +56,9 @@ export async function releaseApplet(directory, { dryRun = false, servelets } = {
   // A rebuild catches source changes committed after publish. It must use the recorded tools version.
   await installedTools(applet.directory, { requireLockfile: true });
   const recorded = published.record.toolchain.tools;
-  requireValue(recorded === TOOLS_VERSION, `${relative} was built with tools ${recorded}, but these tools are ${TOOLS_VERSION}; run genesis-applet publish and commit published/, or install tools ${recorded} with npm ci`);
+  requireValue(recorded === TOOLS_VERSION, `${relative} was built with tools ${recorded}, but these tools are ${TOOLS_VERSION}; run hacklet applet publish and commit published/, or install tools ${recorded} with npm ci`);
   try { await publishApplet(applet.directory, { verify: true, servelets }); }
-  catch (error) { throw toolError('PUBLISH_MISMATCH', `${error.message}\nRun genesis-applet publish and commit published/ before releasing.`); }
+  catch (error) { throw toolError('PUBLISH_MISMATCH', `${error.message}\nRun hacklet applet publish and commit published/ before releasing.`); }
 
   const commit = git(root, ['rev-parse', 'HEAD']);
   if (!dryRun) git(root, ['tag', '-a', tag, '-m', `${manifest.id} ${applet.version}`]);

@@ -30,7 +30,7 @@ import {
   type UrlGuard,
   type ViewId,
 } from "@nirvanacp/let";
-import { GenesisError } from "../bridge.js";
+import { HackletError } from "../bridge.js";
 import { AnswerTimeout, type Session } from "./session.js";
 import { debug } from "./debug.js";
 import type { EntitySpec, EntityStore } from "./entities.js";
@@ -118,7 +118,7 @@ export interface WatchOptions {
   /** The watch reads only while the URL matches one of these. */
   when?: UrlGuard[];
   /**
-   * Genesis also keeps the watch's last value on the phone, for up to 7 days, and shows it, marked
+   * Hacklet also keeps the watch's last value on the phone, for up to 7 days, and shows it, marked
    * `stale`, when the applet starts again, until the page reads. Part of the watch's specification.
    */
   persist?: boolean;
@@ -151,13 +151,13 @@ export interface ContextHandle {
   onNavigated(listener: (navigation: ContextNavigated) => void): () => void;
 
   /**
-   * Navigations reject with a `GenesisError` when Genesis refuses them, such as a URL outside the
+   * Navigations reject with a `HackletError` when Hacklet refuses them, such as a URL outside the
    * declared origins. `sameDocument: true`, for a URL on the page's own origin, first asks the
    * website's router to show the URL inside the current document, as a single-page website does
    * for Back, and loads the URL when the website does not; playing audio and page state then stay.
-   * `linkHint` says whether the current page shows a link to `url`: `"absent"` lets Genesis skip
-   * looking for one and go straight to its own navigation. Omitted, Genesis looks as before; an
-   * older Genesis ignores it.
+   * `linkHint` says whether the current page shows a link to `url`: `"absent"` lets Hacklet skip
+   * looking for one and go straight to its own navigation. Omitted, Hacklet looks as before; an
+   * older Hacklet ignores it.
    */
   navigate(url: string, options?: { mode?: NavigateMode; sameDocument?: boolean; linkHint?: LinkHint }): Promise<void>;
   back(steps?: number): Promise<void>;
@@ -188,8 +188,8 @@ export interface ContextHandle {
   check(target: Locator, checked: boolean, options?: InputCallOptions): Promise<ActionResult>;
   submit(target: Locator, options?: Omit<InputCallOptions, "navigates">): Promise<ActionResult>;
   /**
-   * Hands files from `genesis.files.pick` to the website: sets an `<input type="file">`'s files
-   * (`via: "input"`, the default) or drops or pastes them on the target. The bytes go from Genesis
+   * Hands files from `hacklet.files.pick` to the website: sets an `<input type="file">`'s files
+   * (`via: "input"`, the default) or drops or pastes them on the target. The bytes go from Hacklet
    * straight to the page. Needs `limits.userActions`.
    */
   attachFiles(target: Locator, files: ReadonlyArray<string | { id: string }>, options?: InputCallOptions & { via?: AttachVia }): Promise<ActionResult>;
@@ -222,7 +222,7 @@ export interface ContextHandle {
   onGrantEnded(listener: (ended: GrantEnded) => void): () => void;
 
   /**
-   * Asks Genesis to keep this covered website running: "running" keeps scripts and media going
+   * Asks Hacklet to keep this covered website running: "running" keeps scripts and media going
    * without drawing; "awake" is full speed for at most 30 s. Returns the release function. Calls
    * and inputs wake the page by themselves; hold only for work the page does on its own.
    * Does nothing without `limits.activity`.
@@ -238,7 +238,7 @@ export interface ContextHandle {
   /** Asks every open watch for a fresh snapshot. */
   resync(): void;
   /**
-   * Forgets every copy the watches and Genesis kept of this context's pages, and every entity, so
+   * Forgets every copy the watches and Hacklet kept of this context's pages, and every entity, so
    * none shows after the account changed; with `current`, also the data shown now. Pending inputs settle as `unknown` with
    * `CONTEXT_REPLACED`, unless `keepInputs` is set.
    */
@@ -246,7 +246,7 @@ export interface ContextHandle {
 }
 
 /** The handle's internal call that ends its watches' expectation; a registered symbol, so the router bundle has it too. */
-const EXPECT_NOTHING = Symbol.for("nirvanacp.sdk.context.expectNothing");
+const EXPECT_NOTHING = Symbol.for("hacklet.sdk.context.expectNothing");
 
 /** The handle and the event entry points the session calls. */
 export interface ContextControl {
@@ -268,7 +268,7 @@ function call(listener: () => void) {
   try {
     listener();
   } catch (error) {
-    console.error("Genesis context listener failed", error);
+    console.error("Hacklet context listener failed", error);
   }
 }
 
@@ -428,12 +428,12 @@ export function createContext(id: string, startUrl: string, session: Session, en
     for (;;) {
       const seen = boundCount;
       if (!state.bound && !(await until(() => state.bound, deadline - Date.now()))) {
-        throw new GenesisError("NOT_READY", "The page did not load in time");
+        throw new HackletError("NOT_READY", "The page did not load in time");
       }
       try {
         return await send<T>(op, args, Math.max(1, deadline - Date.now()));
       } catch (error) {
-        if (!(error instanceof GenesisError) || !RETRY.has(error.code)) throw error;
+        if (!(error instanceof HackletError) || !RETRY.has(error.code)) throw error;
         if (!(await until(() => boundCount > seen && state.bound, deadline - Date.now()))) throw error;
       }
     }
@@ -524,9 +524,9 @@ export function createContext(id: string, startUrl: string, session: Session, en
         else settle(record, result);
       },
       error => {
-        const code: ErrorCode | undefined = error instanceof GenesisError ? error.code as ErrorCode : undefined;
+        const code: ErrorCode | undefined = error instanceof HackletError ? error.code as ErrorCode : undefined;
         const message = error instanceof Error ? error.message : "The input failed";
-        const details = error instanceof GenesisError ? error.details : undefined;
+        const details = error instanceof HackletError ? error.details : undefined;
         if (details?.navigating) judge();
         // No answer in time from the client's side: the input may have run.
         else if (details?.dispatched || code === "RETIRED" || error instanceof AnswerTimeout) settle(record, { outcome: "unknown", code, message });
@@ -682,13 +682,13 @@ export function createContext(id: string, startUrl: string, session: Session, en
     if (entry.when) params.when = entry.when;
     if (entry.persist) params.persist = true;
     session.request("watch.subscribe", params).catch(error => {
-      if (error instanceof GenesisError && error.code === "RETIRED") return;
+      if (error instanceof HackletError && error.code === "RETIRED") return;
       entry.subscribed = false;
       const code = (error?.code ?? "NOT_READY") as ErrorCode;
       // A refusal, such as QUOTA_EXCEEDED past `limits.watchesMax`, is an error the screen shows,
       // never a watch that stays loading; the next navigation of the context subscribes again.
       if (debug.on) debug.add("error", { message: `watch.subscribe refused: ${messageOf(error)}`, code, context: id, watch: entry.id });
-      if (code === "QUOTA_EXCEEDED") console.warn(`Genesis watch ${entry.id} was refused: ${messageOf(error)}. Close watches a screen no longer shows.`);
+      if (code === "QUOTA_EXCEEDED") console.warn(`Hacklet watch ${entry.id} was refused: ${messageOf(error)}. Close watches a screen no longer shows.`);
       entry.store.failed({ code, message: messageOf(error) });
     });
     continueWatch(entry);
@@ -732,7 +732,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     if (!state.bound) return;
     send("watch.resync", { id: entry.id }).catch(error => {
       // The page has no such watch: its open failed. Subscribing again has the host open it.
-      if (!(error instanceof GenesisError && error.code === "NOT_FOUND") || !entry.subscribed) return;
+      if (!(error instanceof HackletError && error.code === "NOT_FOUND") || !entry.subscribed) return;
       entry.subscribed = false;
       subscribeWatch(entry);
     });
@@ -746,7 +746,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     if (watches.get(watchId)?.closing && watches.get(watchId)!.specJson !== specJson) closeWatches();
     const existing = watches.get(watchId);
     if (existing && (existing.refs > 0 || existing.specJson === specJson)) {
-      if (existing.specJson !== specJson) throw new GenesisError("CONFLICT", `The watch ${watchId} is open with another specification`);
+      if (existing.specJson !== specJson) throw new HackletError("CONFLICT", `The watch ${watchId} is open with another specification`);
       if (options.entity && !existing.entity) {
         existing.entity = options.entity;
         fileEntities(existing);
@@ -842,7 +842,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
       entry.filed = { value: null, records: null };
     }
     entities.clear();
-    // Genesis's own copies of the pages, too, so none shows on the next start.
+    // Hacklet's own copies of the pages, too, so none shows on the next start.
     session.request("store.forget", { context: id }).catch(fail("store.forget"));
     if (options.keepInputs) return;
     for (const record of [...inputs.values()]) {
@@ -881,7 +881,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
   /** Applies a page's emit to its watch, when it is for the current document and an open watch. */
   function applyEmit(data: PageEmitEvent) {
     if (data.cached) {
-      // A value Genesis kept, sent before the page has bound: it belongs to no document.
+      // A value Hacklet kept, sent before the page has bound: it belongs to no document.
       const entry = watches.get(data.stream);
       if (entry?.subscribed) entry.store.emit(data);
       return;
@@ -964,7 +964,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     const start = performance.now();
     applyEmit(data);
     const end = performance.now();
-    performance.measure(`genesis.emit ${id}/${data.stream}`, { start, end });
+    performance.measure(`hacklet.emit ${id}/${data.stream}`, { start, end });
     if (end - start > EMIT_SLOW_MS) debug.add("emit.apply", { context: id, watch: data.stream, kind: data.kind, ms: Math.round(end - start) });
   }
 
@@ -997,9 +997,9 @@ export function createContext(id: string, startUrl: string, session: Session, en
   // ---- Handle -----------------------------------------------------------------------------------
 
   const fail = (method: string) => (error: unknown) => {
-    if (!(error instanceof GenesisError && error.code === "RETIRED")) console.error(`Genesis ${method} failed`, error);
+    if (!(error instanceof HackletError && error.code === "RETIRED")) console.error(`Hacklet ${method} failed`, error);
   };
-  /** Rejects with the host's `GenesisError` when Genesis refuses the navigation. */
+  /** Rejects with the host's `HackletError` when Hacklet refuses the navigation. */
   const navigation = (method: "context.navigate" | "context.back" | "context.forward" | "context.reload", params: Record<string, unknown>) => {
     leftBy();
     return session.request(method, { id, ...params }).then(() => {});
@@ -1016,12 +1016,12 @@ export function createContext(id: string, startUrl: string, session: Session, en
     },
     navigate(url, options = {}) {
       let absolute: string;
-      try { absolute = new URL(url, state.url).href; } catch { return Promise.reject(new GenesisError("INVALID_ARGUMENT", `Not a URL: ${url}`)); }
+      try { absolute = new URL(url, state.url).href; } catch { return Promise.reject(new HackletError("INVALID_ARGUMENT", `Not a URL: ${url}`)); }
       if (options.sameDocument !== undefined && typeof options.sameDocument !== "boolean") {
-        return Promise.reject(new GenesisError("INVALID_ARGUMENT", "sameDocument must be a boolean"));
+        return Promise.reject(new HackletError("INVALID_ARGUMENT", "sameDocument must be a boolean"));
       }
       if (options.linkHint !== undefined && options.linkHint !== "absent" && options.linkHint !== "present") {
-        return Promise.reject(new GenesisError("INVALID_ARGUMENT", "linkHint must be \"absent\" or \"present\""));
+        return Promise.reject(new HackletError("INVALID_ARGUMENT", "linkHint must be \"absent\" or \"present\""));
       }
       const sameDocument = options.sameDocument ? { sameDocument: true } : {};
       const linkHint = options.linkHint !== undefined ? { linkHint: options.linkHint } : {};
@@ -1175,7 +1175,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     grantEnded(data) {
       if (data.id !== id) return;
       for (const listener of [...grantListeners]) {
-        try { listener(data); } catch (error) { console.error("Genesis grantEnded listener failed", error); }
+        try { listener(data); } catch (error) { console.error("Hacklet grantEnded listener failed", error); }
       }
     },
     resumed: resyncActive,

@@ -1,5 +1,5 @@
 /**
- * `@nirvanacp/sdk/router`: the presentation rules of Genesis as an optional helper. It decides per
+ * `@nirvanacp/sdk/router`: the presentation rules of Hacklet as an optional helper. It decides per
  * context whether the applet or the website shows, keeps overlay screens, and orders Back.
  */
 export { createRouter } from "./router.js";

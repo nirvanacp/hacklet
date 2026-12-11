@@ -2,21 +2,21 @@ import { COMPAT, type Bound, type CallDetails, type ErrorCode, type Hello, type 
 
 export type { Bound, Limits } from "@nirvanacp/let";
 
-/** The object `addWebMessageListener` installs as `window.__genesisBridge`. */
+/** The object `addWebMessageListener` installs as `window.__hackletBridge`. */
 export interface BridgeObject {
-  /** Text for the host; an `ArrayBuffer` only for the shell's `genesis.*` transfers. */
+  /** Text for the host; an `ArrayBuffer` only for the shell's `hacklet.*` transfers. */
   postMessage(message: string | ArrayBuffer): void;
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
 }
 
 /** An error the host or the SDK reports, with one of the shared error codes. */
-export class GenesisError extends Error {
+export class HackletError extends Error {
   readonly code: ErrorCode;
   /** For a page call: how far the call got before it failed. */
   readonly details?: CallDetails;
   constructor(code: ErrorCode, message: string, details?: CallDetails) {
     super(message);
-    this.name = "GenesisError";
+    this.name = "HackletError";
     this.code = code;
     if (details) this.details = details;
   }
@@ -34,14 +34,14 @@ export interface Connection {
 }
 
 /** The start of a shell transfer message: picked files (`page/files.ts`) or downloads (`page/downloads.ts`). */
-const SHELL_MESSAGE_PREFIX = '{"type":"genesis.';
+const SHELL_MESSAGE_PREFIX = '{"type":"hacklet.';
 
 /** Time the SDK waits past the host deadline before it gives up on a response itself. */
 const DEADLINE_GRACE_MS = 2000;
 
 interface Pending {
   resolve(value: unknown): void;
-  reject(error: GenesisError): void;
+  reject(error: HackletError): void;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -63,12 +63,12 @@ export function connect(bridge: BridgeObject, url: string): Promise<Connection> 
       get bound() { return bound!; },
       get retired() { return retired; },
       request<T>(method: Method, params: unknown = {}) {
-        if (retired) return Promise.reject(new GenesisError("RETIRED", "This page was closed"));
+        if (retired) return Promise.reject(new HackletError("RETIRED", "This page was closed"));
         const requestId = nextRequestId++;
         return new Promise<T>((resolve, reject) => {
           const timer = setTimeout(() => {
             pending.delete(requestId);
-            reject(new GenesisError("DEADLINE", `${method} did not answer in time`));
+            reject(new HackletError("DEADLINE", `${method} did not answer in time`));
           }, bound!.limits.rpcDeadlineMs + DEADLINE_GRACE_MS);
           pending.set(requestId, { resolve: resolve as (value: unknown) => void, reject, timer });
           bridge.postMessage(JSON.stringify({ type: "request", documentId: bound!.documentId, requestId, method, params }));
@@ -86,14 +86,14 @@ export function connect(bridge: BridgeObject, url: string): Promise<Connection> 
       retired = true;
       for (const entry of pending.values()) {
         clearTimeout(entry.timer);
-        entry.reject(new GenesisError("RETIRED", "This page was closed"));
+        entry.reject(new HackletError("RETIRED", "This page was closed"));
       }
       pending.clear();
     }
 
     function emit(name: string, data: unknown) {
       for (const handler of [...(handlers.get(name) ?? [])]) {
-        try { handler(data); } catch (error) { console.error(`Genesis ${name} handler failed`, error); }
+        try { handler(data); } catch (error) { console.error(`Hacklet ${name} handler failed`, error); }
       }
     }
 
@@ -104,7 +104,7 @@ export function connect(bridge: BridgeObject, url: string): Promise<Connection> 
       try { message = JSON.parse(event.data); } catch { return; }
       if (message?.type === "refused" && !bound) {
         retired = true;
-        rejectBound(new GenesisError(message.error?.code ?? "PROTOCOL_MISMATCH", message.error?.message ?? "The host refused this page"));
+        rejectBound(new HackletError(message.error?.code ?? "PROTOCOL_MISMATCH", message.error?.message ?? "The host refused this page"));
         return;
       }
       if (message?.type === "bound") {
@@ -119,7 +119,7 @@ export function connect(bridge: BridgeObject, url: string): Promise<Connection> 
         if (!entry) return;
         pending.delete(message.requestId);
         clearTimeout(entry.timer);
-        if (message.error) entry.reject(new GenesisError(message.error.code, message.error.message, message.error.details));
+        if (message.error) entry.reject(new HackletError(message.error.code, message.error.message, message.error.details));
         else entry.resolve(message.result ?? null);
       } else if (message.type === "event") {
         if (message.name === "retired") {

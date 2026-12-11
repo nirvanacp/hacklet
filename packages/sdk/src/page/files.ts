@@ -3,9 +3,9 @@ import { PageError } from "./errors.js";
 /**
  * Receives picked files the shell posts to this page for `attachFiles`. The bytes come straight
  * from the shell through the page's bridge, never through the host: per file, a header
- * `{"type":"genesis.file", token, index, name, mime, size, chunks?}` and then either one
- * `ArrayBuffer` message or `chunks` messages `{"type":"genesis.fileChunk", token, index, seq, data}`
- * of base64 text; the transfer ends with `{"type":"genesis.filesEnd", token}`. The shell answers
+ * `{"type":"hacklet.file", token, index, name, mime, size, chunks?}` and then either one
+ * `ArrayBuffer` message or `chunks` messages `{"type":"hacklet.fileChunk", token, index, seq, data}`
+ * of base64 text; the transfer ends with `{"type":"hacklet.filesEnd", token}`. The shell answers
  * `page.files` only after the end message, so the finished transfer is here when it resolves.
  */
 export interface FileReceiver {
@@ -16,7 +16,7 @@ export interface FileReceiver {
 }
 
 /** A transfer message starts with this text, so other listeners can skip it without parsing. */
-export const FILE_MESSAGE_PREFIX = '{"type":"genesis.file';
+export const FILE_MESSAGE_PREFIX = '{"type":"hacklet.file';
 
 interface Header {
   token: number;
@@ -59,16 +59,16 @@ export function createFileReceiver(): FileReceiver {
         chunks = [];
       }
       switch (message.type) {
-        case "genesis.file":
+        case "hacklet.file":
           header = message as Header;
           if (header.chunks === 0) add([]);
           break;
-        case "genesis.fileChunk":
+        case "hacklet.fileChunk":
           if (!header || message.index !== header.index || typeof message.data !== "string") return;
           chunks[message.seq] = message.data;
           if (chunks.filter(chunk => chunk !== undefined).length === header.chunks) add(chunks.map(decode));
           break;
-        case "genesis.filesEnd":
+        case "hacklet.filesEnd":
           finished = files;
           token = null;
           files = [];

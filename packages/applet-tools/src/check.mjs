@@ -15,7 +15,7 @@ const require = createRequire(import.meta.url);
 
 /** esbuild plugin: the page script runs in website pages, where the React bindings have no place. */
 export const noReactInPage = {
-  name: 'genesis-no-react-in-page',
+  name: 'hacklet-no-react-in-page',
   setup(builder) {
     builder.onResolve({ filter: /^@nirvanacp\/sdk\/react$/ }, args => ({
       errors: [{ text: `The page script must not import ${args.path} (imported by ${args.importer})` }],
@@ -23,7 +23,7 @@ export const noReactInPage = {
   },
 };
 
-const PAGE_ENTRY = 'genesis:page-entry';
+const PAGE_ENTRY = 'hacklet:page-entry';
 
 /**
  * esbuild plugin: the page script's entry, which starts the page agent with the applet's page
@@ -35,10 +35,10 @@ export function pageEntry(base, page) {
     ? 'import { startAgent } from "@nirvanacp/sdk/page";\nstartAgent();\n'
     : `import { startAgent } from "@nirvanacp/sdk/page";\nimport definition from ${JSON.stringify('./' + page)};\nstartAgent(definition);\n`;
   return {
-    name: 'genesis-page-entry',
+    name: 'hacklet-page-entry',
     setup(builder) {
-      builder.onResolve({ filter: /^genesis:page-entry$/ }, () => ({ path: PAGE_ENTRY, namespace: 'genesis' }));
-      builder.onLoad({ filter: /.*/, namespace: 'genesis' }, () => ({ resolveDir: base, loader: 'js', contents }));
+      builder.onResolve({ filter: /^hacklet:page-entry$/ }, () => ({ path: PAGE_ENTRY, namespace: 'hacklet' }));
+      builder.onLoad({ filter: /.*/, namespace: 'hacklet' }, () => ({ resolveDir: base, loader: 'js', contents }));
     },
   };
 }
@@ -74,12 +74,12 @@ async function importPageModule(base, page) {
   try {
     result = await build({
       absWorkingDir: base, entryPoints: [path.join(base, page)], bundle: true, write: false, format: 'esm', platform: 'node', metafile: true,
-      logLevel: 'silent', plugins: [noReactInPage], loader: { '.css': 'empty' }, define: { __GENESIS_DEBUG__: 'false' },
+      logLevel: 'silent', plugins: [noReactInPage], loader: { '.css': 'empty' }, define: { __HACKLET_DEBUG__: 'false' },
     });
   } catch (error) {
     requireValue(false, `Page module ${page}: ${buildErrors(error)}`);
   }
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'genesis-check-'));
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'hacklet-check-'));
   try {
     const file = path.join(directory, 'page.mjs');
     await writeFile(file, result.outputFiles[0].contents);
@@ -100,7 +100,7 @@ async function bundlePageScript(base, page) {
     const result = await build({
       absWorkingDir: base, entryPoints: [PAGE_ENTRY], bundle: true, write: false, format: 'iife', platform: 'browser',
       target: 'es2022', minify: true, legalComments: 'none',
-      logLevel: 'silent', plugins: [pageEntry(base, page), noReactInPage], define: { __GENESIS_DEBUG__: 'false' },
+      logLevel: 'silent', plugins: [pageEntry(base, page), noReactInPage], define: { __HACKLET_DEBUG__: 'false' },
     });
     return Buffer.from(result.outputFiles[0].contents);
   } catch (error) {
@@ -144,7 +144,7 @@ export function sizeWarnings({ foreground = null, page = null, from = '' }) {
 /** The UI's JavaScript files of the applet's last build in `dist/`, by path, or null without one. */
 async function lastBuildForeground(base) {
   const revision = path.join(base, 'dist', 'revision');
-  if (!existsSync(path.join(base, 'dist', '.genesis-applet-output'))) return null;
+  if (!existsSync(path.join(base, 'dist', '.hacklet-output'))) return null;
   const files = new Map();
   const walk = async (directory, prefix) => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -464,7 +464,7 @@ function feedStoreCalls(code, text) {
 
 /**
  * Warnings for a feed whose `persist` on the page module's `feed()` disagrees with the
- * `feedStore(context, name, { persist })` calls of the UI side, which decide whether Genesis keeps
+ * `feedStore(context, name, { persist })` calls of the UI side, which decide whether Hacklet keeps
  * a copy. A feed name is read from a string literal or from the property of a member expression
  * such as `FEEDS.home`; a call whose name or `persist` is not literal is skipped.
  */
@@ -489,7 +489,7 @@ async function persistWarnings(base, definition, pageFiles) {
       if (persist === null || persist === declared.get(name)) continue;
       warnings.push(persist
         ? `${file}:${line}: feedStore persists the feed ${name}, but its feed() reader does not declare persist: true`
-        : `${file}:${line}: the feed ${name} declares persist: true, but this feedStore does not pass persist: true, so Genesis keeps no copy for it`);
+        : `${file}:${line}: the feed ${name} declares persist: true, but this feedStore does not pass persist: true, so Hacklet keeps no copy for it`);
     }
   }
   return warnings;
@@ -500,14 +500,14 @@ const FILE_INPUT = /\btype\s*[:=]\s*["'`]file["'`]/;
 
 /**
  * Warnings for the built UI files: a file input there opens no picker, since the applet UI has
- * no file chooser; the UI picks files with `genesis.files.pick` instead.
+ * no file chooser; the UI picks files with `hacklet.files.pick` instead.
  */
 export function uiWarnings(files) {
   const names = [];
   for (const [name, bytes] of files) {
     if (['.js', '.mjs', '.html'].includes(path.extname(name)) && FILE_INPUT.test(bytes.toString('utf8'))) names.push(name);
   }
-  return names.length ? [`${names.join(', ')}: the applet UI cannot open a file picker; use genesis.files.pick`] : [];
+  return names.length ? [`${names.join(', ')}: the applet UI cannot open a file picker; use hacklet.files.pick`] : [];
 }
 
 /**
@@ -519,7 +519,7 @@ async function checkLocalServices(manifest, services) {
   const local = services.filter(service => service.runtime === 'local');
   const polled = manifest.capabilities.notifications?.service;
   if (polled !== undefined && local.some(service => service.serviceId === polled)) {
-    throw toolError('NOTIFICATIONS_NEED_REMOTE', 'Background notification checks need a remote service; a local servelet runs only while Genesis runs.');
+    throw toolError('NOTIFICATIONS_NEED_REMOTE', 'Background notification checks need a remote service; a local servelet runs only while Hacklet runs.');
   }
   const results = [];
   for (const service of local) {

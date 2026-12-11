@@ -3,7 +3,7 @@
  * UI framework; only the default transport needs the WebView bridge.
  */
 export { connect, openSession } from "./client/session.js";
-export type { ConnectOptions, Genesis, Session } from "./client/session.js";
+export type { ConnectOptions, Hacklet, Session } from "./client/session.js";
 export { webViewTransport } from "./client/transport.js";
 export type { Transport } from "./client/transport.js";
 export type {
@@ -30,7 +30,7 @@ export type { Notifications } from "./client/notifications.js";
 export { previewUrl } from "./client/actions.js";
 export type { Downloads, Files, Links, PickedFile } from "./client/actions.js";
 export type { SavedState } from "./client/state.js";
-export { GenesisError, ServiceError, serviceMessage } from "./types.js";
+export { HackletError, ServiceError, serviceMessage } from "./types.js";
 export type { ServiceResponse, Storage, StorageBatch, StorageChange, StorageKey, StoredDocument } from "./types.js";
 export type {
   ActionOutcome,

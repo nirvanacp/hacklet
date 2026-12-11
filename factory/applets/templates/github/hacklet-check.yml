@@ -1,9 +1,9 @@
-# Copy to .github/workflows/genesis-check.yml in your applet repository.
-# Replace <let-sha> with a full commit sha of the Let repository (nirvanacp/let) that is on GitHub.
+# Copy to .github/workflows/hacklet-check.yml in your applet repository.
+# Replace <let-sha> with a full commit sha of the Hacklet repository (nirvanacp/let) that is on GitHub.
 # The check installs the repository's tools with npm ci from its committed package-lock.json,
 # rebuilds every applet with the tools and Node versions its release record names, and fails
 # unless the rebuild equals the committed published/ build.
-name: Genesis check
+name: Hacklet check
 
 on:
   pull_request:

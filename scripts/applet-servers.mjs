@@ -7,7 +7,7 @@ const help = `Usage: node <let>/scripts/applet-servers.mjs <applet directory> [-
 
 Starts and health-checks the computer-side backends the applet declares in applet.json
 (capabilities.services). Local services, which run on the phone as servelets, need nothing here.
-With --device, also restores the adb tunnel and provisions the Genesis service connection.
+With --device, also restores the adb tunnel and provisions the Hacklet service connection.
 --check validates the declarations without starting anything.
 --stop stops managed Node backends and preserves their data.
 Node 24+ and OpenSSL are required to start a backend.`;
@@ -64,7 +64,7 @@ async function main() {
       if (!stop) break;
     }
   }
-  requireValue(!failures, `${failures} backend startup or shutdown failure(s). ${stop ? 'Other managed services were stopped; data preserved.' : 'Successful services remain running.'} Inspect the private server.log files under ~/.local/share/genesis/services/${manifest.id}/<service-id>/.`);
+  requireValue(!failures, `${failures} backend startup or shutdown failure(s). ${stop ? 'Other managed services were stopped; data preserved.' : 'Successful services remain running.'} Inspect the private server.log files under ~/.local/share/hacklet/services/${manifest.id}/<service-id>/.`);
   if (!stop && !device) console.log('Local backends are ready. To restore the Android tunnel and connection, rerun with --device <adb-serial>.');
 }
 

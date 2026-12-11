@@ -2,7 +2,7 @@
 
 The person using an applet should not be able to tell where the app ends and the website begins, except when they asked to see the website. They judge it at each moment: when it opens, when they tap, when a screen changes, when something is slow or fails. One website flash, one tap that shows nothing or one screen that jumps makes a correct applet feel like a web page.
 
-This guide is the authority on what the person sees. The [UI kit](ui-kit.md) holds the code to copy; [performance](performance.md) owns every speed budget and measurement; [navigation](navigation.md) owns when the website shows and how a screen opens; [interactions](interactions.md) owns what a write or command means. Read this guide before writing any UI. The [polish skill](../skills/genesis-polish-applet/SKILL.md) audits an applet against it.
+This guide is the authority on what the person sees. The [UI kit](ui-kit.md) holds the code to copy; [performance](performance.md) owns every speed budget and measurement; [navigation](navigation.md) owns when the website shows and how a screen opens; [interactions](interactions.md) owns what a write or command means. Read this guide before writing any UI. The [polish skill](../skills/hacklet-polish-applet/SKILL.md) audits an applet against it.
 
 ## The bar
 
@@ -22,7 +22,7 @@ This guide is the authority on what the person sees. The [UI kit](ui-kit.md) hol
 3. **Build each screen with all of its [states](#screen-states)** before moving to the next screen.
 4. **Wire every control to its [feedback](#controls-and-feedback).**
 5. **Check [motion](#motion) and Back** on the device.
-6. **Audit on a device** with the [polish skill](../skills/genesis-polish-applet/SKILL.md), and record the [acceptance](#acceptance) list in the current spec ([records](applet-records.md)).
+6. **Audit on a device** with the [polish skill](../skills/hacklet-polish-applet/SKILL.md), and record the [acceptance](#acceptance) list in the current spec ([records](applet-records.md)).
 
 The UI rules below are defaults ([rules](rules.md#defaults)). A user may ask for a spinner instead of a skeleton, less motion or another look for the website cue; the accessible status, honest states, feedback after each action, and the website opening only on explicit intent stay.
 
@@ -37,7 +37,7 @@ The UI rules below are defaults ([rules](rules.md#defaults)). A user may ask for
 
 ### The shell
 
-- The shell draws the Genesis menu button over every screen and over the website: a 48 dp target in the top-end corner, 8 dp from the top and 6 dp from the edge. Its menu holds reload, View website, service connections, applet info and the shell's other entries. An applet cannot hide it.
+- The shell draws the Hacklet menu button over every screen and over the website: a 48 dp target in the top-end corner, 8 dp from the top and 6 dp from the edge. Its menu holds reload, View website, service connections, applet info and the shell's other entries. An applet cannot hide it.
 - Keep every screen's first row clear of that corner: the kit's `.menu-corner` float or `--menu-corner` padding.
 - Never draw a menu of your own, a back arrow, the applet's name in a bar, or the website's header, footer or sidebar.
 - When a context shows the website, the shell puts a website bar above it, at least 64 dp tall, with the page title, the host and Done. The applet's UI never draws or restyles this bar, and screens shown next to the website do not imitate it.
@@ -104,7 +104,7 @@ Choose the loader from what the screen already shows. Never show two loaders for
 
 ## Stale data and errors
 
-Genesis keeps the last copy of each watch per history entry and, for persisted feeds, across starts ([website state](services-and-data.md#website-state-is-kept-by-genesis)). On Back or a reload the screen shows that copy at once as `stale` and updates in place when the page publishes.
+Hacklet keeps the last copy of each watch per history entry and, for persisted feeds, across starts ([website state](services-and-data.md#website-state-is-kept-by-hacklet)). On Back or a reload the screen shows that copy at once as `stale` and updates in place when the page publishes.
 
 - Render stale content normally, with the delayed progress bar and `aria-busy`. Feed stores keep their items while the next page loads, so a reload never blanks the list.
 - Controls on stale content stay enabled: opening a row only navigates, and a write targets its record, which the page proves first ([writes](interactions.md#writes)).
@@ -121,7 +121,7 @@ Motion explains a change: where a screen came from, which control acted, what ha
 - Animate only `transform` and `opacity` on screens, pressed states, shimmer and toasts. Never animate `height` on a long list, except the one row that is leaving.
 - Mirror horizontal motion under right-to-left layouts (the stack does).
 - Animate a control the person touched, such as a like, at once from the optimistic overlay, before the site answers.
-- Genesis does not animate the switch between the applet and the website ([the switch](navigation.md#the-switch-to-the-website)).
+- Hacklet does not animate the switch between the applet and the website ([the switch](navigation.md#the-switch-to-the-website)).
 
 | `kind` | Change | Motion |
 | --- | --- | --- |
@@ -170,7 +170,7 @@ A screen presented as `sheet`, `drawer` or `modal` renders inside a `SheetHost`:
 | `drawer` (navigation) | Slides in from the start edge over the dimmed screen | Slides back out |
 | `modal` | Scales in from 94% at the centre | Scales out and fades |
 
-- **Back closes the open menu, sheet or dialog before it leaves the screen.** A backdrop tap, Escape and Android Back close a routed sheet through `router.back()`. Build dialogs as overlay screens, or guard them with `setLeaveGuard` or `genesis.onBack`, so Android Back reaches them ([Back](navigation.md#back)).
+- **Back closes the open menu, sheet or dialog before it leaves the screen.** A backdrop tap, Escape and Android Back close a routed sheet through `router.back()`. Build dialogs as overlay screens, or guard them with `setLeaveGuard` or `hacklet.onBack`, so Android Back reaches them ([Back](navigation.md#back)).
 - A sheet follows a drag on its grip, a drawer a horizontal drag across it. The panel closes past a quarter of its size or on a fast flick, springs back otherwise, and closes from wherever the drag left it. While dragged it carries `nv-dragging`; past the quarter, `data-armed`, so a style can mark the moment, such as `.nv-sheet[data-armed] { opacity: .9 }`.
 - Focus moves into the panel when it opens and returns to the element that had it when it closes.
 - A sheet that is not a routed screen, such as a confirmation inside one screen, renders `<SheetHost onClose={…}>` itself; it rises when it mounts, and its owner unmounts it to close it.

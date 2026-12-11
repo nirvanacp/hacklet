@@ -5,7 +5,7 @@ import { isVisible } from "./read.js";
 
 /**
  * How long the agent's waits sleep between looks, by how long the wait has run: a target that is
- * about to appear is found quickly, and a long wait costs little. Genesis keeps the page awake
+ * about to appear is found quickly, and a long wait costs little. Hacklet keeps the page awake
  * during a call; timers, unlike animation frames, also run if it is not.
  */
 export function pollMs(waitedMs: number): number {

@@ -11,7 +11,7 @@ import {
   type WatchSnapshot,
   type WatchStatus,
 } from "@nirvanacp/let";
-import { GenesisError } from "../bridge.js";
+import { HackletError } from "../bridge.js";
 import { debounce } from "./engine/debounce.js";
 import { diffRegion, json, keepNear, mergeVirtualized, type PageRecord, type Region } from "./engine/diff.js";
 import { invalidate, touches, type Change, type Invalidation, type RegionIndex } from "./engine/invalidate.js";
@@ -450,7 +450,7 @@ export function createWatches(host: WatchHost): Watches {
 
   function post(watch: Watch, kind: PageEmitParams["kind"], data: WatchSnapshot | WatchPatch | WatchStatus) {
     send(watch, kind, data).catch((error: unknown) => {
-      const code = error instanceof GenesisError ? error.code : null;
+      const code = error instanceof HackletError ? error.code : null;
       if (code === "RETIRED" || stopped || watches.get(watch.id) !== watch) return;
       if (kind === "snapshot" && code === "PAGE_TOO_LARGE" && (data as WatchSnapshot).status !== "error") {
         watch.state = { ...watch.state, status: "error", error: { code, message: "The watch is too large to send" }, records: [], value: null };
@@ -462,7 +462,7 @@ export function createWatches(host: WatchHost): Watches {
         batch.schedule();
         return;
       }
-      console.error("Genesis could not send a watch", error);
+      console.error("Hacklet could not send a watch", error);
     });
   }
 

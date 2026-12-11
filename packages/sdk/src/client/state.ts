@@ -33,7 +33,7 @@ export function createSavedState(session: Session) {
       .catch(error => {
         // Not stored: the next flush sends it again, unless a newer state was sent meanwhile.
         if (sentJson === json) sentJson = "";
-        console.error("Genesis session.save failed", error);
+        console.error("Hacklet session.save failed", error);
       });
   }
 

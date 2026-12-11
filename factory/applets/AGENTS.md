@@ -1,15 +1,15 @@
 # Applet builder instructions
 
-Build the user's application from a website address and an ordinary description of the features and design they want. The user does not need to know Genesis internals or list every screen.
+Build the user's application from a website address and an ordinary description of the features and design they want. The user does not need to know Hacklet internals or list every screen.
 
 ## What an applet is
 
-An applet is an Android app that Genesis runs: a native-feeling web UI over one to three live website sessions (contexts) that stay hidden behind it.
+An applet is an Android app that Hacklet runs: a native-feeling web UI over one to three live website sessions (contexts) that stay hidden behind it.
 
 - **Page side.** The page module (`src/page.ts`, `definePageModule` from `@nirvanacp/sdk/page`) runs inside every website page the applet opens. It copies the site's own responses, or reads its documents, and publishes small records as feeds. Its commands act through the site's own controls.
 - **Data layer.** `src/data` holds a feed store per feed (`feedStore` from `@nirvanacp/sdk/data`), the applet's own records and the write queue. It imports no UI framework.
 - **UI.** The UI is a web app in any framework (React by default). It renders the stores as screens through the router (`createRouter` from `@nirvanacp/sdk/router`), whose routes live in code and whose `decide` says when the website itself shows.
-- **Shell.** Genesis draws the menu button, the website bar and the launcher, runs the websites, and passes Android Back to the UI.
+- **Shell.** Hacklet draws the menu button, the website bar and the launcher, runs the websites, and passes Android Back to the UI.
 
 ## Reading order
 
@@ -51,11 +51,11 @@ The Android shell, Rust host, SDK and tools provide general capabilities. Select
 
 When the user clearly wants a rule for every applet, update the shared guidance as [shared intent](guides/rules.md#shared-intent) describes.
 
-In the Genesis repository, use the relevant Apple design skills in the project's `.skills/` when designing, building or changing an applet, translated to Android conventions. The portable kit does not depend on them.
+In the Hacklet repository, use the relevant Apple design skills in the project's `.skills/` when designing, building or changing an applet, translated to Android conventions. The portable kit does not depend on them.
 
 ## Applet versions
 
-An applet's version is `version` in its `package.json`, as `MAJOR.MINOR.PATCH`. It belongs to the applet's developer: it rises with every release, never goes down, and is independent of the Genesis and Let versions. Raise it only when the developer asks for a release, then run `genesis-applet publish` as [publishing](guides/publishing.md) describes. A collection of applets can add its own rule in its `AGENTS.md`.
+An applet's version is `version` in its `package.json`, as `MAJOR.MINOR.PATCH`. It belongs to the applet's developer: it rises with every release, never goes down, and is independent of the Hacklet and Hacklet versions. Raise it only when the developer asks for a release, then run `hacklet applet publish` as [publishing](guides/publishing.md) describes. A collection of applets can add its own rule in its `AGENTS.md`.
 
 ## Records and completion
 

@@ -1,4 +1,4 @@
-import { GenesisError, type BridgeObject } from "../bridge.js";
+import { HackletError, type BridgeObject } from "../bridge.js";
 
 /**
  * How the client exchanges protocol messages with the host: JSON text both ways. The WebView
@@ -10,10 +10,10 @@ export interface Transport {
   close(): void;
 }
 
-/** The transport of a UI document in a Genesis WebView: the bridge the shell installs as `window.__genesisBridge`. */
+/** The transport of a UI document in a Hacklet WebView: the bridge the shell installs as `window.__hackletBridge`. */
 export function webViewTransport(bridge?: BridgeObject): Transport {
-  const target = bridge ?? (globalThis as { __genesisBridge?: BridgeObject }).__genesisBridge;
-  if (!target) throw new GenesisError("NOT_READY", "The Genesis bridge is missing; the UI must run inside Genesis");
+  const target = bridge ?? (globalThis as { __hackletBridge?: BridgeObject }).__hackletBridge;
+  if (!target) throw new HackletError("NOT_READY", "The Hacklet bridge is missing; the UI must run inside Hacklet");
   const listeners = new Set<(text: string) => void>();
   let closed = false;
   target.addEventListener("message", event => {

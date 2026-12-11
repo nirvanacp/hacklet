@@ -1,4 +1,4 @@
-import { GenesisError, type Connection } from "../bridge.js";
+import { HackletError, type Connection } from "../bridge.js";
 
 /**
  * Gives the website `navigator.share` and `navigator.canShare` where the WebView has none, so a
@@ -18,7 +18,7 @@ export function installShare(connection: () => Connection | null): void {
   const share = async (data?: ShareData): Promise<void> => {
     // Read before any await: activation is transient.
     const active = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive === true;
-    if (!canShare(data)) throw new TypeError("Genesis shares a title, text or an http(s) link");
+    if (!canShare(data)) throw new TypeError("Hacklet shares a title, text or an http(s) link");
     const current = connection();
     if (!current || current.retired || !current.bound.limits.userActions) throw new DOMException("Sharing is not available", "NotAllowedError");
     const params: Record<string, unknown> = { active };
@@ -28,7 +28,7 @@ export function installShare(connection: () => Connection | null): void {
     try {
       await current.request("page.share", params);
     } catch (error) {
-      const code = error instanceof GenesisError ? error.code : undefined;
+      const code = error instanceof HackletError ? error.code : undefined;
       if (code === "INVALID_ARGUMENT") throw new TypeError(error instanceof Error ? error.message : "Invalid share data");
       if (code === "USER_ACTION_REQUIRED") throw new DOMException("Sharing needs a tap on the page", "NotAllowedError");
       throw new DOMException("Sharing was cancelled", "AbortError");
