@@ -1,6 +1,6 @@
 {
   "name": "hacklet",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Build applets for the Hacklet Android app: the SDK, the contracts and the hacklet command.",
   "license": "MIT",
   "homepage": "https://www.nirvana.computer",

@@ -17,7 +17,7 @@ The `hacklet` package has five SDK entry points:
 ## Install
 
 ```sh
-npm install hacklet@0.0.1 --save-exact
+npm install hacklet@0.0.2 --save-exact
 ```
 
 React is an optional peer dependency (`react` and `react-dom` 19.3.1 or a later 19.x). Only `hacklet/sdk/react` needs it. The SDK is an ES module with TypeScript types, built on `hacklet/contracts`, and its bundled code runs in the browser only.

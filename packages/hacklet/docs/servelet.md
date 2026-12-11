@@ -7,10 +7,10 @@ The command is `hacklet servelet`. It creates a servelet, builds it to `servelet
 ## Install
 
 ```sh
-npm install --save-exact hacklet@0.0.1
+npm install --save-exact hacklet@0.0.2
 ```
 
-Or run it once with `npx hacklet@0.0.1 servelet <command>`.
+Or run it once with `npx hacklet@0.0.2 servelet <command>`.
 
 You need Node 24.15.0 or later, and Go 1.24 or later on `PATH` for `build`, `check` and `run`. The package carries the Go library (`github.com/nirvanacp/hacklet/go/servelet`) and the templates. Applet repositories already have it, since the applet tools ship in the same package.
 
