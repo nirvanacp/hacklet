@@ -2,7 +2,7 @@
 
 The SDK an applet's code uses inside Hacklet. An applet is a phone app that runs in the Hacklet Android app on top of a live website. Hacklet loads the website in one or more contexts and shows the applet's own screens over it.
 
-A context is one WebView, or GeckoView, with its own history; an applet has one to three. The SDK lets the applet turn the data those pages load into its own screens, act on the pages, and use what the phone offers: storage, services, notifications, files, downloads, sharing and links.
+A context is one WebView, or GeckoView, with its own history; an applet has one or more. Every context is a live website in memory, so declare only the ones the applet needs and start every one after the first with `"start": "lazy"`. The SDK lets the applet turn the data those pages load into its own screens, act on the pages, and use what the phone offers: storage, services, notifications, files, downloads, sharing and links.
 
 The `hacklet` package has five SDK entry points:
 
@@ -17,7 +17,7 @@ The `hacklet` package has five SDK entry points:
 ## Install
 
 ```sh
-npm install hacklet@0.0.1 --save-exact
+npm install hacklet@0.0.2 --save-exact
 ```
 
 React is an optional peer dependency (`react` and `react-dom` 19.3.1 or a later 19.x). Only `hacklet/sdk/react` needs it. The SDK is an ES module with TypeScript types, built on `hacklet/contracts`, and its bundled code runs in the browser only.

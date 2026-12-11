@@ -1,6 +1,6 @@
 # Navigation
 
-An applet has one to three contexts. Each context is a live website session with one history, the website's own. At any moment the active context shows either the applet's screen for its page or the website itself ([when the website shows](#when-the-website-shows)). Overlay screens show applet data above the active context. The shell owns the floating Hacklet menu button, the website bar and Android Back.
+An applet has one or more contexts; one is the default, and every other one costs memory ([lazy contexts](#lazy-contexts)). Each context is a live website session with one history, the website's own. At any moment the active context shows either the applet's screen for its page or the website itself ([when the website shows](#when-the-website-shows)). Overlay screens show applet data above the active context. The shell owns the floating Hacklet menu button, the website bar and Android Back.
 
 ## Routes in code
 
@@ -180,6 +180,7 @@ Use one context by default. Every other context is a second website in memory, a
 - A lazy context starts the first time the applet uses it: a navigation to it, a `select`, a hold or a page call that names it. Until then it costs nothing. The first context cannot be lazy.
 - Where `limits.discard` is true, Hacklet releases a started lazy context that had no page call, hold or load for 60 seconds, and starts it again on its next use. Its watches keep their last data, stale, meanwhile. The SDK has no call that releases a context: hold it (`context.hold()`) while it must stay, and otherwise let Hacklet release it.
 - A lazy context also serves writes whose target no open page shows: send it to the target's own page, run the command there, and leave it hidden ([writes](interactions.md#writes)).
+- Keep the count low. There is no limit, but every started context is a live WebView, and the websites' WebViews share one renderer process: a heavy site holds about 200 MB there and about 100 MB more in the app, and a resting context keeps that memory, only its work stops. Up to 3 applets stay live at once, each with its started contexts. On a phone with 4 GB, a few heavy sites are enough for Android to trim memory or kill the renderer, and a killed renderer stops the applet until the person taps Reload. So declare a context only for a website or session the app really needs at the same time as the others, make every one after the first lazy, and justify more than 3 in the applet's decisions. Where one site's pages can share a session, navigate one context instead of adding another. `hacklet applet check` warns above 3.
 - Choose a `startUrl` the website does not redirect: open it on the device and use the URL the page settles on. A redirect loads the site twice before the first screen. Keep route patterns for both addresses.
 
 ## Tabs and overlay screens

@@ -37,7 +37,7 @@ Nothing else is public. The page module and the data layer (`src/page`, `src/sha
 | `name` | Shown in the launcher and on the launch splash. |
 | `origins` | Exact `https://host` origins with an optional port and no path, in the form a browser writes them: lowercase, without the default port `:443`. The page agent runs only on these. |
 | `foreground` | `kind` is always `web`. `entry` is the UI's HTML file inside the bundle, usually `index.html`. |
-| `contexts` | One to three website sessions, each `{ id, startUrl, start? }` with `startUrl` on a declared origin. The first context is active at launch. Each context keeps its own history. `start: "lazy"` starts a context's page the first time the applet uses it, instead of at launch; the first context cannot be lazy. Use one context by default (see [navigation](navigation.md#lazy-contexts)). |
+| `contexts` | One or more website sessions, each `{ id, startUrl, start? }` with `startUrl` on a declared origin. The first context is active at launch. Each context keeps its own history. `start: "lazy"` starts a context's page the first time the applet uses it, instead of at launch; the first context cannot be lazy. Use one context by default; each one is a live website in memory, and `check` warns above 3 (see [navigation](navigation.md#lazy-contexts)). |
 | `capabilities.storage` | Enables document storage for this applet. |
 | `capabilities.services` | HTTPS backends. `config` points at the service file that the tools use (see [services and data](services-and-data.md)). |
 | `capabilities.notifications` | Optional. `{}` lets the UI notify the user with `hacklet.notifications.post`. Adding `service` (a declared service id) and `path` (starting with one `/`) also has the shell ask that service for news in the background, about every `intervalMinutes` (an integer from 15 to 1440, default 60). `service` and `path` go together. See [notifications](services-and-data.md#notifications). |
@@ -500,7 +500,7 @@ function PlaybackHold() {
 
 | Limit | `Limits` field | Value |
 | --- | --- | --- |
-| Contexts per applet | | 3 |
+| Contexts per applet | | No limit; `hacklet applet check` warns above 3 |
 | Watch snapshot | `pageMaxBytes` | 192 KiB of JSON; a larger list feed snapshot is sent in parts |
 | One watch update | `patchMaxBytes`, `patchRecordsMax` | 64 KiB and 200 records |
 | List read | | 5 times `patchRecordsMax` records, then `truncated` |

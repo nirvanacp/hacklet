@@ -71,7 +71,8 @@ sandbox; check only applets you trust.
 build --debug defines __HACKLET_DEBUG__ in the esbuild outputs.
 check and build fail when a file under src/data, src/shared or src/page imports a UI
 framework or is a component file. They warn, without failing, on list() and one() readers, on
-page.feed("name") with a name no feed() reader declares, and when the page script is over
+page.feed("name") with a name no feed() reader declares, on more than 3 contexts in
+applet.json, and when the page script is over
 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip; check measures the UI of the last
 build in dist/.
 A local service ({ "runtime": "local", "servelet": "<id>" }) names a servelet: check runs

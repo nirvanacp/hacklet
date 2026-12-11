@@ -18,7 +18,7 @@ The command is `hacklet applet`.
 Create a new applet without installing anything first:
 
 ```sh
-npx hacklet@0.0.1 applet create hn-reader --origin https://news.ycombinator.com
+npx hacklet@0.0.2 applet create hn-reader --origin https://news.ycombinator.com
 ```
 
 A created applet lists `hacklet` as an exact dependency. Inside its folder, run them through npm:
@@ -34,7 +34,7 @@ npx hacklet applet dev install . --device <serial>
 To add `hacklet` to an existing project:
 
 ```sh
-npm install --save-exact hacklet@0.0.1
+npm install --save-exact hacklet@0.0.2
 ```
 
 Requirements:
@@ -46,7 +46,7 @@ Requirements:
 ## Quick start
 
 ```sh
-npx hacklet@0.0.1 applet create hn-reader --origin https://news.ycombinator.com
+npx hacklet@0.0.2 applet create hn-reader --origin https://news.ycombinator.com
 cd hn-reader && npm install
 npm run check
 npm run build
@@ -117,7 +117,7 @@ Checks an applet without building it. In order, it:
 
 It fails with `DATA_LAYER_INVALID` when a file under `src/data`, `src/shared` or `src/page` imports a UI framework (React, Preact, Vue, Svelte, Solid, Lit, Angular and others, or `hacklet/sdk/react`) or is a component file (`.tsx`, `.jsx`, `.vue`, `.svelte`): these folders are the data layer every renderer reads.
 
-It warns, without failing, when the page script is over 100 KiB gzip, or when the UI's JavaScript in the last build in `dist/` is over 350 KiB gzip. It also warns on each `list()` and `one()` reader, which read the website's DOM, and on a `.feed("name")` call in the page module's files whose literal name no `feed()` reader declares.
+It warns, without failing, when the page script is over 100 KiB gzip, or when the UI's JavaScript in the last build in `dist/` is over 350 KiB gzip. It also warns on each `list()` and `one()` reader, which read the website's DOM, and on a `.feed("name")` call in the page module's files whose literal name no `feed()` reader declares, and when `applet.json` declares more than 3 contexts, naming the ones after the first that are not `"lazy"`.
 
 Check and build run the applet's own code in Node. This is not a sandbox: check only applets you trust.
 
