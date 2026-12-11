@@ -183,7 +183,7 @@ These come from `hacklet/tools/servelet`.
 | `LIMITS` | `{ requestBytes, responseBytes, sqlRows, sqlReplyBytes }` |
 | `readServelet(directory)` | Reads and validates `servelet.json` |
 | `serveletsRoot(appletDirectory, options?)`, `locateServelet(appletDirectory, id, options?)` | Finds servelets for an applet: `options.servelets`, then `$HACKLET_SERVELETS_DIR`, then the nearest ancestor `servelets/` |
-| `GO_LIBRARY`, `TEMPLATES`, `HACKLET_ROOT` | Paths of the Go library and the templates |
+| `GO_LIBRARY`, `TEMPLATES`, `HACKLET_ROOT` | Paths of the Go library and the templates, and of the Hacklet repository checkout the tools run from (null in an installed package) |
 | `toolError(code, message)` | An `Error` with a `code` |
 
 ## Compatibility

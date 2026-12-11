@@ -3,12 +3,16 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateServelet } from '../../dist/contracts/index.js';
+import { CHECKOUT } from '../checkout.mjs';
 
 /** An error with a code; the CLI prints `CODE: message` and exits with 1. */
 export function toolError(code, message) { return Object.assign(new Error(message), { code }); }
 
-/** The Hacklet checkout these tools belong to: the Go library and the templates sit beside the packages. */
-export const HACKLET_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+/**
+ * The Hacklet repository checkout these tools run from, where the Go library and the templates sit
+ * beside the packages, or null when they run from an installed package.
+ */
+export const HACKLET_ROOT = CHECKOUT;
 /** The package directory. A packed package carries its own `go/servelet` and `templates` (see prepack.mjs). */
 const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -19,8 +23,11 @@ const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
  * real directory has.
  */
 function repositoryOr(repository, own, marker) {
-  const checkout = path.join(HACKLET_ROOT, repository);
-  return existsSync(path.join(checkout, marker)) ? checkout : path.join(PACKAGE_ROOT, own);
+  if (HACKLET_ROOT) {
+    const checkout = path.join(HACKLET_ROOT, repository);
+    if (existsSync(path.join(checkout, marker))) return checkout;
+  }
+  return path.join(PACKAGE_ROOT, own);
 }
 
 export const GO_LIBRARY = repositoryOr(path.join('go', 'servelet'), path.join('go', 'servelet'), 'go.mod');

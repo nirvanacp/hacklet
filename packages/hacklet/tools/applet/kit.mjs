@@ -1,9 +1,10 @@
-import { access, mkdir, cp, readdir, writeFile, lstat } from 'node:fs/promises';
+import { mkdir, cp, readdir, writeFile, lstat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { COMPAT } from '../../dist/contracts/index.js';
 import { toolError as creatorError } from './manifest.mjs';
 import { TOOLS_VERSION } from './compat.mjs';
+import { CHECKOUT } from '../checkout.mjs';
 
 /** `kit.json`: the `hacklet` version the kit comes from, with the SDK and the tools, and the contract numbers they build against. */
 export const VERSIONS = Object.freeze({ hacklet: TOOLS_VERSION, compat: COMPAT });
@@ -17,12 +18,11 @@ export async function emptyDirectory(directory) {
 }
 export async function exportKit(directory) {
   const output = await emptyDirectory(directory);
-  const packed = fileURLToPath(new URL('../../kit/', import.meta.url));
   // In the Hacklet repository the kit comes from its root; an installed package carries a packed copy.
-  let source = fileURLToPath(new URL('../../../../', import.meta.url));
-  try { await access(path.join(source, 'factory', 'applets', 'AGENTS.md')); }
-  catch { source = packed; }
-  for (const name of ['AGENTS.md', 'README.md', 'factory']) await cp(path.join(source, name), path.join(output, name), { recursive: true, errorOnExist: true, force: false });
+  const source = CHECKOUT ?? fileURLToPath(new URL('../../kit/', import.meta.url));
+  for (const name of ['AGENTS.md', 'factory']) await cp(path.join(source, name), path.join(output, name), { recursive: true, errorOnExist: true, force: false });
+  // The package README, whose links are absolute: the repository README links files outside the kit.
+  await cp(fileURLToPath(new URL('../../README.md', import.meta.url)), path.join(output, 'README.md'), { errorOnExist: true, force: false });
   await writeFile(path.join(output, 'kit.json'), JSON.stringify(VERSIONS, null, 2) + '\n');
   return { output, ...VERSIONS };
 }
