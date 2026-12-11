@@ -1,9 +1,9 @@
 import { realpath } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { manageService, readApplet } from '@nirvanacp/applet-tools';
+import { manageService, readApplet } from '../packages/hacklet/tools/applet/index.mjs';
 
-const help = `Usage: node <let>/scripts/applet-servers.mjs <applet directory> [--device <serial>] [--check | --stop]
+const help = `Usage: node <hacklet>/scripts/applet-servers.mjs <applet directory> [--device <serial>] [--check | --stop]
 
 Starts and health-checks the computer-side backends the applet declares in applet.json
 (capabilities.services). Local services, which run on the phone as servelets, need nothing here.

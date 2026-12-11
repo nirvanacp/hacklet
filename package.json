@@ -12,7 +12,9 @@
   },
   "packageManager": "npm@11.14.1",
   "scripts": {
-    "typecheck": "npm run build -w packages/let && node packages/sdk/build.mjs && npm run typecheck --workspaces"
+    "typecheck": "npm run typecheck -w packages/hacklet",
+    "test": "npm test -w packages/hacklet",
+    "check:names": "node scripts/check-names.mjs"
   },
   "devDependencies": {
     "typescript": "7.0.2",
