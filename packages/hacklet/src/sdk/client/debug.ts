@@ -48,6 +48,17 @@ export function startClientDebug(session: Session, covered: () => boolean): void
     debug.add("rejection", { message: cut(reason instanceof Error ? reason.message : reason), code: (reason as { code?: unknown } | null)?.code });
   });
   startScrollFrames(covered);
+  let inputs = 0;
+  for (const type of ["pointerdown", "pointerup", "pointercancel"]) {
+    addEventListener(type, event => {
+      if (covered() || (type !== "pointercancel" && ++inputs % 8 !== 1)) return;
+      const start = performance.now();
+      const wait = Math.round(Math.max(0, start - event.timeStamp));
+      requestAnimationFrame(() => {
+        if (!covered()) debug.add("input.timing", { type, wait, frame: Math.round(performance.now() - start) });
+      });
+    }, { passive: true, capture: true });
+  }
   if (typeof PerformanceObserver === "undefined" || !PerformanceObserver.supportedEntryTypes?.includes("long-animation-frame")) return;
   const take = (entries: PerformanceEntryList) => {
     for (const entry of entries) {

@@ -80,6 +80,7 @@ export interface Hello {
 
 /** The host's answer to `hello`. Neither runtime receives a route; both match routes themselves. */
 export interface Bound {
+  features?: { orderedWatches?: boolean };
   type: "bound";
   protocol: number;
   compat: Compat;

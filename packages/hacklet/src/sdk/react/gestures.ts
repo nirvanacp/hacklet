@@ -1,10 +1,10 @@
-import { useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
+import { useLayoutEffect, useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
 import { pullDistance } from "../gestures/index.js";
 import type { TouchEvent } from "react";
 
 const HOLD_MS = 450;
 const SLOP_PX = 10;
-/** When a long press last fired: a lift after it, still within the tap limit, opens nothing (X11). */
+/** When a long press last fired: a lift after it, still within the tap limit, opens nothing. */
 let heldAt = -Infinity;
 
 /** Scrolls seen anywhere in the document, counted by one listener that every press shares. */
@@ -44,7 +44,7 @@ export function useLongPress(onLongPress: (target: HTMLElement) => void, enabled
     start.current = null;
   };
 
-  useEffect(() => () => { cancel(); fired.current = false; }, [of]);
+  useLayoutEffect(() => () => { cancel(); fired.current = false; }, [of, enabled]);
 
   return {
     onPointerDown(event: PointerEvent<HTMLElement>) {
@@ -169,7 +169,7 @@ export function tap(open: () => void, prepare?: () => void, wakeOnPress?: () => 
     onPointerMove(event: PointerEvent<HTMLElement>) {
       // A finger that moves past the slop is scrolling, not opening: the page need not wake.
       const start = press;
-      if (start && start.pointer === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) { showPressed(null); start.mark = -1; endWake?.(); }
+      if (start && start.mark !== -1 && start.pointer === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) { showPressed(null); start.mark = -1; endWake?.(); }
     },
     onPointerUp(event: PointerEvent<HTMLElement>) {
       const start = press;
@@ -181,10 +181,8 @@ export function tap(open: () => void, prepare?: () => void, wakeOnPress?: () => 
       const still = Math.hypot(event.clientX - start.x, event.clientY - start.y) <= TAP_SLOP_PX;
       const opened = still && start.target.isConnected && window.getSelection()?.type !== "Range" && !scrolledSince(start.mark) && performance.now() - start.at < TAP_MS && heldAt < start.at;
       handled = { target: event.currentTarget, at: performance.now(), opened };
-      // The open starts the route, which holds the page itself while it loads; a still press that
-      // opened nothing keeps its hold until `WAKE_MS`.
-      if (opened) { open(); endWake?.(); }
-      else if (!still) endWake?.();
+      endWake?.();
+      if (opened) open();
     },
     // The browser cancels the press when a pan starts.
     onPointerCancel() { press = null; showPressed(null); endWake?.(); },
@@ -207,9 +205,13 @@ export function tap(open: () => void, prepare?: () => void, wakeOnPress?: () => 
 /** The applet owns the artwork and the completion signal. Movement never renders React. */
 export function usePullGesture(busy: boolean, draw: (px: number) => void, refresh: () => void) {
   const start = useRef<{ x: number; y: number; distance: number } | null>(null);
-  const cancel = () => { start.current = null; draw(0); };
+  const cancel = () => {
+    const previous = start.current;
+    start.current = null;
+    if (previous?.distance) draw(0);
+  };
   useEffect(() => {
-    const reset = () => { start.current = null; };
+    const reset = () => { if (start.current) cancel(); };
     document.addEventListener("visibilitychange", reset);
     return () => document.removeEventListener("visibilitychange", reset);
   }, []);
@@ -226,7 +228,7 @@ export function usePullGesture(busy: boolean, draw: (px: number) => void, refres
       if (!touch || busy || event.touches.length !== 1 || event.currentTarget.scrollTop > 0) return cancel();
       const distance = pullDistance(origin.x, origin.y, touch.clientX, touch.clientY);
       if (distance === null) return cancel();
-      draw(origin.distance = distance);
+      if (distance !== origin.distance) draw(origin.distance = distance);
     },
     onTouchEnd() {
       const armed = (start.current?.distance ?? 0) >= 72;

@@ -679,6 +679,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
       debug.add("watch.subscribe", { context: id, watch: entry.id });
     }
     const params: Record<string, unknown> = { context: id, id: entry.id, spec: entry.spec };
+    if (session.bound.features?.orderedWatches) params.ordered = true;
     if (entry.when) params.when = entry.when;
     if (entry.persist) params.persist = true;
     session.request("watch.subscribe", params).catch(error => {
@@ -905,11 +906,13 @@ export function createContext(id: string, startUrl: string, session: Session, en
    * run once per frame. A large snapshot is compared in slices that yield to input first. Every
    * other context event applies the waiting emits before it, so the order stays the host's.
    */
+  const received = new WeakMap<PageEmitEvent, number>();
   const emitQueue: PageEmitEvent[] = [];
   let flushScheduled = false;
   let flushing = false;
 
   function queueEmit(data: PageEmitEvent) {
+    if (debug.on) received.set(data, performance.now());
     emitQueue.push(data);
     scheduleFlush();
   }
@@ -926,6 +929,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
   async function flushEmits() {
     flushing = true;
     const pause = yielder();
+    const deadline = performance.now() + 4;
     try {
       while (emitQueue.length) {
         const next = emitQueue[0]!;
@@ -942,8 +946,10 @@ export function createContext(id: string, startUrl: string, session: Session, en
             first = false;
             emitQueue.shift();
             applyTimed(event);
+            if (performance.now() >= deadline) break;
           }
         });
+        if (performance.now() >= deadline) break;
       }
     } finally {
       flushing = false;
@@ -964,7 +970,10 @@ export function createContext(id: string, startUrl: string, session: Session, en
     const start = performance.now();
     applyEmit(data);
     const end = performance.now();
-    performance.measure(`hacklet.emit ${id}/${data.stream}`, { start, end });
+    const age = start - (received.get(data) ?? start);
+    if (age > 32 || data.seq % 32 === 0) {
+      debug.add("emit.timing", { age: Math.round(age), apply: Math.round(end - start), waiting: emitQueue.length });
+    }
     if (end - start > EMIT_SLOW_MS) debug.add("emit.apply", { context: id, watch: data.stream, kind: data.kind, ms: Math.round(end - start) });
   }
 

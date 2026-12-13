@@ -12,7 +12,7 @@ import {
   type WatchStatus,
 } from "hacklet/contracts";
 import { HackletError } from "../bridge.js";
-import { debounce } from "./engine/debounce.js";
+import { readBatch } from "./engine/readBatch.js";
 import { diffRegion, json, keepNear, mergeVirtualized, type PageRecord, type Region } from "./engine/diff.js";
 import { invalidate, touches, type Change, type Invalidation, type RegionIndex } from "./engine/invalidate.js";
 import { observe, type Observer } from "./engine/observe.js";
@@ -34,7 +34,7 @@ export interface WatchHost {
   compile(spec: ReadSpec): Compiled;
   /** Sends one `page.emit`. Rejects when the host refuses it. */
   emit(params: PageEmitParams): Promise<unknown>;
-  /** The module's feeds; a change emits to their watches at once, without the DOM batch's debounce. */
+  /** The module's feeds; a change emits to their watches at once, without the DOM batch delay. */
   feeds?: Feeds;
 }
 
@@ -130,7 +130,7 @@ export function createWatches(host: WatchHost): Watches {
     if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!);
   }
 
-  const batch = debounce(flush, limits.publishQuietMs, limits.publishMaxDelayMs);
+  const batch = readBatch(flush, Math.min(32, limits.publishQuietMs), limits.publishMaxDelayMs);
 
   function startObserving() {
     if (observer || stopped) return;

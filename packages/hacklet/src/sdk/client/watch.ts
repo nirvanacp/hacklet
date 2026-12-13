@@ -485,7 +485,7 @@ function hasData(value: WatchValue) {
 
 /** A read of the page itself that found nothing: a list without items, or a null value. */
 function emptyRead(value: WatchValue) {
-  return value.status === "ready" && !value.stale && !value.idle && !hasData(value);
+  return value.status === "ready" && !value.stale && !value.idle && (value.complete !== true || value.truncated) && !hasData(value);
 }
 
 function sameUrl(a: string | null | undefined, b: string | null | undefined) {
