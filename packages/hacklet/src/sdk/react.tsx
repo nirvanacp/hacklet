@@ -11,6 +11,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from "react";
+export { tap, scrollMark, scrolledSince, useLongPress, usePullGesture } from "./react/gestures.js";
 import { createRoot } from "react-dom/client";
 import type { ActionResult, ActivityLevel, FilesPick, GrantKind, GrantResult, Locator, ReadSpec } from "hacklet/contracts";
 import type { PickedFile } from "./client/actions.js";

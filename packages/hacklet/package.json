@@ -28,6 +28,10 @@
       "types": "./dist/sdk/types/page/index.d.ts",
       "default": "./dist/sdk/page.js"
     },
+    "./sdk/gestures": {
+      "types": "./dist/sdk/types/gestures/index.d.ts",
+      "default": "./dist/sdk/gestures.js"
+    },
     "./sdk/data": {
       "types": "./dist/sdk/types/data/index.d.ts",
       "default": "./dist/sdk/data.js"
