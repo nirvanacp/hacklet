@@ -666,3 +666,5 @@ A row whose video record carries a file the applet can play has three tap target
 ## Checking effects
 
 Check the current account and exact connected target again inside a command sequence’s synchronous `guard(element, completed)`. A guard runs after asynchronous target preparation and before each effect. Treat a lost result after a possible effect as unknown. Use [action records](protocol.md#action-records) for recovery.
+
+A page module can require `allowCommand(document, name, args)` to return true before the agent calls a command. Check the verified owner and required arguments here, including for commands that can report an already satisfied state. Keep the per-step guard as well because target lookup may yield.

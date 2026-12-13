@@ -190,6 +190,8 @@ export interface PageRuntime {
 export interface PageModuleDefinition {
   readers?: { [name: string]: Reader };
   commands?: { [name: string]: Command };
+  /** Reject missing or mismatched arguments before a page command can prepare effects. */
+  allowCommand?: (document: Document, name: string, args: unknown) => boolean;
   /** Runs once when the agent starts in a page, before any watch opens. */
   start?: (page: PageRuntime) => void;
 }
@@ -275,6 +277,7 @@ export function definePageModule(definition: PageModuleDefinition): PageModule {
   for (const [name, command] of Object.entries(names(definition.commands, "commands"))) {
     if (typeof command !== "function") fail(`commands.${name}`, "must be a function");
   }
+  optionalFunction(definition.allowCommand, "allowCommand");
   optionalFunction(definition.start, "start");
   return { ...definition, kind: "page-module" };
 }

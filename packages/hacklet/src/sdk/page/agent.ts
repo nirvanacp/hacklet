@@ -311,6 +311,9 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     }
     let value: unknown;
     try {
+      if (module?.allowCommand && module.allowCommand(document, name, args.args) !== true) {
+        throw new Error("The page cannot verify this command");
+      }
       value = command({ document, url: location.href, element, args: args.args }, args.args);
     } catch (error) {
       throw new PageError("INVALID_STEPS", messageOf(error));
