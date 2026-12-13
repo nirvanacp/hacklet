@@ -350,6 +350,8 @@ interface WatchEntry {
   refs: number;
   /** The host holds a subscription for this watch and opens it in each bound page. */
   subscribed: boolean;
+  incarnation?: number;
+  earlyEmit?: boolean;
   lastResync: number;
   /** A resync that came within `RESYNC_GAP_MS` of the last one, sent when the gap is over. */
   resyncTimer: ReturnType<typeof setTimeout> | null;
@@ -687,7 +689,17 @@ export function createContext(id: string, startUrl: string, session: Session, en
     if (session.bound.features?.orderedWatches) params.ordered = true;
     if (entry.when) params.when = entry.when;
     if (entry.persist) params.persist = true;
-    session.request("watch.subscribe", params).catch(error => {
+    entry.incarnation = undefined;
+    entry.earlyEmit = false;
+    session.request<{ incarnation?: number }>("watch.subscribe", params).then(reply => {
+      if (!params.ordered || watches.get(entry.id) !== entry || !entry.subscribed) return;
+      if (!Number.isSafeInteger(reply?.incarnation) || !reply.incarnation) {
+        throw new HackletError("NOT_READY", "Update Hacklet to use ordered watches");
+      }
+      entry.incarnation = reply.incarnation;
+      if (entry.earlyEmit) resyncWatch(entry);
+    }).catch(error => {
+      if (watches.get(entry.id) !== entry) return;
       if (error instanceof HackletError && error.code === "RETIRED") return;
       entry.subscribed = false;
       const code = (error?.code ?? "NOT_READY") as ErrorCode;
@@ -893,6 +905,8 @@ export function createContext(id: string, startUrl: string, session: Session, en
 
   /** Applies a page's emit to its watch, when it is for the current document and an open watch. */
   function applyEmit(data: PageEmitEvent) {
+    // A close and reopen can also happen while a large snapshot yields.
+    if (session.bound.features?.orderedWatches && data.incarnation !== watches.get(data.stream)?.incarnation) return;
     if (data.cached) {
       // A value Hacklet kept, sent before the page has bound: it belongs to no document.
       const entry = watches.get(data.stream);
@@ -926,6 +940,12 @@ export function createContext(id: string, startUrl: string, session: Session, en
   function queueEmit(data: PageEmitEvent) {
     // A cached value has no document identity. After revocation only a fresh page can supply data.
     if (retiredThrough >= 0 && (data.cached || data.generation <= retiredThrough)) return;
+    if (session.bound.features?.orderedWatches) {
+      const entry = watches.get(data.stream);
+      if (!entry?.subscribed) return;
+      if (entry.incarnation === undefined) { entry.earlyEmit = true; return; }
+      if (data.incarnation !== entry.incarnation) return;
+    }
     if (data.incarnation !== undefined && emitQueue.length >= limits.watchesMax * 2) {
       // The producer can replace pending changes with one fresh snapshot.
       acknowledge(data);
@@ -999,7 +1019,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
   }
 
   function acknowledge(data: PageEmitEvent) {
-    if (data.incarnation === undefined) return;
+    if (data.incarnation === undefined || data.cached || data.seq === 0) return;
     const { incarnation, generation, seq, stream } = data;
     session.request("watch.ack", { context: id, id: stream, incarnation, generation, seq }).catch(() => {
       const entry = watches.get(stream);

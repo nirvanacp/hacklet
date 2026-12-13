@@ -132,7 +132,7 @@ Params and results use the field names shown.
 | `page.cancel` | `{ context, callId? }` | `{}` |
 | `watch.ack` | `{ context, id, incarnation, generation, seq }` | `{}` for the matching watch delivery. Stale acknowledgements have no effect. |
 | `action.record` | `ActionRecordParams` | `ActionReceipt` or, for lookup, `ActionLookup`. See [action records](#action-records). |
-| `watch.subscribe` | `{ context, id, spec, when?, persist?, ordered? }` | `{}` at once. The host opens the watch in every page of the context that binds while the subscription lasts (see [Watches](#watches)). |
+| `watch.subscribe` | `{ context, id, spec, when?, persist?, ordered? }` | `{ incarnation }` for ordered subscriptions and `{}` otherwise. The host opens the watch in every page of the context that binds while the subscription lasts (see [Watches](#watches)). |
 | `watch.unsubscribe` | `{ context, id }` | `{}`. Ends the subscription and closes the page's watch. |
 | `store.forget` | `{ context? }` | `{}`. Forgets the watch values the host kept, in memory and on the phone, of one context or every context. |
 | `debug.log` | `{ entries }` | `{}`. Writes events to the applet's debug log (see [Debug log](#debug-log)). |
@@ -687,7 +687,7 @@ Only the Hacklet developer changes these numbers. A change that alters a message
 
 ## Ordered delivery
 
-When the binding advertises `features.orderedWatches`, subscribe with `ordered: true`. The page echoes the incarnation from `watch.open` in every emit. The host checks the subscription, document, view and sequence. A patch requires its predecessor. Request a snapshot on a gap. Cached messages have no live document and need no acknowledgement.
+When the binding advertises `features.orderedWatches`, subscribe with `ordered: true`. Check every incoming incarnation against the subscribe reply, including after yielding before applying a snapshot. The page echoes the incarnation from `watch.open` in every emit. The host checks the subscription, document, view and sequence. A patch requires its predecessor. Request a snapshot on a gap. Cached messages have no live document and need no acknowledgement.
 
 Apply the event, then send `watch.ack` using its context, stream as id, incarnation, generation and sequence. Changes during delivery trigger one fresh snapshot. On the normal host tick, missed acknowledgements trigger snapshot requests after 500, 1000 and 2000 ms minimum delays. After a further 2000 ms the host reports a status with `deliveryFailed: true` outside the page sequence. Keep visible rows stale and offer refresh. These timers never replay inputs.
 
