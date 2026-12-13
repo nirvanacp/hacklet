@@ -297,3 +297,7 @@ Copy this list into the current spec's Native feel section and mark each item ve
 - [ ] Sheets keep Close, Cancel and the confirming action reachable with the keyboard open.
 - [ ] Controls that show the website carry the cue; the website appears nowhere else in the journeys.
 - [ ] Light and dark, 200% text, the narrowest width and Remove animations checked on the changed screens.
+
+## Refresh ownership
+
+Keep ordinary scrolling in the browser. Pull refresh is opt-in. Attach `usePullGesture(busy, draw, refresh)` to one scroll owner. Draw the indicator without rebuilding rows. Share one in-flight operation with the refresh button. Choose a site reload for a static page or refresh a local service directly.

@@ -662,3 +662,7 @@ A row whose video record carries a file the applet can play has three tap target
 | A menu opens only on CSS `:hover` | `hover` with `input: "trusted"` |
 | The website refuses an attached file | The site's error shows on the page and `until` does not hold: `unknown` with `DEADLINE`. Read the site's message and show it |
 | The website's scripts try to call Hacklet | The agent removes the bridge before any website script runs, and the host checks every message's size and role |
+
+## Checking effects
+
+Check the current account and exact connected target again inside a command sequence’s synchronous `guard(element, completed)`. A guard runs after asynchronous target preparation and before each effect. Treat a lost result after a possible effect as unknown. Use [action records](protocol.md#action-records) for recovery.

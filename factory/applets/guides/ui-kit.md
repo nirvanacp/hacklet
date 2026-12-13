@@ -499,3 +499,7 @@ export function FeedScreen() {
 ```
 
 `Post` is the feed's record type in `src/shared/types.ts`, with a `url` the normalizer validated, and `posts` is a feed store of the [data layer](services-and-data.md#feed-stores). The feed store keeps the last posts while the next page loads, so a reload never blanks the list. Opening a row stays enabled on a stale copy, because it only navigates; a write control stays enabled too, because the write targets the post itself, not the page on screen ([interactions](interactions.md#writes)).
+
+## Stable interaction targets
+
+Attach `tap(open)` to a stable row target. Keep nested buttons independent and key recycled interactive content by occurrence. Use [pager](sdk-reference.md#receipts-and-gestures) with CSS scroll snap and previous and next buttons.

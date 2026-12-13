@@ -121,12 +121,12 @@ hacklet.ready();
 | Inputs | `click(target, { gesture?, count?, at? })`, `longPress(target, { ms?, at? })`, `hover(target)`, `unhover()`, `focus(target)`, `blur(target)`, `fill(target, value)`, `type(target, text)`, `press(key, { target?, modifiers? })`, `select(target, { values?, labels? })`, `check(target, checked)`, `submit(target)`, `attachFiles(target, files, { via? })` |
 | Sequences | `run(steps, { until?, navigates?, expect?, deadlineMs? })`, `invoke(command, args?, CommandOptions)`, `command(command, args?, CommandOptions)` |
 | Pending | `pending(target?)`, `subscribePending(listener)`, `cancel()` |
-| Watches | `watch(id, spec, { when? })`, `resync()`, `forget({ current?, keepInputs? })` |
+| Watches | `watch(id, spec, { when? })`, `resync()`, `forget({ current?, keepInputs?, retireSource? })` |
 | Grants | `allow(grant): Promise<GrantResult>`, `onGrantEnded(listener)`; see [User actions](#user-actions) |
 | Holds | `hold(level?: ActivityLevel): () => void`; see [Holds](#holds) |
 | Raw | `call(op, args?, options?)` sends one page agent operation as is. |
 
-`resync()` asks every open watch of the context for a fresh snapshot. `forget()` drops the copies the watches kept of earlier history entries, and every entity, so none shows after the account changed; with `current: true` it also clears the data shown now. It settles the context's pending inputs as `unknown` with `CONTEXT_REPLACED`, unless `keepInputs` is true. The router calls both when the account changes.
+`resync()` asks every open watch of the context for a fresh snapshot. `forget()` drops the copies the watches kept of earlier history entries, and every entity, so none shows after the account changed; with `current: true` it also clears the data shown now. It settles the context's pending inputs as `unknown` with `CONTEXT_REPLACED`, unless `keepInputs` is true. Use `retireSource: true` when the old page could republish private data. This clears current data and blocks that document. Navigate active contexts to a fresh safe URL. Leave unused contexts lazy.
 
 A watch Hacklet refuses to open, such as one past `limits.watchesMax` (`QUOTA_EXCEEDED`), turns `error` with that code, never staying `loading`; with the debug log on it writes an `error` line naming the watch. Each navigation of the context asks again, so a watch refused while too many were open opens once others close. Close the watches a screen no longer shows: an applet keeps its open watches under `watchesMax` per context, the router's own ready and account watches included.
 
@@ -538,3 +538,9 @@ Every part checks the others before it runs:
 | SDK and tools | the version the kit was released with |
 
 `check` and `build` compare the `schemaVersion` of `applet.json` with the one the tools read and fail with `APPLET_INCOMPATIBLE`, naming both numbers and the side to update: an older `applet.json` is brought to the current schema, a newer one needs a newer `hacklet`. When the applet resolves another copy of `hacklet` than the one the tools run from, they also compare that copy's protocol, bundle format, page control API and manifest schema with their own and fail with `APPLET_INCOMPATIBLE` on a difference, naming both `hacklet` versions and the side to update. The `hacklet` version itself is not compared: different versions with the same numbers build. A bundle records its values in `bundle.json`. Hacklet refuses to open an applet built for another version and marks it in the launcher as "Needs update" or "Needs a newer Hacklet". `dev install` and `dev status` report the same mismatch. `connect` rejects with `PROTOCOL_MISMATCH` when the UI was built for another protocol. Protocol 3 renamed the bridge and its messages with the framework, so an applet built against an SDK that speaks protocol 2 shows "Needs update" until it is rebuilt with the current `hacklet` and installed again.
+
+## Receipts and gestures
+
+`hacklet.actions.lookup(scope, key)` reads outcomes. `await hacklet.actions.begin(scope, key, desired)` returns a grant with `submission` and `finish(verdict)`. Finish once with `"confirm"`, `"reject"` or `"unknown"`. Call the returned receipt’s `consume()` only after handling that outcome. See [action records](protocol.md#action-records).
+
+React exports `tap` and `usePullGesture` from `hacklet/sdk/react`. Import `pager` from `hacklet/sdk/gestures` for equal-width browser snap pages. Pass the scroll element, initial zero-based page and settled callback. Use `go(index)` from accessible buttons. Call `dispose()` on teardown.

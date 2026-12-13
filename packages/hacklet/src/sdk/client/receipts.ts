@@ -1,18 +1,8 @@
+import type { ActionLookup, ActionRecordParams, ActionReceipt as Receipt } from "hacklet/contracts";
 import type { Session } from "./session.js";
 
 export type Verdict = "confirm" | "reject" | "unknown";
-interface Decision {
-  scope: string;
-  key: string;
-  desired: boolean;
-  sequence: number;
-  submission: string;
-}
-interface Receipt {
-  id: string;
-  state: "dispatching" | "confirmed" | "rejected" | "unknown" | "superseded";
-  execute: boolean;
-}
+type Decision = Omit<ActionRecordParams, "transition">;
 
 /** Only a committed, newly granted decision may run. No automatic replay. */
 export function createActions(session: Session) {
@@ -46,9 +36,7 @@ export function createActions(session: Session) {
       };
     },
     async lookup(scope: string, key: string) {
-      const result = await session.request<{ receipts: Array<Omit<Receipt, "execute"> & {
-        submission: string; desired: boolean; sequence: number;
-      }> }>("action.record", { scope, key, transition: "lookup", desired: false, sequence: 1, submission: "lookup" });
+      const result = await session.request<ActionLookup>("action.record", { scope, key, transition: "lookup", desired: false, sequence: 1, submission: "lookup" });
       return result.receipts.map(item => ({
         ...item,
         consume: () => record({ scope, key, desired: item.desired, sequence: item.sequence, submission: item.submission }, "consume"),

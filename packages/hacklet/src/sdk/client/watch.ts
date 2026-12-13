@@ -281,6 +281,11 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
 
     emit(event) {
       const { kind, seq, view } = event;
+      if (event.deliveryFailed && kind === "status") {
+        stream = null;
+        set({ ...status(event, event.data as WatchStatus), bound: false });
+        return "applied";
+      }
       if (event.cached) {
         if (kind !== "snapshot") return "ignored";
         // The page's first read can win the race against the kept value. While that read is

@@ -172,3 +172,7 @@ When the platform is at fault, write down the capability or contract that is mis
 ## Reporting
 
 For each requirement in the current spec, report one of: implemented, verified (with the evidence kind), failed, blocked (with the reason and what would unblock it) or deferred by the user. Record the result in the change record and the current spec. A missing account, device or service blocks the affected acceptance; it does not shrink the app. Do not call the app complete while a core journey is unmet.
+
+## Recovery and gesture checks
+
+Exercise a recycled row during contact, diagonal pull, second pointer, cancelled swipe, Back and a keyboard click. Simulate lost acknowledgements, a dropped final update, a switch away and back, a failed draft deletion and an ambiguous write. Verify zero repeated effects. Measure presented frames separately from app process counters.

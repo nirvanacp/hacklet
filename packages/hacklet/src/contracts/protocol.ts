@@ -375,6 +375,27 @@ export interface PageCancelParams {
   callId?: string;
 }
 
+export interface ActionRecordParams {
+  scope: string;
+  key: string;
+  desired: boolean;
+  sequence: number;
+  submission: string;
+  transition: "begin" | "confirm" | "reject" | "unknown" | "consume" | "lookup";
+}
+
+export interface ActionReceipt {
+  id: string;
+  state: "dispatching" | "confirmed" | "rejected" | "unknown" | "superseded";
+  execute: boolean;
+}
+
+export type ActionLookup = {
+  receipts: Array<Omit<ActionReceipt, "execute"> & Pick<ActionRecordParams, "submission" | "sequence" | "desired">>;
+};
+
+export interface WatchAckParams { context: string; id: string; incarnation: number; generation: number; seq: number }
+
 /**
  * Params of the foreground method `watch.subscribe`. The host opens the watch (`watch.open`) in
  * every document of the context that binds while the subscription lasts, and reports an open that
@@ -383,8 +404,6 @@ export interface PageCancelParams {
  * foreground document or the applet's retirement. `watch.open` and `watch.close` are not
  * `page.call` operations of the foreground.
  */
-export interface WatchAckParams { context: string; id: string; incarnation: number; generation: number; seq: number }
-
 export interface WatchSubscribeParams {
   ordered?: boolean;
   context: string;
@@ -479,6 +498,8 @@ export interface PageEmitParams {
 
 /** Data of the foreground event `page.emit`. */
 export interface PageEmitEvent extends PageEmitParams {
+  /** Host timeout outside the page sequence. */
+  deliveryFailed?: boolean;
   context: string;
   generation: number;
   /**
