@@ -48,8 +48,8 @@ export function startClientDebug(session: Session, covered: () => boolean): void
     debug.add("rejection", { message: cut(reason instanceof Error ? reason.message : reason), code: (reason as { code?: unknown } | null)?.code });
   });
   startScrollFrames(covered);
-  let inputs = 0;
   for (const type of ["pointerdown", "pointerup", "pointercancel"]) {
+    let inputs = 0;
     addEventListener(type, event => {
       if (covered() || (type !== "pointercancel" && ++inputs % 8 !== 1)) return;
       const start = performance.now();

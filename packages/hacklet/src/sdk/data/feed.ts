@@ -40,6 +40,7 @@ export interface FeedStoreOptions {
 }
 
 export interface FeedStore<R = unknown, V = unknown> extends Store<FeedSnapshot<R, V>> {
+  readonly subscribers?: number;
   readonly watch: Watch<V, R>;
   /** Closes the watch. */
   close(): void;
@@ -97,12 +98,24 @@ export function feedStore<R = unknown, V = unknown>(context: ContextHandle, name
     return same ? snapshot : next;
   }
 
+  let subscribers = 0;
   let unwatch: (() => void) | null = null;
   if (scheduler) unwatch = watch.subscribe(() => scheduler.schedule());
 
   return {
     watch,
-    subscribe: listener => scheduler ? scheduler.listen(listener) : watch.subscribe(listener),
+    get subscribers() { return subscribers; },
+    subscribe(listener) {
+      const off = scheduler ? scheduler.listen(listener) : watch.subscribe(listener);
+      subscribers++;
+      let active = true;
+      return () => {
+        if (!active) return;
+        active = false;
+        subscribers--;
+        off();
+      };
+    },
     getSnapshot() {
       if (scheduler) {
         if (at === scheduler.version && revision === watch.resetRevision) return snapshot;

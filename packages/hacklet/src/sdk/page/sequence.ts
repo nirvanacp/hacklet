@@ -22,7 +22,7 @@ import { prepareTrusted, TRUSTED_OPS, type SendInput } from "./trusted.js";
 
 export interface SequenceContext extends InputContext {
   compile(spec: ReadSpec): Compiled;
-  /** Sends `page.progress`; the agent awaits it only for `navigating`. */
+  requiresGrant?: boolean;
   progress(state: "dispatched" | "navigating", completedSteps: number): Promise<void>;
   /** Subscribes to the document's `pagehide`. */
   onPagehide(listener: () => void): () => void;
@@ -122,7 +122,13 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
           // The page may have rendered again during the handoff; find the step's element again.
           if (prepared.element && !prepared.element.isConnected) prepared = await prepareStep(withDeadline(step, deadline));
         } else {
-          void context.progress("dispatched", completed);
+          if (context.requiresGrant) {
+            await context.progress("dispatched", completed);
+            if (context.stop() || context.cancelled() || context.view() !== dispatchedView || Date.now() >= deadline) return retired();
+            prepared = await prepareStep(withDeadline(step, deadline));
+            if (context.stop() || context.cancelled() || context.view() !== dispatchedView) return retired();
+            if (prepared.noop) { completed++; continue; }
+          } else void context.progress("dispatched", completed);
         }
       }
       if (sequence.guard && !sequence.guard(prepared.element ?? null, completed)) {

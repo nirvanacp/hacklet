@@ -29,10 +29,15 @@ const FLUSH_MAX_MS = 100;
 export function createScheduler(): Scheduler {
   const listeners = new Set<() => void>();
   let pending = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let frame: number | undefined;
   let version = 1;
   const flush = () => {
     if (!pending) return;
     pending = false;
+    clearTimeout(timer);
+    if (frame !== undefined && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
+    frame = undefined;
     version++;
     for (const listener of [...listeners]) {
       try {
@@ -47,8 +52,8 @@ export function createScheduler(): Scheduler {
     schedule() {
       if (pending) return;
       pending = true;
-      if (typeof requestAnimationFrame === "function") requestAnimationFrame(flush);
-      setTimeout(flush, FLUSH_MAX_MS);
+      if (typeof requestAnimationFrame === "function") frame = requestAnimationFrame(flush);
+      timer = setTimeout(flush, FLUSH_MAX_MS);
     },
     listen(listener) {
       listeners.add(listener);

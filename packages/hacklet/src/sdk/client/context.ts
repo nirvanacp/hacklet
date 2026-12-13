@@ -917,11 +917,13 @@ export function createContext(id: string, startUrl: string, session: Session, en
       if (entry?.subscribed) entry.store.emit(data);
       return;
     }
-    if (data.generation !== state.generation) return;
+    if (data.generation !== state.generation || data.generation <= retiredThrough) return;
+    if (state.view?.generation === data.generation && data.view.n < state.view.n) return;
     if (!state.view || state.view.n !== data.view.n || state.view.url !== data.view.url || state.view.generation !== data.view.generation) set({ view: data.view });
     const entry = watches.get(data.stream);
     if (!entry || !entry.subscribed) return;
-    if (entry.store.emit(data) === "resync") resyncWatch(entry);
+    if (entry.store.emit(data) === "resync") { resyncWatch(entry); return; }
+    acknowledge(data);
     // The first value read from the page the context is on or going to, after a subscribe or an `expect`.
     if (debug.on && entry.openedAt && entry.store.get().bound) {
       debug.add("watch.first", { context: id, watch: entry.id, ms: Date.now() - entry.openedAt });
@@ -1032,8 +1034,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
   }
 
   function applyTimed(data: PageEmitEvent) {
-    try { applyMeasured(data); }
-    finally { acknowledge(data); }
+    applyMeasured(data);
   }
 
   function applyMeasured(data: PageEmitEvent) {

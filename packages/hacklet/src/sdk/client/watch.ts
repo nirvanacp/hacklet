@@ -310,7 +310,8 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
         arrived(view);
         return "applied";
       }
-      if (stream && stream.generation === view.generation && seq <= stream.seq) return "ignored";
+      if (stream && (view.generation < stream.generation || (stream.generation === view.generation &&
+        (view.n < stream.n || (view.n === stream.n && seq <= stream.seq))))) return "ignored";
       stream = { generation: view.generation, n: view.n, seq };
       const next = kind === "snapshot" ? snapshot(event, event.data as WatchSnapshot) : status(event, event.data as WatchStatus);
       set({ ...next, bound: !next.stale && bound(view) });

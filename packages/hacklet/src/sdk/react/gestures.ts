@@ -124,8 +124,13 @@ function guardStrayClick() {
   if (guarding) return;
   guarding = true;
   document.addEventListener("pointerdown", event => {
-    handled = null;
-    if (!event.isPrimary) { scrolls++; press = null; showPressed(null); }
+    if (event.isPrimary) handled = null;
+    else {
+      if (press) handled = { target: press.target, at: performance.now(), opened: false };
+      scrolls++;
+      press = null;
+      showPressed(null);
+    }
   }, { capture: true });
   document.addEventListener("click", event => {
     const done = handled;
@@ -190,7 +195,7 @@ export function tap(open: () => void, prepare?: () => void, wakeOnPress?: () => 
       // A click on a control inside the element is that control's, as its press was.
       if (onInner(event)) return;
       const done = handled;
-      if (event.detail && done && done.target === event.currentTarget && performance.now() - done.at < CLICK_MS) {
+      if (event.detail && done && done.target === event.currentTarget && (!done.opened || performance.now() - done.at < CLICK_MS)) {
         handled = null;
         event.preventDefault();
         if (done.opened) open();
