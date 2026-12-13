@@ -132,6 +132,8 @@ export interface WatchOptions {
 /** One open watch: its value follows the page, and survives navigations as described in `watch.ts`. */
 export interface Watch<V = unknown, R = unknown> {
   readonly id: string;
+  /** Changes when the context drops all data, even between scheduler ticks. */
+  readonly resetRevision?: number;
   get(): WatchValue<V, R>;
   subscribe(listener: () => void): () => void;
   /** Asks the page for a fresh snapshot. */
@@ -240,9 +242,10 @@ export interface ContextHandle {
   /**
    * Forgets every copy the watches and Hacklet kept of this context's pages, and every entity, so
    * none shows after the account changed; with `current`, also the data shown now. Pending inputs settle as `unknown` with
-   * `CONTEXT_REPLACED`, unless `keepInputs` is set.
+   * `CONTEXT_REPLACED`, unless `keepInputs` is set. With `retireSource`, drop current data
+   * and refuse the old document until the caller navigates to a fresh one.
    */
-  forget(options?: { current?: boolean; keepInputs?: boolean }): void;
+  forget(options?: { current?: boolean; keepInputs?: boolean; retireSource?: boolean }): void;
 }
 
 /** The handle's internal call that ends its watches' expectation; a registered symbol, so the router bundle has it too. */
@@ -368,6 +371,8 @@ export function createContext(id: string, startUrl: string, session: Session, en
   };
   /** Counts `context.bound` events, so a retry can wait for the next one. */
   let boundCount = 0;
+  let resetRevision = 0;
+  let retiredThrough = -1;
   /** The generation of the latest committed document, bound or not. */
   let latest = 0;
   const listeners = new Set<() => void>();
@@ -769,6 +774,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
       entity: options.entity ?? null, filed: { value: null, records: null },
       handle: {
         id: watchId,
+        get resetRevision() { return resetRevision; },
         get: store.get,
         subscribe: store.subscribe,
         resync: () => resyncWatch(entry, true),
@@ -836,10 +842,16 @@ export function createContext(id: string, startUrl: string, session: Session, en
     for (const entry of closed.slice(0, Math.max(0, closed.length - CLOSED_WATCHES_MAX))) watches.delete(entry.id);
   }
 
-  function forget(options: { current?: boolean; keepInputs?: boolean } = {}) {
+  function forget(options: { current?: boolean; keepInputs?: boolean; retireSource?: boolean } = {}) {
+    const clear = options.current === true || options.retireSource === true;
+    if (clear) resetRevision++;
+    if (options.retireSource) {
+      retiredThrough = latest;
+      set({ bound: false, view: null });
+    }
     emitQueue.length = 0;
     for (const entry of watches.values()) {
-      entry.store.forget(options.current === true);
+      entry.store.forget(clear);
       entry.filed = { value: null, records: null };
     }
     entities.clear();
@@ -912,6 +924,8 @@ export function createContext(id: string, startUrl: string, session: Session, en
   let flushing = false;
 
   function queueEmit(data: PageEmitEvent) {
+    // A cached value has no document identity. After revocation only a fresh page can supply data.
+    if (retiredThrough >= 0 && (data.cached || data.generation <= retiredThrough)) return;
     if (data.incarnation !== undefined && emitQueue.length >= limits.watchesMax * 2) {
       // The producer can replace pending changes with one fresh snapshot.
       acknowledge(data);
@@ -1157,7 +1171,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     handle,
     bound(data) {
       drainEmits();
-      if (data.generation < latest) return;
+      if (data.generation < latest || data.generation <= retiredThrough) return;
       latest = data.generation;
       boundCount++;
       stopLoading();
@@ -1166,7 +1180,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     },
     navigated(data) {
       drainEmits();
-      if (data.generation < latest) return;
+      if (data.generation < latest || data.generation <= retiredThrough) return;
       // A new document: calls wait for its `context.bound`, which brings its generation.
       const newer = data.generation > latest;
       latest = data.generation;

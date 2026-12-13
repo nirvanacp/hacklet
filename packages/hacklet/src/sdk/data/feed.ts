@@ -63,10 +63,12 @@ export function feedStore<R = unknown, V = unknown>(context: ContextHandle, name
   };
   let source: WatchValue<V, R> | null = null;
   let at = -1;
+  let revision = watch.resetRevision;
 
   function compute(current: WatchValue<V, R>): FeedSnapshot<R, V> {
     const live = current.status === "ready" && !current.stale;
-    const keep = !(live && current.bound);
+    const keep = revision === watch.resetRevision && !(live && current.bound);
+    revision = watch.resetRevision;
     let keys: readonly string[] = current.order;
     let items: readonly R[] = current.order.map(k => current.records[k]);
     let value: V | null = current.value ?? null;
@@ -103,11 +105,11 @@ export function feedStore<R = unknown, V = unknown>(context: ContextHandle, name
     subscribe: listener => scheduler ? scheduler.listen(listener) : watch.subscribe(listener),
     getSnapshot() {
       if (scheduler) {
-        if (at === scheduler.version) return snapshot;
+        if (at === scheduler.version && revision === watch.resetRevision) return snapshot;
         at = scheduler.version;
       }
       const current = watch.get();
-      if (current === source) return snapshot;
+      if (current === source && revision === watch.resetRevision) return snapshot;
       source = current;
       snapshot = compute(current);
       return snapshot;

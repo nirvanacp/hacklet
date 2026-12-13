@@ -397,6 +397,9 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
         announce();
       }
       if (!all) return;
+      stream = null;
+      prepared = null;
+      release();
       url = null;
       set(emptyWatchValue());
     },
