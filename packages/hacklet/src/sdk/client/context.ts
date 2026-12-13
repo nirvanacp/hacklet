@@ -352,6 +352,7 @@ interface WatchEntry {
   subscribed: boolean;
   incarnation?: number;
   earlyEmit?: boolean;
+  subscribeAttempt?: symbol;
   lastResync: number;
   /** A resync that came within `RESYNC_GAP_MS` of the last one, sent when the gap is over. */
   resyncTimer: ReturnType<typeof setTimeout> | null;
@@ -689,17 +690,20 @@ export function createContext(id: string, startUrl: string, session: Session, en
     if (session.bound.features?.orderedWatches) params.ordered = true;
     if (entry.when) params.when = entry.when;
     if (entry.persist) params.persist = true;
+    const attempt = Symbol();
+    entry.subscribeAttempt = attempt;
+    const currentAttempt = () => watches.get(entry.id) === entry && entry.subscribed && entry.subscribeAttempt === attempt;
     entry.incarnation = undefined;
     entry.earlyEmit = false;
     session.request<{ incarnation?: number }>("watch.subscribe", params).then(reply => {
-      if (!params.ordered || watches.get(entry.id) !== entry || !entry.subscribed) return;
+      if (!params.ordered || !currentAttempt()) return;
       if (!Number.isSafeInteger(reply?.incarnation) || !reply.incarnation) {
         throw new HackletError("NOT_READY", "Update Hacklet to use ordered watches");
       }
       entry.incarnation = reply.incarnation;
       if (entry.earlyEmit) resyncWatch(entry);
     }).catch(error => {
-      if (watches.get(entry.id) !== entry) return;
+      if (!currentAttempt()) return;
       if (error instanceof HackletError && error.code === "RETIRED") return;
       entry.subscribed = false;
       const code = (error?.code ?? "NOT_READY") as ErrorCode;
