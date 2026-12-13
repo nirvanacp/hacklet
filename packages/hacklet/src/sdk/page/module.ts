@@ -105,6 +105,8 @@ export interface PageRecordInput {
 }
 
 export interface PublishOptions {
+  /** The producer omitted part of the list before publication. */
+  truncated?: boolean;
   /** False while the website has more records to load below; absent leaves it unknown (on a merge, unchanged). */
   complete?: boolean;
   /**

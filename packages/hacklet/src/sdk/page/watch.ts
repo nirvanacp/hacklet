@@ -55,6 +55,7 @@ interface Watch {
   compiled: Compiled;
   when?: UrlGuard[];
   seq: number;
+  incarnation?: number;
   /** The URL matches none of the guards; one `status { idle: true }` went out. */
   idle: boolean;
   /** The next emit is a snapshot: just opened, a new view, a resync, a refused patch. */
@@ -78,7 +79,7 @@ interface Watch {
 }
 
 export interface Watches {
-  open(id: string, spec: ReadSpec, when?: UrlGuard[]): void;
+  open(id: string, spec: ReadSpec, when?: UrlGuard[], incarnation?: number): void;
   close(id: string): void;
   /**
    * Emits a fresh snapshot of one watch, or of every watch. With `kept`, the records the client
@@ -309,6 +310,7 @@ export function createWatches(host: WatchHost): Watches {
   function send(watch: Watch, kind: PageEmitParams["kind"], data: WatchSnapshot | WatchPatch | WatchStatus) {
     const view = host.view();
     const params: PageEmitParams = { stream: watch.id, kind, seq: ++watch.seq, view, url: view.url, data };
+    if (watch.incarnation !== undefined) params.incarnation = watch.incarnation;
     emitted++;
     return host.emit(params);
   }
@@ -596,12 +598,12 @@ export function createWatches(host: WatchHost): Watches {
   }
 
   return {
-    open(id, spec, when) {
+    open(id, spec, when, incarnation) {
       if (watches.has(id)) throw new PageError("CONFLICT", `A watch ${id} is already open`);
       if (watches.size >= limits.watchesMax) throw new PageError("QUOTA_EXCEEDED", `At most ${limits.watchesMax} watches can be open`);
       const compiled = host.compile(spec);
       const watch: Watch = {
-        id, spec: JSON.stringify(spec), compiled, when, seq: 0, idle: false, snapshot: true, root: null, items: new WeakMap(), elements: new Map(),
+        id, incarnation, spec: JSON.stringify(spec), compiled, when, seq: 0, idle: false, snapshot: true, root: null, items: new WeakMap(), elements: new Map(),
         dependsOn: [], dependsOnMissing: false, scopes: new Set(), state: { status: "ready", value: null, records: [] }, sent: null,
         kept: null, index: null!,
       };

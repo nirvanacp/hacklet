@@ -2,7 +2,7 @@
  * Coalesce mutations in the same task. During a burst keep the first deadline,
  * spacing reads by their measured cost. A quiet page pays no debounce delay.
  */
-export function readBatch(read: () => void, intervalMs = 32, maxDelayMs = 120) {
+export function readBatch(read: () => void, intervalMs = 100, maxDelayMs = 120) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let earliest = 0;
   function run() {

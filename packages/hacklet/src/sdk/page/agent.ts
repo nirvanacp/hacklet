@@ -240,7 +240,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
         if (typeof id !== "string" || !WATCH_ID.test(id)) throw new PageError("INVALID_ARGUMENT", "id must be a watch name of letters, digits, _ . : or -");
         validateReadSpec(args.spec, "spec");
         if (args.when !== undefined) validateGuards(args.when, "when");
-        watches.open(id, args.spec, args.when);
+        watches.open(id, args.spec, args.when, typeof args.incarnation === "number" ? args.incarnation : undefined);
         if (debug.on) debug.add("watch.open", { watch: id });
         return {};
       }

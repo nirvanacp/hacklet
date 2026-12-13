@@ -143,16 +143,9 @@ function onInner(event: PointerEvent<HTMLElement> | MouseEvent<HTMLElement>): bo
   return inner !== null && inner !== event.currentTarget && event.currentTarget.contains(inner);
 }
 
-/**
- * Opens on the finger's lift rather than on the click, which Android's WebView sends later:
- * `open` runs on `pointerup` when the finger moved at most 8 px, nothing scrolled the list
- * between down and up, and the press lasted under 500 ms. `prepare` runs on `pointerdown` and only
- * readies what the next screen draws first, such as the record it opens with; it never navigates.
- * The element's own click that follows a press is swallowed, so nothing opens twice and a scroll
- * or a hold opens nothing; after a press that opened, the click is swallowed wherever it lands
- * until the next press, so it cannot hit the next screen. A click with no press before it, as
- * from a keyboard, opens. A press or click that starts on a link or control inside the element
- * leaves it to that control. Hooks may prepare and release a page hold.
+/** Prepare on contact and activate through a single semantic click.
+ * Pointer movement, scrolling, long press and selection cancel physical activation.
+ * Keyboard and accessibility clicks do not require a pointer.
  */
 export function tap(open: () => void, prepare?: () => void, wakeOnPress?: () => void, endWake?: () => void) {
   return {
@@ -182,10 +175,17 @@ export function tap(open: () => void, prepare?: () => void, wakeOnPress?: () => 
       const opened = still && start.target.isConnected && window.getSelection()?.type !== "Range" && !scrolledSince(start.mark) && performance.now() - start.at < TAP_MS && heldAt < start.at;
       handled = { target: event.currentTarget, at: performance.now(), opened };
       endWake?.();
-      if (opened) open();
+      // The native click follows the lift, including for keyboard controls.
     },
     // The browser cancels the press when a pan starts.
-    onPointerCancel() { press = null; showPressed(null); endWake?.(); },
+    onPointerCancel(event: PointerEvent<HTMLElement>) {
+      if (press?.pointer === event.pointerId) {
+        handled = { target: press.target, at: performance.now(), opened: false };
+        press = null;
+        showPressed(null);
+        endWake?.();
+      }
+    },
     onClick(event: MouseEvent<HTMLElement>) {
       // A click on a control inside the element is that control's, as its press was.
       if (onInner(event)) return;
@@ -193,6 +193,7 @@ export function tap(open: () => void, prepare?: () => void, wakeOnPress?: () => 
       if (event.detail && done && done.target === event.currentTarget && performance.now() - done.at < CLICK_MS) {
         handled = null;
         event.preventDefault();
+        if (done.opened) open();
         return;
       }
       // A link opens here, not as the WebView's own navigation.

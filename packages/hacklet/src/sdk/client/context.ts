@@ -288,7 +288,7 @@ const EMIT_FRAME_FALLBACK_MS = 100;
 /** `scheduler.yield`, where the engine has it. */
 function yielder(): (() => Promise<unknown>) | null {
   const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<unknown> } }).scheduler;
-  return typeof scheduler?.yield === "function" ? () => scheduler.yield!() : null;
+  return typeof scheduler?.yield === "function" ? () => scheduler.yield!() : () => new Promise(resolve => setTimeout(resolve, 0));
 }
 
 /**
@@ -837,7 +837,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
   }
 
   function forget(options: { current?: boolean; keepInputs?: boolean } = {}) {
-    drainEmits();
+    emitQueue.length = 0;
     for (const entry of watches.values()) {
       entry.store.forget(options.current === true);
       entry.filed = { value: null, records: null };
@@ -912,6 +912,13 @@ export function createContext(id: string, startUrl: string, session: Session, en
   let flushing = false;
 
   function queueEmit(data: PageEmitEvent) {
+    if (data.incarnation !== undefined && emitQueue.length >= limits.watchesMax * 2) {
+      // The producer can replace pending changes with one fresh snapshot.
+      acknowledge(data);
+      const entry = watches.get(data.stream);
+      if (entry?.subscribed) resyncWatch(entry);
+      return;
+    }
     if (debug.on) received.set(data, performance.now());
     emitQueue.push(data);
     scheduleFlush();
@@ -957,15 +964,41 @@ export function createContext(id: string, startUrl: string, session: Session, en
     }
   }
 
-  /** Applies every waiting emit now. */
+  /** A lifecycle boundary cannot spend a frame draining ordered updates.
+   * Recover discarded work from an authoritative snapshot when still needed.
+   * Older producers depend on the original synchronous ordering. */
   function drainEmits() {
     if (!emitQueue.length) return;
+    const stale = new Set<string>();
     batchNotifications(() => {
-      while (emitQueue.length) applyTimed(emitQueue.shift()!);
+      for (const data of emitQueue.splice(0)) {
+        if (data.incarnation === undefined) applyTimed(data);
+        else { acknowledge(data); stale.add(data.stream); }
+      }
+    });
+    if (stale.size) queueMicrotask(() => {
+      for (const stream of stale) {
+        const entry = watches.get(stream);
+        if (entry?.subscribed && state.bound) resyncWatch(entry);
+      }
+    });
+  }
+
+  function acknowledge(data: PageEmitEvent) {
+    if (data.incarnation === undefined) return;
+    const { incarnation, generation, seq, stream } = data;
+    session.request("watch.ack", { context: id, id: stream, incarnation, generation, seq }).catch(() => {
+      const entry = watches.get(stream);
+      if (entry?.subscribed) resyncWatch(entry);
     });
   }
 
   function applyTimed(data: PageEmitEvent) {
+    try { applyMeasured(data); }
+    finally { acknowledge(data); }
+  }
+
+  function applyMeasured(data: PageEmitEvent) {
     if (!debug.on) return applyEmit(data);
     const start = performance.now();
     applyEmit(data);

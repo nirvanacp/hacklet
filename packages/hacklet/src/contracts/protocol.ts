@@ -162,7 +162,7 @@ export type ForegroundMethod =
   | "session.save"
   | "back.handled" | "back.leave"
   | "page.call" | "page.cancel"
-  | "watch.subscribe" | "watch.unsubscribe" | "store.forget"
+  | "watch.ack" | "watch.subscribe" | "watch.unsubscribe" | "store.forget"
   | "context.grant" | "context.hold" | "context.active"
   | "files.pick" | "files.release" | "downloads.save" | "share.open" | "links.openExternal" | "notifications.enable"
   | "debug.log";
@@ -383,7 +383,10 @@ export interface PageCancelParams {
  * foreground document or the applet's retirement. `watch.open` and `watch.close` are not
  * `page.call` operations of the foreground.
  */
+export interface WatchAckParams { context: string; id: string; incarnation: number; generation: number; seq: number }
+
 export interface WatchSubscribeParams {
+  ordered?: boolean;
   context: string;
   id: string;
   spec: ReadSpec;
@@ -464,6 +467,7 @@ export type EmitKind = "snapshot" | "patch" | "status";
 
 /** Params of the context method `page.emit`: one message of a watch stream. */
 export interface PageEmitParams {
+  incarnation?: number;
   stream: string;
   kind: EmitKind;
   /** Counts up per stream; a gap means a lost message. */

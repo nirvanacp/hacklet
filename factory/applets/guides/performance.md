@@ -35,7 +35,7 @@ Speed comes from the shape of the applet, not from tuning at the end. Each rule 
 - Tap the site's own responses with `page.net.tap`, then embedded JSON, then the DOM, in that order ([page modules](page-modules.md#choosing-a-source)). A response is parsed once; a DOM read runs again on every mutation.
 - Normalizers keep only the fields the screens draw. Every feed has a `max` that fits its screen, and no record carries more than its row shows.
 - Publish only when the records changed. Do not republish an unchanged list from an observer or a timer.
-- Observe the list's container, never `document.body` with `subtree`, and read at most once per 100 ms ([page modules](page-modules.md#documents-as-a-source)).
+- Observe the list container and its replacement boundary. Use `readBatch` to read an isolated change on the next task. Space sustained full scans by at least 100 ms ([page modules](page-modules.md#documents-as-a-source)).
 - Share one scheduler between all stores, so a burst of publishes renders once per frame ([services and data](services-and-data.md#the-data-layer)).
 
 ### Keep the hidden page cheap

@@ -204,7 +204,7 @@ The normalizer reads one parsed document and returns records, by the same rules 
 When the site changes the list in place after a person's action, such as a vote count, observe it with one `MutationObserver`:
 
 - Observe the element that contains the list's rows, never `document.body` or `document.documentElement` with `subtree`.
-- Read and publish at most once per 100 ms, and skip the publish when nothing changed.
+- Use `readBatch(read)` from `hacklet/sdk/page`. Call `schedule()` on mutation and `cancel()` on teardown. It coalesces isolated changes into the next task and spaces repeated scans by at least 100 ms. Skip publication when nothing changed.
 - Attach the observer again from `onDocument`, since a same-document navigation can replace the container.
 
 ```ts
