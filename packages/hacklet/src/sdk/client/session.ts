@@ -1,3 +1,4 @@
+import { createActions } from "./receipts.js";
 import {
   COMPAT,
   type Bound,
@@ -186,6 +187,7 @@ export interface Hacklet {
   /** Saves `router` and `app` state, each key replacing its earlier value. Debounced. */
   save(value: SavedState): void;
   readonly storage: Storage;
+  readonly actions: ReturnType<typeof createActions>;
   readonly services: Services;
   readonly notifications: Notifications;
   /**
@@ -307,6 +309,7 @@ function createHacklet(session: Session): Hacklet {
     get saved() { return saved.saved; },
     save: value => saved.save(value),
     storage: createStorage(session),
+    actions: createActions(session),
     services: createServices(session),
     notifications: createNotifications(session),
     ...createUserActions(session),

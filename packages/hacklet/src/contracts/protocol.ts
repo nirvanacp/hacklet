@@ -80,7 +80,7 @@ export interface Hello {
 
 /** The host's answer to `hello`. Neither runtime receives a route; both match routes themselves. */
 export interface Bound {
-  features?: { orderedWatches?: boolean };
+  features?: { orderedWatches?: boolean; actionJournal?: boolean };
   type: "bound";
   protocol: number;
   compat: Compat;
@@ -154,7 +154,7 @@ export interface Event {
 
 export type ForegroundMethod =
   | "ui.ready"
-  | "storage.get" | "storage.list" | "storage.commit"
+  | "action.record" | "storage.get" | "storage.list" | "storage.commit"
   | "services.request"
   | "notifications.post"
   | "context.navigate" | "context.back" | "context.forward" | "context.reload"

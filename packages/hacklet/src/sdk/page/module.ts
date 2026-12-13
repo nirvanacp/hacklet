@@ -83,6 +83,8 @@ export interface CommandContext<A = any> {
 
 /** Steps a command asks the agent to run, with the same rules as the `run` operation. */
 export interface CommandSteps {
+  /** Recheck account and target after asynchronous preparation, before each effect. */
+  guard?: (element: Element | null, completed: number) => boolean;
   steps: Step[];
   /** Evidence that the steps took effect; in a module it may be a function of the document. */
   until?: Evidence | ((doc: Document) => boolean);

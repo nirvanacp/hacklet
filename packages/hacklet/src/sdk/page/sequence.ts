@@ -37,6 +37,8 @@ export interface SequenceContext extends InputContext {
 
 /** Steps to run with the same rules as `run`. `until` may be a function of the document in a page module. */
 export interface Sequence {
+  /** Recheck account and target after asynchronous preparation, before each effect. */
+  guard?: (element: Element | null, completed: number) => boolean;
   steps: Step[];
   until?: Evidence | ((doc: Document) => boolean);
   navigates?: boolean;
@@ -122,6 +124,9 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         } else {
           void context.progress("dispatched", completed);
         }
+      }
+      if (sequence.guard && !sequence.guard(prepared.element ?? null, completed)) {
+        return result(effects ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target changed");
       }
       await prepared.run(deadline);
       effects++;
