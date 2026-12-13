@@ -1025,7 +1025,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
   function acknowledge(data: PageEmitEvent) {
     if (data.incarnation === undefined || data.cached || data.seq === 0) return;
     const { incarnation, generation, seq, stream } = data;
-    session.request("watch.ack", { context: id, id: stream, incarnation, generation, seq }).catch(() => {
+    session.request("watch.ack", { context: id, id: stream, incarnation, generation, turn: data.view.n, seq }).catch(() => {
       const entry = watches.get(stream);
       if (entry?.subscribed) resyncWatch(entry);
     });

@@ -394,7 +394,7 @@ export type ActionLookup = {
   receipts: Array<Omit<ActionReceipt, "execute"> & Pick<ActionRecordParams, "submission" | "sequence" | "desired">>;
 };
 
-export interface WatchAckParams { context: string; id: string; incarnation: number; generation: number; seq: number }
+export interface WatchAckParams { context: string; id: string; incarnation: number; generation: number; turn: number; seq: number }
 
 /**
  * Params of the foreground method `watch.subscribe`. The host opens the watch (`watch.open`) in
