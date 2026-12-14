@@ -68,7 +68,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   let effects = 0;
   // The view when the first effect went out; a same-document navigation during the steps changes it.
   let dispatchedView = 0;
-  const stop = () => context.stop() || (!dispatched && context.cancelled());
+  const stop = () => context.stop() || ((!dispatched || !!context.requiresGrant) && context.cancelled());
   const result = (outcome: ActionResult["outcome"], code?: ErrorCode, message?: string, reason?: string): ActionResult => {
     const value: ActionResult = { outcome };
     if (code) value.code = code;
@@ -86,7 +86,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   const off = context.onPagehide(() => {
     if (dispatched && !navigating) {
       navigating = true;
-      void context.progress("navigating", completed);
+      void context.progress("navigating", completed).catch(() => {});
     }
   });
   const inner: InputContext = { records: context.records, stop, origins: context.origins, files: context.files };
@@ -112,6 +112,13 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         continue;
       }
       if (!dispatched && context.cancelled()) return result("cancelled");
+      if (context.requiresGrant && dispatched) {
+        if (stop() || context.view() !== dispatchedView) return retired();
+        await context.progress("dispatched", completed);
+        if (stop() || context.view() !== dispatchedView || Date.now() >= deadline) return retired();
+        prepared = await prepareStep(withDeadline(step, deadline));
+        if (prepared.noop) { completed++; continue; }
+      }
       if (!dispatched) {
         dispatched = true;
         dispatchedView = context.view();
@@ -131,6 +138,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
           } else void context.progress("dispatched", completed);
         }
       }
+      if (context.requiresGrant && (stop() || context.view() !== dispatchedView || Date.now() >= deadline)) return retired();
       if (sequence.guard && !sequence.guard(prepared.element ?? null, completed)) {
         return result(effects ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target changed");
       }

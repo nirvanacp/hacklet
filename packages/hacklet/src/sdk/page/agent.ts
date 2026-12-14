@@ -215,7 +215,8 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       cancelled: () => call.cancelled,
       // A progress report the host refuses as RETIRED stops the call before its next step.
       progress: (state, completedSteps) => connection.request("page.progress", { callId, state, completedSteps }).then(() => {}, (error: unknown) => {
-        if (requiresGrant || (error instanceof HackletError && error.code === "RETIRED")) call.stopped = true;
+        if (requiresGrant) throw error;
+        if (error instanceof HackletError && error.code === "RETIRED") call.stopped = true;
       }),
       onPagehide: listener => connection.on("pagehide", listener),
       flush: () => watches.flush(),
