@@ -541,6 +541,10 @@ Every part checks the others before it runs:
 
 ## Receipts and gestures
 
+On hosts with `features.actionJournal` and declared storage, `hacklet.actions.perform(scope, key, desired, owns, run, verdict)` checks existing receipts, grants one submission, calls `run(submission)` and settles the verdict. Returns `{ state, value?, checked? }`. The state is `"confirm" | "reject" | "unknown"`. Keep a pending result tied to its original owner and submission. See the [queue example](interactions.md#the-write-queue).
+
 `hacklet.actions.lookup(scope, key)` reads outcomes. `await hacklet.actions.begin(scope, key, desired)` returns a grant with `submission` and `finish(verdict)`. Finish once with `"confirm"`, `"reject"` or `"unknown"`. Call the returned receipt’s `consume()` only after handling that outcome. See [action records](protocol.md#action-records).
 
-React exports `tap` and `usePullGesture` from `hacklet/sdk/react`. Import `pager` from `hacklet/sdk/gestures` for equal-width browser snap pages. Pass the scroll element, initial zero-based page and settled callback. Use `go(index)` from accessible buttons. Call `dispose()` on teardown.
+The page export `readBatch(read, intervalMs = 100, maxDelayMs = 120)` exposes `schedule()`, `now()` (flush pending work) and `cancel()`. The interval can be a function. A feed store’s `subscribers` counts active listener subscriptions where available.
+
+React exports `tap(open, prepare?, wakeOnPress?, endWake?)` and `usePullGesture(busy, draw, refresh)` from `hacklet/sdk/react`. Import `pager` from `hacklet/sdk/gestures` for equal-width browser snap pages. Pass the scroll element, initial zero-based page and settled callback. Use `go(index)` from accessible buttons. Call `dispose()` on teardown.

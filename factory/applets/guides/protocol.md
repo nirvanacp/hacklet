@@ -130,7 +130,7 @@ Params and results use the field names shown.
 | `back.leave` | `{}` | `{}`. Leaves the applet. |
 | `page.call` | `{ context, generation, op, args, timeoutMs? }` | The operation's value (see [Page operations](#page-operations)). |
 | `page.cancel` | `{ context, callId? }` | `{}` |
-| `watch.ack` | `{ context, id, incarnation, generation, seq }` | `{}` for the matching watch delivery. Stale acknowledgements have no effect. |
+| `watch.ack` | `{ context, id, incarnation, generation, turn, seq }` | `{}` for the matching watch delivery. Stale acknowledgements have no effect. |
 | `action.record` | `ActionRecordParams` | `ActionReceipt` or, for lookup, `ActionLookup`. See [action records](#action-records). |
 | `watch.subscribe` | `{ context, id, spec, when?, persist?, ordered? }` | `{ incarnation }` for ordered subscriptions and `{}` otherwise. The host opens the watch in every page of the context that binds while the subscription lasts (see [Watches](#watches)). |
 | `watch.unsubscribe` | `{ context, id }` | `{}`. Ends the subscription and closes the page's watch. |
@@ -689,12 +689,12 @@ Only the Hacklet developer changes these numbers. A change that alters a message
 
 When the binding advertises `features.orderedWatches`, subscribe with `ordered: true`. Check every incoming incarnation against the subscribe reply, including after yielding before applying a snapshot. The page echoes the incarnation from `watch.open` in every emit. The host checks the subscription, document, view and sequence. A patch requires its predecessor. Request a snapshot on a gap. Cached messages have no live document and need no acknowledgement.
 
-Apply the event, then send `watch.ack` using its context, stream as id, incarnation, generation and sequence. Changes during delivery trigger one fresh snapshot. On the normal host tick, missed acknowledgements trigger snapshot requests after 500, 1000 and 2000 ms minimum delays. After a further 2000 ms the host reports a status with `deliveryFailed: true` outside the page sequence. Keep visible rows stale and offer refresh. These timers never replay inputs.
+Apply the event, then send `watch.ack` using its context, stream as id, incarnation, generation, turn (`view.n`) and sequence. The ordered page producer awaits the matching foreground commit before sending the next part. A long list can arrive as an incomplete head and dependent patches. Apply the final order and coverage together. The host can retain one successor up to 32 KiB. When it cannot preserve the chain, it requests a fresh snapshot. On the normal host tick, missed acknowledgements trigger snapshot requests after 500, 1000 and 2000 ms minimum delays. After a further 2000 ms the host reports a status with `deliveryFailed: true` outside the page sequence. Keep visible rows stale and offer refresh. These timers never replay inputs.
 
 ## Action records
 
 The foreground can use `action.record` with `features.actionJournal`. Send `scope` (verified account), `key` (entity and field), unique `submission`, positive safe integer `sequence` increasing within the foreground, boolean `desired` and `transition`. Identifiers contain 1–160 ASCII letters, digits, underscores, hyphens, periods or colons. Keep content out of identifiers.
 
-`begin` returns a string id, state and boolean execute. Only execute on a fresh true grant. Recheck the account and target in the page. Send the same decision with `confirm`, `reject` or `unknown`. A lost reply never authorizes a retry. The host serializes journal transitions. The foreground still runs the page command.
+`begin` returns a string id, state and boolean execute. Only execute on a fresh true grant. For a journaled invoke pass its submission as `args.receipt`. Await the first progress response before running a step. The host consumes the live foreground grant at that boundary. Retirement or suspension invalidates executable ownership. Recheck the account and target in the page. Send the same decision with `confirm`, `reject` or `unknown`. A lost reply never authorizes a retry. The host serializes journal transitions. The foreground still runs the page command.
 
 For `lookup`, use the same scope and key with submission "lookup", sequence 1 and desired false. Each unconsumed receipt returns id, state, submission, sequence and desired. A new foreground sees abandoned dispatches as unknown. Reconcile the exact receipt and send `consume` for its original decision after handling it. Never consume a dispatching record. The SDK contracts define these JSON shapes independently of React.
