@@ -57,6 +57,7 @@ interface Watch {
   seq: number;
   /** At most one send owns the bridge. New reads replace the unsent state. */
   sending?: symbol;
+  retriedSend?: boolean;
   dirty?: boolean;
   incarnation?: number;
   /** The URL matches none of the guards; one `status { idle: true }` went out. */
@@ -472,10 +473,21 @@ export function createWatches(host: WatchHost): Watches {
         if (!valid() || watch.idle || watch.snapshot) return;
         await send(watch, "patch", part);
       }
-    } catch {
-      if (valid()) {
-        // Host recovery owns retries. The next real mutation must rebase.
+      if (valid()) watch.retriedSend = false;
+    } catch (error) {
+      if (valid() && !(error instanceof HackletError && error.code === "RETIRED")) {
         watch.snapshot = true;
+        // A quiet document may never mutate again. Only retry once, and only
+        // if no newer send, host resync or navigation has taken over.
+        if (!watch.retriedSend) {
+          watch.retriedSend = true;
+          const seq = watch.seq;
+          setTimeout(() => {
+            if (!stopped && watches.get(watch.id) === watch && watch.seq === seq && watch.snapshot &&
+                !watch.sending && !watch.idle && host.view().generation === view.generation &&
+                host.view().n === view.n && host.view().url === view.url) batch.schedule();
+          }, 250);
+        }
       }
     } finally {
       if (watch.sending === ticket) {

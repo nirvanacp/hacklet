@@ -350,6 +350,7 @@ interface WatchEntry {
   fetching?: boolean;
   rangeInvalid?: boolean;
   retries?: number;
+  retriedDelivery?: boolean;
   id: string;
   specJson: string;
   spec: ReadSpec;
@@ -941,6 +942,11 @@ export function createContext(id: string, startUrl: string, session: Session, en
     if (!entry || !entry.subscribed) return;
     const result = entry.store.emit(data);
     if (result === "resync") { resyncWatch(entry); return; }
+    if (result === "applied" && data.deliveryFailed && !entry.retriedDelivery && entry.refs) {
+      entry.retriedDelivery = true;
+      resyncWatch(entry);
+    }
+    if (result === "applied" && data.kind === "snapshot") entry.retriedDelivery = false;
     if (result === "applied" && entry.windowed) {
       entry.windowVersion = data.windowed ? { generation: data.generation, turn: data.view.n, seq: data.seq } : undefined;
       if (entry.retries !== 4) entry.retries = 0;
@@ -979,17 +985,32 @@ export function createContext(id: string, startUrl: string, session: Session, en
     entry.fetching = true;
     let retry = false;
     try {
-      const records = await session.request<Record<string, unknown> | null>("watch.range", {
-        context: id, id: entry.id, incarnation, ...at, start, end,
-      });
-      if (entry.windowVersion !== at || resetRevision !== reset || entry.incarnation !== incarnation ||
-          entry.desired !== desired || entry.store.get() !== current || !entry.refs || !entry.subscribed) {
-        retry = true;
-      } else if (records && Object.keys(records).length) {
-        entry.retries = 0;
-        entry.rangeInvalid = false;
-        entry.store.replaceRange(records);
-      } else retry = true;
+      const records: Record<string, unknown> = Object.create(null);
+      let offset = 0;
+      while (start + offset < end) {
+        const chunk = await session.request<Record<string, unknown> | null>("watch.range", {
+          context: id, id: entry.id, incarnation, ...at, start, end, offset,
+        });
+        if (!chunk || entry.windowVersion !== at || resetRevision !== reset || entry.incarnation !== incarnation ||
+            entry.desired !== desired || entry.store.get() !== current || !entry.refs || !entry.subscribed) {
+          retry = true;
+          return;
+        }
+        const before = offset;
+        while (start + offset < end) {
+          const key = current.order[start + offset];
+          if (!Object.hasOwn(chunk, key)) break;
+          records[key] = chunk[key];
+          offset++;
+        }
+        if (offset === before) {
+          entry.store.gone({ code: "PAGE_TOO_LARGE", message: "A list row exceeds the range budget" });
+          return;
+        }
+      }
+      entry.retries = 0;
+      entry.rangeInvalid = false;
+      entry.store.replaceRange(records);
     } catch { retry = true; }
     finally {
       entry.fetching = false;
