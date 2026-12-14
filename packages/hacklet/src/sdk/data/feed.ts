@@ -12,6 +12,8 @@ import { sameItems, type Scheduler, type Store } from "./store.js";
 export type FeedStatus = "loading" | "stale" | "ready" | "error";
 
 export interface FeedSnapshot<R = unknown, V = unknown> {
+  /** Full lightweight order for a virtual list. items and keys describe only loaded rows. */
+  window?: { keys: readonly string[]; range(start: number, end: number): void };
   status: FeedStatus;
   /** A list feed's keys in page order. */
   keys: readonly string[];
@@ -29,6 +31,8 @@ export interface FeedSnapshot<R = unknown, V = unknown> {
 }
 
 export interface FeedStoreOptions {
+  /** Opt in only when the view uses window.keys and window.range. */
+  windowed?: boolean;
   /** The entity of a keyed feed, such as a thread id. */
   key?: string;
   /** Hacklet keeps the last value on the phone and shows it, marked `stale`, at the next start. */
@@ -57,7 +61,7 @@ export function feedStore<R = unknown, V = unknown>(context: ContextHandle, name
   const { key, persist, scheduler } = options;
   const id = options.id ?? (key === undefined ? name : `${name}:${key}`);
   if (!WATCH_ID.test(id)) throw new TypeError(`Hacklet: "${id}" is not a valid watch id; pass options.id`);
-  const watch = context.watch(id, key === undefined ? { reader: name } : { reader: name, key }, persist ? { persist: true } : {}) as Watch<V, R>;
+  const watch = context.watch(id, key === undefined ? { reader: name } : { reader: name, key }, persist ? { persist: true } : options.windowed ? { windowed: true } : {}) as Watch<V, R>;
 
   let snapshot: FeedSnapshot<R, V> = {
     status: "loading", keys: [], items: [], value: null, complete: false, truncated: false, updatedAt: null, error: null,
@@ -71,7 +75,8 @@ export function feedStore<R = unknown, V = unknown>(context: ContextHandle, name
     const keep = revision === watch.resetRevision && !(live && current.bound);
     revision = watch.resetRevision;
     let keys: readonly string[] = current.order;
-    let items: readonly R[] = current.order.map(k => current.records[k]);
+    if (watch.range) keys = keys.filter(key => Object.hasOwn(current.records, key));
+    let items: readonly R[] = keys.map(k => current.records[k]);
     let value: V | null = current.value ?? null;
     if (keep && items.length === 0 && snapshot.items.length > 0) {
       keys = snapshot.keys;
@@ -84,6 +89,7 @@ export function feedStore<R = unknown, V = unknown>(context: ContextHandle, name
       : (current.status === "error" ? "error" : live ? "ready" : "loading");
     const next: FeedSnapshot<R, V> = {
       status,
+      window: watch.range ? { keys: keep && !current.order.length ? snapshot.window?.keys ?? keys : current.order, range: watch.range } : undefined,
       keys: sameItems(keys, snapshot.keys) ? snapshot.keys : keys,
       items: sameItems(items, snapshot.items) ? snapshot.items : items,
       value,
@@ -92,7 +98,7 @@ export function feedStore<R = unknown, V = unknown>(context: ContextHandle, name
       updatedAt: current.updatedAt,
       error: current.error,
     };
-    const same = next.status === snapshot.status && next.keys === snapshot.keys && next.items === snapshot.items
+    const same = next.window?.keys === snapshot.window?.keys && next.status === snapshot.status && next.keys === snapshot.keys && next.items === snapshot.items
       && next.value === snapshot.value && next.complete === snapshot.complete && next.truncated === snapshot.truncated
       && next.updatedAt === snapshot.updatedAt && next.error === snapshot.error;
     return same ? snapshot : next;

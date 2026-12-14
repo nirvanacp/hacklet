@@ -44,6 +44,7 @@ export interface WatchStore {
   get(): WatchValue;
   subscribe(listener: () => void): () => void;
   emit(event: PageEmitEvent): EmitResult;
+  replaceRange(records: Record<string, unknown>): void;
   /** A committed navigation of the context. */
   navigated(navigation: ContextNavigated): void;
   /** The context is going to `url` (an intent started), or to nowhere new (`null`: it ended without a commit). */
@@ -279,6 +280,10 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
       return () => { listeners.delete(listener); };
     },
 
+    replaceRange(records) {
+      if (expected || held || !current.bound) return;
+      set({ ...current, records: reuse(current.records, records) });
+    },
     emit(event) {
       const { kind, seq, view } = event;
       if (event.deliveryFailed && kind === "status") {

@@ -80,7 +80,7 @@ export interface Hello {
 
 /** The host's answer to `hello`. Neither runtime receives a route; both match routes themselves. */
 export interface Bound {
-  features?: { orderedWatches?: boolean; actionJournal?: boolean };
+  features?: { orderedWatches?: boolean; watchRanges?: boolean; idleRest?: boolean; actionJournal?: boolean };
   type: "bound";
   protocol: number;
   compat: Compat;
@@ -162,8 +162,8 @@ export type ForegroundMethod =
   | "session.save"
   | "back.handled" | "back.leave"
   | "page.call" | "page.cancel"
-  | "watch.ack" | "watch.subscribe" | "watch.unsubscribe" | "store.forget"
-  | "context.grant" | "context.hold" | "context.active"
+  | "watch.range" | "watch.ack" | "watch.subscribe" | "watch.unsubscribe" | "store.forget"
+  | "context.grant" | "context.idle" | "context.hold" | "context.active"
   | "files.pick" | "files.release" | "downloads.save" | "share.open" | "links.openExternal" | "notifications.enable"
   | "debug.log";
 export type ContextMethod = "page.result" | "page.progress" | "page.emit" | "page.input" | "page.files" | "page.share" | "debug.log";
@@ -404,7 +404,19 @@ export interface WatchAckParams { context: string; id: string; incarnation: numb
  * foreground document or the applet's retirement. `watch.open` and `watch.close` are not
  * `page.call` operations of the foreground.
  */
+export interface WatchRangeParams {
+  context: string;
+  id: string;
+  incarnation: number;
+  generation: number;
+  turn: number;
+  seq: number;
+  start: number;
+  end: number;
+}
+
 export interface WatchSubscribeParams {
+  windowed?: boolean;
   ordered?: boolean;
   context: string;
   id: string;
@@ -498,6 +510,7 @@ export interface PageEmitParams {
 
 /** Data of the foreground event `page.emit`. */
 export interface PageEmitEvent extends PageEmitParams {
+  windowed?: boolean;
   /** Host timeout outside the page sequence. */
   deliveryFailed?: boolean;
   context: string;

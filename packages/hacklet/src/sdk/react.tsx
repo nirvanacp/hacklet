@@ -576,6 +576,7 @@ function entryUrl(router: Router, screen: CurrentScreen | null): string {
 // ---- Virtual list -------------------------------------------------------------------------------
 
 export interface VirtualListProps {
+  onRange?: (start: number, end: number) => void;
   /** The rows' keys in order, such as a list watch's `order`; in grid mode, the cells' keys, filling rows left to right. */
   keys: readonly string[];
   /** A row's expected height in pixels, used until the row has been measured; in grid mode, of one row of cells. */
@@ -653,7 +654,7 @@ function keptHeights(id: string | undefined): Map<string, number> {
  * blank until then. With `columns` above 1 it is a grid: keys fill rows of equal-width
  * cells left to right, and a row is as tall as its tallest cell.
  */
-export function VirtualList({ keys, estimateHeight, renderItem, overscan = 2, className, id, columns = 1, gap = 0, recycle = false }: VirtualListProps) {
+export function VirtualList({ onRange, keys, estimateHeight, renderItem, overscan = 2, className, id, columns = 1, gap = 0, recycle = false }: VirtualListProps) {
   // Preserve a physical press through the compatibility click. Never route a
   // lift to a newly mounted child of a recycled slot (including nested buttons).
   useLayoutEffect(() => {
@@ -836,6 +837,9 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 2, cl
   }, [observer]);
 
   const end = Math.min(range.end, rows.length);
+  useLayoutEffect(() => {
+    if (onRange && end > range.start) onRange(range.start * cols, Math.min(keys.length, end * cols));
+  }, [onRange, range.start, end, keys, cols]);
   let before = 0;
   for (let i = 0; i < range.start && i < rows.length; i++) before += rows[i]!;
   let after = 0;

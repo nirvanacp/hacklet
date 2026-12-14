@@ -115,6 +115,7 @@ export interface PendingInput {
 }
 
 export interface WatchOptions {
+  windowed?: boolean;
   /** The watch reads only while the URL matches one of these. */
   when?: UrlGuard[];
   /**
@@ -134,6 +135,7 @@ export interface Watch<V = unknown, R = unknown> {
   readonly id: string;
   /** Changes when the context drops all data, even between scheduler ticks. */
   readonly resetRevision?: number;
+  range?(start: number, end: number): void;
   get(): WatchValue<V, R>;
   subscribe(listener: () => void): () => void;
   /** Asks the page for a fresh snapshot. */
@@ -230,6 +232,8 @@ export interface ContextHandle {
    * Does nothing without `limits.activity`.
    */
   hold(level?: ActivityLevel): () => void;
+  /** Allow a covered reader to pause after a quiet period. Hold while live delivery is essential. */
+  restWhenIdle?(enabled: boolean): void;
 
   /**
    * Opens a watch. The same `id` with an equal specification returns the same watch; another
@@ -340,6 +344,12 @@ interface InputRecord {
 }
 
 interface WatchEntry {
+  windowed: boolean;
+  windowVersion?: { generation: number; turn: number; seq: number };
+  desired?: [number, number];
+  fetching?: boolean;
+  rangeInvalid?: boolean;
+  retries?: number;
   id: string;
   specJson: string;
   spec: ReadSpec;
@@ -688,6 +698,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     }
     const params: Record<string, unknown> = { context: id, id: entry.id, spec: entry.spec };
     if (session.bound.features?.orderedWatches) params.ordered = true;
+    if (entry.windowed) params.windowed = true;
     if (entry.when) params.when = entry.when;
     if (entry.persist) params.persist = true;
     const attempt = Symbol();
@@ -727,7 +738,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     // carries that flag in the page, not in the spec this client holds.
     if (!state.bound || !entry.subscribed || entry.refs === 0) return;
     let kept = entry.store.takeReturned();
-    if (!kept) return;
+    if (!kept || entry.windowed) return;
     // The page keeps at most `limit` records of a list, so it is sent no more: the newest ones.
     const limit = "list" in entry.spec ? entry.spec.limit : undefined;
     if (limit !== undefined && kept.length > limit) kept = kept.slice(-limit);
@@ -763,7 +774,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
   function watch(watchId: string, spec: ReadSpec, options: WatchOptions = {}): Watch {
     validateReadSpec(spec, "spec");
     if (options.when) validateGuards(options.when, "when");
-    const specJson = JSON.stringify([spec, options.when ?? null, options.persist === true]);
+    const specJson = JSON.stringify([spec, options.when ?? null, options.persist === true, !!options.windowed]);
     // Another specification under a closing id: the page closes the old watch before it opens the new one.
     if (watches.get(watchId)?.closing && watches.get(watchId)!.specJson !== specJson) closeWatches();
     const existing = watches.get(watchId);
@@ -786,10 +797,16 @@ export function createContext(id: string, startUrl: string, session: Session, en
     if (lastNavigation) store.at(lastNavigation);
     if (goingTo) store.expect(goingTo.url, goingTo.index);
     const entry: WatchEntry = {
+      windowed: !!(options.windowed && !options.persist && session.bound.features?.watchRanges),
       id: watchId, specJson, spec, when: options.when, persist: options.persist === true, store, refs: 1, subscribed: false, lastResync: 0, resyncTimer: null, closing: false, openedAt: 0,
       entity: options.entity ?? null, filed: { value: null, records: null },
       handle: {
         id: watchId,
+        range: options.windowed && !options.persist && session.bound.features?.watchRanges ? (start, end) => {
+          entry.desired = [start, end];
+          entry.retries = 0;
+          void fillWindow(entry);
+        } : undefined,
         get resetRevision() { return resetRevision; },
         get: store.get,
         subscribe: store.subscribe,
@@ -922,12 +939,70 @@ export function createContext(id: string, startUrl: string, session: Session, en
     if (!state.view || state.view.n !== data.view.n || state.view.url !== data.view.url || state.view.generation !== data.view.generation) set({ view: data.view });
     const entry = watches.get(data.stream);
     if (!entry || !entry.subscribed) return;
-    if (entry.store.emit(data) === "resync") { resyncWatch(entry); return; }
+    const result = entry.store.emit(data);
+    if (result === "resync") { resyncWatch(entry); return; }
+    if (result === "applied" && entry.windowed) {
+      entry.windowVersion = data.windowed ? { generation: data.generation, turn: data.view.n, seq: data.seq } : undefined;
+      if (entry.retries !== 4) entry.retries = 0;
+      if (!entry.desired && data.windowed) entry.desired = [0, 12];
+      if (entry.desired) void fillWindow(entry);
+    }
     acknowledge(data);
     // The first value read from the page the context is on or going to, after a subscribe or an `expect`.
     if (debug.on && entry.openedAt && entry.store.get().bound) {
       debug.add("watch.first", { context: id, watch: entry.id, ms: Date.now() - entry.openedAt });
       entry.openedAt = 0;
+    }
+  }
+
+  // A fling only changes the desired interval while one request is outstanding.
+  // A response may replace records solely for the exact page commit that requested it.
+  async function fillWindow(entry: WatchEntry) {
+    const at = entry.windowVersion;
+    const desired = entry.desired;
+    const incarnation = entry.incarnation;
+    const reset = resetRevision;
+    const current = entry.store.get();
+    if (!desired || !at || !incarnation || entry.fetching || !entry.refs || !entry.subscribed ||
+        !current.bound || current.stale || current.view?.generation !== at.generation || current.view.n !== at.turn) return;
+    if (!current.order.length) return;
+    // Put the centre of a very wide grid inside the request even on a large display.
+    const centre = Math.min(current.order.length - 1, Math.floor((desired[0] + desired[1]) / 2));
+    const start = desired[0] >= current.order.length ? 0 : Math.max(0, desired[0] - 8, centre - 40);
+    const end = Math.min(current.order.length, start + 80, desired[1] + 12);
+    const left = Math.max(start, desired[0] - 2);
+    const right = Math.min(end, desired[1] + 3);
+    if (end <= start || (!entry.rangeInvalid && right > left && current.order.slice(left, right).every(key => Object.hasOwn(current.records, key)))) return;
+    // The worker changes its visible set when it answers. A superseded reply
+    // requires a new read even when the previous rows are still cached locally.
+    entry.rangeInvalid = true;
+    entry.fetching = true;
+    let retry = false;
+    try {
+      const records = await session.request<Record<string, unknown> | null>("watch.range", {
+        context: id, id: entry.id, incarnation, ...at, start, end,
+      });
+      if (entry.windowVersion !== at || resetRevision !== reset || entry.incarnation !== incarnation ||
+          entry.desired !== desired || entry.store.get() !== current || !entry.refs || !entry.subscribed) {
+        retry = true;
+      } else if (records && Object.keys(records).length) {
+        entry.retries = 0;
+        entry.rangeInvalid = false;
+        entry.store.replaceRange(records);
+      } else retry = true;
+    } catch { retry = true; }
+    finally {
+      entry.fetching = false;
+      if (retry && entry.refs && entry.subscribed && resetRevision === reset && watches.get(entry.id) === entry) {
+        if (entry.desired !== desired || entry.windowVersion !== at) void fillWindow(entry);
+        else if ((entry.retries ?? 0) < 3) {
+          entry.retries = (entry.retries ?? 0) + 1;
+          setTimeout(() => void fillWindow(entry), 40 * entry.retries);
+        } else if (entry.retries === 3) {
+          entry.retries++;
+          resyncWatch(entry);
+        }
+      }
     }
   }
 
@@ -1183,6 +1258,9 @@ export function createContext(id: string, startUrl: string, session: Session, en
     },
 
     hold,
+    restWhenIdle(enabled) {
+      if (session.bound.features?.idleRest) session.request("context.idle", { id, enabled }).catch(() => {});
+    },
 
     watch: watch as ContextHandle["watch"],
     resync: resyncAll,
