@@ -47,7 +47,7 @@ export interface Sequence {
 }
 
 /**
- * Runs the steps in order inside the page, with no bridge round trip between them.
+ * Runs the steps in order inside the page, with a host check before each journaled effect.
  *
  * - Before the first step with an effect it reports `dispatched` (or, in a navigating sequence,
  *   awaits `navigating`), and from then on a failure is `unknown`, never `failed`.
@@ -112,33 +112,29 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         continue;
       }
       if (!dispatched && context.cancelled()) return result("cancelled");
-      if (context.requiresGrant && dispatched) {
-        if (stop() || context.view() !== dispatchedView) return retired();
-        await context.progress("dispatched", completed);
-        if (stop() || context.view() !== dispatchedView || Date.now() >= deadline) return retired();
-        prepared = await prepareStep(withDeadline(step, deadline));
-        if (prepared.noop) { completed++; continue; }
-      }
-      if (!dispatched) {
+      const first = !dispatched;
+      if (first) {
         dispatched = true;
         dispatchedView = context.view();
-        if (navigates) {
-          navigating = true;
-          await context.progress("navigating", completed);
-          if (context.stop()) return retired();
-          // The page may have rendered again during the handoff; find the step's element again.
-          if (prepared.element && !prepared.element.isConnected) prepared = await prepareStep(withDeadline(step, deadline));
-        } else {
-          if (context.requiresGrant) {
-            await context.progress("dispatched", completed);
-            if (context.stop() || context.cancelled() || context.view() !== dispatchedView || Date.now() >= deadline) return retired();
-            prepared = await prepareStep(withDeadline(step, deadline));
-            if (context.stop() || context.cancelled() || context.view() !== dispatchedView) return retired();
-            if (prepared.noop) { completed++; continue; }
-          } else void context.progress("dispatched", completed);
-        }
+        navigating = navigates;
       }
-      if (context.requiresGrant && (stop() || context.view() !== dispatchedView || Date.now() >= deadline)) return retired();
+      if (context.requiresGrant) {
+        const expired = () => stop() || context.view() !== dispatchedView || Date.now() >= deadline;
+        if (expired()) return retired();
+        await context.progress(navigating ? "navigating" : "dispatched", completed);
+        if (expired()) return retired();
+        // Wait for availability before requesting permission. After the grant the
+        // target has to exist now, even if the first lookup allowed polling.
+        prepared = await prepareStep(withDeadline(step, 0));
+        if (expired()) return retired();
+        if (prepared.noop) { completed++; continue; }
+      } else if (first && navigates) {
+        await context.progress("navigating", completed);
+        if (context.stop()) return retired();
+        if (prepared.element && !prepared.element.isConnected) prepared = await prepareStep(withDeadline(step, deadline));
+      } else if (first) {
+        void context.progress("dispatched", completed);
+      }
       if (sequence.guard && !sequence.guard(prepared.element ?? null, completed)) {
         return result(effects ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target changed");
       }

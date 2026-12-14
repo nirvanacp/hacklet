@@ -415,6 +415,12 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
   connection.on("cancel", ({ callId }: { callId?: string } = {}) => {
     for (const call of calls.values()) if (callId === undefined || call.event.callId === callId) call.cancelled = true;
   });
+  connection.on("suspended", () => {
+    for (const call of calls.values()) {
+      const args = call.event.args?.args;
+      if (isObject(args) && typeof args.receipt === "string") call.cancelled = true;
+    }
+  });
   connection.on("reset", () => {
     if (debug.on) debug.add("reset", { calls: calls.size });
     watches.closeAll();
