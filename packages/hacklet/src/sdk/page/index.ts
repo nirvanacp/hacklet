@@ -29,3 +29,4 @@ export type {
 } from "./module.js";
 export { startAgent } from "./agent.js";
 export type { Evidence, Locator, Step, ReadSpec, UrlGuard } from "hacklet/contracts";
+export { readBatch } from "./engine/readBatch.js";

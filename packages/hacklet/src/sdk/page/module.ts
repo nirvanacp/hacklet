@@ -83,6 +83,8 @@ export interface CommandContext<A = any> {
 
 /** Steps a command asks the agent to run, with the same rules as the `run` operation. */
 export interface CommandSteps {
+  /** Recheck account and target after asynchronous preparation, before each effect. */
+  guard?: (element: Element | null, completed: number) => boolean;
   steps: Step[];
   /** Evidence that the steps took effect; in a module it may be a function of the document. */
   until?: Evidence | ((doc: Document) => boolean);
@@ -103,6 +105,8 @@ export interface PageRecordInput {
 }
 
 export interface PublishOptions {
+  /** The producer omitted part of the list before publication. */
+  truncated?: boolean;
   /** False while the website has more records to load below; absent leaves it unknown (on a merge, unchanged). */
   complete?: boolean;
   /**
@@ -186,6 +190,8 @@ export interface PageRuntime {
 export interface PageModuleDefinition {
   readers?: { [name: string]: Reader };
   commands?: { [name: string]: Command };
+  /** Reject missing or mismatched arguments before a page command can prepare effects. */
+  allowCommand?: (document: Document, name: string, args: unknown) => boolean;
   /** Runs once when the agent starts in a page, before any watch opens. */
   start?: (page: PageRuntime) => void;
 }
@@ -271,6 +277,7 @@ export function definePageModule(definition: PageModuleDefinition): PageModule {
   for (const [name, command] of Object.entries(names(definition.commands, "commands"))) {
     if (typeof command !== "function") fail(`commands.${name}`, "must be a function");
   }
+  optionalFunction(definition.allowCommand, "allowCommand");
   optionalFunction(definition.start, "start");
   return { ...definition, kind: "page-module" };
 }

@@ -80,6 +80,7 @@ export interface Hello {
 
 /** The host's answer to `hello`. Neither runtime receives a route; both match routes themselves. */
 export interface Bound {
+  features?: { orderedWatches?: boolean; watchRanges?: boolean; idleRest?: boolean; actionJournal?: boolean };
   type: "bound";
   protocol: number;
   compat: Compat;
@@ -153,7 +154,7 @@ export interface Event {
 
 export type ForegroundMethod =
   | "ui.ready"
-  | "storage.get" | "storage.list" | "storage.commit"
+  | "action.record" | "storage.get" | "storage.list" | "storage.commit"
   | "services.request"
   | "notifications.post"
   | "context.navigate" | "context.back" | "context.forward" | "context.reload"
@@ -161,8 +162,8 @@ export type ForegroundMethod =
   | "session.save"
   | "back.handled" | "back.leave"
   | "page.call" | "page.cancel"
-  | "watch.subscribe" | "watch.unsubscribe" | "store.forget"
-  | "context.grant" | "context.hold" | "context.active"
+  | "watch.range" | "watch.ack" | "watch.subscribe" | "watch.unsubscribe" | "store.forget"
+  | "context.grant" | "context.idle" | "context.hold" | "context.active"
   | "files.pick" | "files.release" | "downloads.save" | "share.open" | "links.openExternal" | "notifications.enable"
   | "debug.log";
 export type ContextMethod = "page.result" | "page.progress" | "page.emit" | "page.input" | "page.files" | "page.share" | "debug.log";
@@ -374,6 +375,27 @@ export interface PageCancelParams {
   callId?: string;
 }
 
+export interface ActionRecordParams {
+  scope: string;
+  key: string;
+  desired: boolean;
+  sequence: number;
+  submission: string;
+  transition: "begin" | "confirm" | "reject" | "unknown" | "consume" | "lookup";
+}
+
+export interface ActionReceipt {
+  id: string;
+  state: "dispatching" | "confirmed" | "rejected" | "unknown" | "superseded";
+  execute: boolean;
+}
+
+export type ActionLookup = {
+  receipts: Array<Omit<ActionReceipt, "execute"> & Pick<ActionRecordParams, "submission" | "sequence" | "desired">>;
+};
+
+export interface WatchAckParams { context: string; id: string; incarnation: number; generation: number; turn: number; seq: number }
+
 /**
  * Params of the foreground method `watch.subscribe`. The host opens the watch (`watch.open`) in
  * every document of the context that binds while the subscription lasts, and reports an open that
@@ -382,7 +404,20 @@ export interface PageCancelParams {
  * foreground document or the applet's retirement. `watch.open` and `watch.close` are not
  * `page.call` operations of the foreground.
  */
+export interface WatchRangeParams {
+  context: string;
+  id: string;
+  incarnation: number;
+  generation: number;
+  turn: number;
+  seq: number;
+  start: number;
+  end: number;
+}
+
 export interface WatchSubscribeParams {
+  windowed?: boolean;
+  ordered?: boolean;
   context: string;
   id: string;
   spec: ReadSpec;
@@ -463,6 +498,7 @@ export type EmitKind = "snapshot" | "patch" | "status";
 
 /** Params of the context method `page.emit`: one message of a watch stream. */
 export interface PageEmitParams {
+  incarnation?: number;
   stream: string;
   kind: EmitKind;
   /** Counts up per stream; a gap means a lost message. */
@@ -474,6 +510,9 @@ export interface PageEmitParams {
 
 /** Data of the foreground event `page.emit`. */
 export interface PageEmitEvent extends PageEmitParams {
+  windowed?: boolean;
+  /** Host timeout outside the page sequence. */
+  deliveryFailed?: boolean;
   context: string;
   generation: number;
   /**

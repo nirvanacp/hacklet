@@ -1,6 +1,6 @@
 {
   "name": "hacklet",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Build applets for the Hacklet Android app: the SDK, the contracts and the hacklet command.",
   "license": "MIT",
   "homepage": "https://www.nirvana.computer",
@@ -27,6 +27,10 @@
     "./sdk/page": {
       "types": "./dist/sdk/types/page/index.d.ts",
       "default": "./dist/sdk/page.js"
+    },
+    "./sdk/gestures": {
+      "types": "./dist/sdk/types/gestures/index.d.ts",
+      "default": "./dist/sdk/gestures.js"
     },
     "./sdk/data": {
       "types": "./dist/sdk/types/data/index.d.ts",

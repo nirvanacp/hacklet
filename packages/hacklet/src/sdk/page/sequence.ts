@@ -22,7 +22,7 @@ import { prepareTrusted, TRUSTED_OPS, type SendInput } from "./trusted.js";
 
 export interface SequenceContext extends InputContext {
   compile(spec: ReadSpec): Compiled;
-  /** Sends `page.progress`; the agent awaits it only for `navigating`. */
+  requiresGrant?: boolean;
   progress(state: "dispatched" | "navigating", completedSteps: number): Promise<void>;
   /** Subscribes to the document's `pagehide`. */
   onPagehide(listener: () => void): () => void;
@@ -37,6 +37,8 @@ export interface SequenceContext extends InputContext {
 
 /** Steps to run with the same rules as `run`. `until` may be a function of the document in a page module. */
 export interface Sequence {
+  /** Recheck account and target after asynchronous preparation, before each effect. */
+  guard?: (element: Element | null, completed: number) => boolean;
   steps: Step[];
   until?: Evidence | ((doc: Document) => boolean);
   navigates?: boolean;
@@ -45,7 +47,7 @@ export interface Sequence {
 }
 
 /**
- * Runs the steps in order inside the page, with no bridge round trip between them.
+ * Runs the steps in order inside the page, with a host check before each journaled effect.
  *
  * - Before the first step with an effect it reports `dispatched` (or, in a navigating sequence,
  *   awaits `navigating`), and from then on a failure is `unknown`, never `failed`.
@@ -66,7 +68,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   let effects = 0;
   // The view when the first effect went out; a same-document navigation during the steps changes it.
   let dispatchedView = 0;
-  const stop = () => context.stop() || (!dispatched && context.cancelled());
+  const stop = () => context.stop() || ((!dispatched || !!context.requiresGrant) && context.cancelled());
   const result = (outcome: ActionResult["outcome"], code?: ErrorCode, message?: string, reason?: string): ActionResult => {
     const value: ActionResult = { outcome };
     if (code) value.code = code;
@@ -84,7 +86,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   const off = context.onPagehide(() => {
     if (dispatched && !navigating) {
       navigating = true;
-      void context.progress("navigating", completed);
+      void context.progress("navigating", completed).catch(() => {});
     }
   });
   const inner: InputContext = { records: context.records, stop, origins: context.origins, files: context.files };
@@ -110,18 +112,31 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         continue;
       }
       if (!dispatched && context.cancelled()) return result("cancelled");
-      if (!dispatched) {
+      const first = !dispatched;
+      if (first) {
         dispatched = true;
         dispatchedView = context.view();
-        if (navigates) {
-          navigating = true;
-          await context.progress("navigating", completed);
-          if (context.stop()) return retired();
-          // The page may have rendered again during the handoff; find the step's element again.
-          if (prepared.element && !prepared.element.isConnected) prepared = await prepareStep(withDeadline(step, deadline));
-        } else {
-          void context.progress("dispatched", completed);
-        }
+        navigating = navigates;
+      }
+      if (context.requiresGrant) {
+        const expired = () => stop() || context.view() !== dispatchedView || Date.now() >= deadline;
+        if (expired()) return retired();
+        await context.progress(navigating ? "navigating" : "dispatched", completed);
+        if (expired()) return retired();
+        // Wait for availability before requesting permission. After the grant the
+        // target has to exist now, even if the first lookup allowed polling.
+        prepared = await prepareStep(withDeadline(step, 0));
+        if (expired()) return retired();
+        if (prepared.noop) { completed++; continue; }
+      } else if (first && navigates) {
+        await context.progress("navigating", completed);
+        if (context.stop()) return retired();
+        if (prepared.element && !prepared.element.isConnected) prepared = await prepareStep(withDeadline(step, deadline));
+      } else if (first) {
+        void context.progress("dispatched", completed);
+      }
+      if (sequence.guard && !sequence.guard(prepared.element ?? null, completed)) {
+        return result(effects ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target changed");
       }
       await prepared.run(deadline);
       effects++;

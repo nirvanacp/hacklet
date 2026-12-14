@@ -82,15 +82,13 @@ import { FEEDS } from "./shared/types";
 /**
  * The page module runs inside every website page the applet opens. It does not read lists from
  * the DOM on request: \`start\` publishes feeds, and the UI watches them through the data layer.
- * This website renders its links on the server, so the module reads each document once. Where a
- * website loads its records with its own requests, copy those responses instead, with
- * \`page.net.tap(["/api/"], response => ...)\` in \`start\`. The module never sends page HTML,
- * cookies or form tokens anywhere.
+ * Read the site's own document. For changing lists, batch mutations and
+ * publish only recognized rows. Never send your own site requests.
  */
 export default definePageModule({
   readers: {
-    // persist: Hacklet keeps the last copy and replays it at the next start, so the screen opens with it.
-    [FEEDS.links]: feed({ persist: true, max: 100 }),
+    // Keep rows in memory until a feed is proven safe to replay across accounts.
+    [FEEDS.links]: feed({ max: 100 }),
   },
   start(page) {
     page.onDocument(doc => page.feed(FEEDS.links).publish(readLinks(doc), { complete: true }));
@@ -115,7 +113,7 @@ export interface AppData {
 export function createAppData(hacklet: Hacklet): AppData {
   // Stores sharing a scheduler change together, once per frame.
   const scheduler = createScheduler();
-  const links = feedStore<Link>(hacklet.context("primary"), FEEDS.links, { persist: true, scheduler });
+  const links = feedStore<Link>(hacklet.context("primary"), FEEDS.links, { scheduler });
   return {
     links,
     close() {
@@ -124,25 +122,6 @@ export function createAppData(hacklet: Hacklet): AppData {
   };
 }
 
-/**
- * Resolves once \`store\` has items, such as the persisted copy Hacklet replays at start, or after
- * \`ms\`, whichever comes first. The renderer reports its first frame after it, so the first frame
- * Hacklet shows has the cached rows when there are any instead of flashing a loading state.
- */
-export function cachedOrAfter<R>(store: FeedStore<R>, ms = 150): Promise<void> {
-  return new Promise(resolve => {
-    if (store.getSnapshot().items.length > 0) return resolve();
-    const done = () => {
-      clearTimeout(timer);
-      stop();
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    const stop = store.subscribe(() => {
-      if (store.getSnapshot().items.length > 0) done();
-    });
-  });
-}
 `;
 
 const DATA_PRESENTATION = `import type { RouterOptions } from "hacklet/sdk/router";
@@ -177,8 +156,7 @@ export interface RendererInput {
 }
 
 /**
- * Draws the UI into \`root\` and calls \`hacklet.ready()\` after its first frame, once the cached
- * copy is drawn or 150 ms have passed (\`cachedOrAfter\`); the returned function removes it.
+ * Report readiness after the first meaningful layout, including a loading state.
  */
 export type Renderer = (root: HTMLElement, input: RendererInput) => () => void;
 `;
@@ -237,7 +215,6 @@ const REACT_APP = `import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Hacklet } from "hacklet/sdk";
 import { HackletProvider, ScreenStack } from "hacklet/sdk/react";
-import { cachedOrAfter, type AppData } from "../data";
 import type { Renderer } from "../view/renderer";
 import { Home } from "../screens/home";
 import { DataContext } from "./data";
@@ -245,11 +222,12 @@ import { DataContext } from "./data";
 /** Each screen id's component. A URL without a route shows the website itself, so only routed screens render. */
 const SCREENS = { home: Home };
 
-/** Reports the first painted frame once the cached copy is drawn or 150 ms have passed; the shell then shows the UI. */
-function Ready({ hacklet, data }: { hacklet: Hacklet; data: AppData }) {
+/** Report the first painted frame without waiting for a network response. */
+function Ready({ hacklet }: { hacklet: Hacklet }) {
   useLayoutEffect(() => {
-    void cachedOrAfter(data.links).then(() => requestAnimationFrame(() => requestAnimationFrame(() => hacklet.ready())));
-  }, [hacklet, data]);
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => hacklet.ready()); });
+    return () => cancelAnimationFrame(frame);
+  }, [hacklet]);
   return null;
 }
 
@@ -260,7 +238,7 @@ export const render: Renderer = (root, { hacklet, router, data }) => {
     <HackletProvider hacklet={hacklet} router={router}>
       <DataContext.Provider value={data}>
         <ScreenStack screens={SCREENS} />
-        <Ready hacklet={hacklet} data={data} />
+        <Ready hacklet={hacklet} />
       </DataContext.Provider>
     </HackletProvider>,
   );
@@ -303,7 +281,6 @@ export function Home() {
 `;
 
 const VANILLA_APP = `import type { FeedSnapshot } from "hacklet/sdk/data";
-import { cachedOrAfter } from "../data";
 import type { Link } from "../shared/types";
 import type { Renderer } from "../view/renderer";
 
@@ -350,9 +327,9 @@ export const render: Renderer = (root, { hacklet, router, data }) => {
   };
   const stops = [router.subscribe(draw), data.links.subscribe(draw)];
   draw();
-  // Reports the first layout once the cached copy is drawn or 150 ms have passed; the shell then shows the UI.
-  void cachedOrAfter(data.links).then(() => hacklet.ready());
+  const frame = requestAnimationFrame(() => hacklet.ready());
   return () => {
+    cancelAnimationFrame(frame);
     for (const stop of stops) stop();
     root.replaceChildren();
   };
@@ -475,7 +452,7 @@ export async function createApplet(directory, options) {
     'src/theme.css': THEME,
     'AGENTS.md': '# Applet workspace\n\nFollow [hacklet/AGENTS.md](hacklet/AGENTS.md) for every change. Read [.specs/current.md](.specs/current.md) first and keep `.specs` and `.changelog` current.\n',
     'README.md': `# ${label}\n\nA Hacklet applet over ${site}. The current state is in [.specs/current.md](.specs/current.md).\n\n## Build\n\n\`\`\`sh\nnpm install\nnpm run check\nnpm run build\nnpx hacklet applet dev install . --device <serial>\n\`\`\`\n\nSetup is described in [hacklet/factory/applets/guides/getting-started.md](hacklet/factory/applets/guides/getting-started.md).\n`,
-    '.specs/current.md': `# Current specification\n\n## Identity\n\nName ${label}, id \`${id}\`, origin ${site}. Created ${local}. Template \`${templateName}\`, ${javascript ? 'JavaScript' : 'TypeScript'}: the UI is ${template.describe}.\n\n${compatTable()}\n\n## Product scope\n\nNot established yet. Record the user's goals, preserved website workflows and exclusions here.\n\n## Contexts\n\n| Context | Start URL |\n| --- | --- |\n| primary | ${site}/ |\n\n## Routes\n\nThe router table is in \`src/routes.ts\`.\n\n| Route id | Pattern and example URL | Screen | Context | Ready reader | Loading, empty, sign-in and error | Back | Status | Evidence |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| home | \`/\`, ${site}/ | home | primary | none: the links feed's status | loading, empty and error notices; no sign-in | leaves the applet from the start page | implemented | none: scaffold, not verified |\n\nAny other URL shows the website. Presentation is explicit (\`src/data/presentation.ts\`): the website shows only when the person chooses View website, a page needs sign-in, or a URL has no screen.\n\n## Page module and data\n\n\`src/page.ts\`: persisted list feed \`links\` (at most 100 records), published by \`start\` from each parsed document through the normalizer \`src/page/links.ts\`, keyed by address. No commands. \`src/data\` holds it as a feed store; screen \`home\` reads it through the renderer seam \`src/view/renderer.ts\` and opens a link with \`navigate({ url })\`.\n\n## Verification\n\nNot run.\n`,
+    '.specs/current.md': `# Current specification\n\n## Identity\n\nName ${label}, id \`${id}\`, origin ${site}. Created ${local}. Template \`${templateName}\`, ${javascript ? 'JavaScript' : 'TypeScript'}: the UI is ${template.describe}.\n\n${compatTable()}\n\n## Product scope\n\nNot established yet. Record the user's goals, preserved website workflows and exclusions here.\n\n## Contexts\n\n| Context | Start URL |\n| --- | --- |\n| primary | ${site}/ |\n\n## Routes\n\nThe router table is in \`src/routes.ts\`.\n\n| Route id | Pattern and example URL | Screen | Context | Ready reader | Loading, empty, sign-in and error | Back | Status | Evidence |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| home | \`/\`, ${site}/ | home | primary | none: the links feed's status | loading, empty and error notices; no sign-in | leaves the applet from the start page | implemented | none: scaffold, not verified |\n\nAny other URL shows the website. Presentation is explicit (\`src/data/presentation.ts\`): the website shows only when the person chooses View website, a page needs sign-in, or a URL has no screen.\n\n## Page module and data\n\n\`src/page.ts\`: memory-only list feed \`links\` (at most 100 records), published by \`start\` from each parsed document through the normalizer \`src/page/links.ts\`, keyed by address. No commands. \`src/data\` holds it as a feed store; screen \`home\` reads it through the renderer seam \`src/view/renderer.ts\` and opens a link with \`navigate({ url })\`.\n\n## Verification\n\nNot run.\n`,
     '.specs/decisions.md': `# Decisions\n\n## decision-0001: Scaffold\n\n- Date: ${local}.\n- Choice: template \`${templateName}\`, one context \`primary\`, one feed \`links\` published by the page module, one route \`home\` to screen \`home\`, explicit presentation, no storage or services.\n- Evidence: generated by \`hacklet applet create\`; nothing verified yet.\n`,
     [`.changelog/${stamp}-scaffold.md`]: `# Scaffold\n\n- Goal: start applet \`${id}\` for ${site}.\n- Changes: manifest, page module with one feed, data layer, renderer seam, router table, one screen, records, from the \`${templateName}\` template.\n- Verification: not run.\n`,
   };

@@ -12,7 +12,7 @@ import {
   type WatchStatus,
 } from "hacklet/contracts";
 import { HackletError } from "../bridge.js";
-import { debounce } from "./engine/debounce.js";
+import { readBatch } from "./engine/readBatch.js";
 import { diffRegion, json, keepNear, mergeVirtualized, type PageRecord, type Region } from "./engine/diff.js";
 import { invalidate, touches, type Change, type Invalidation, type RegionIndex } from "./engine/invalidate.js";
 import { observe, type Observer } from "./engine/observe.js";
@@ -34,7 +34,7 @@ export interface WatchHost {
   compile(spec: ReadSpec): Compiled;
   /** Sends one `page.emit`. Rejects when the host refuses it. */
   emit(params: PageEmitParams): Promise<unknown>;
-  /** The module's feeds; a change emits to their watches at once, without the DOM batch's debounce. */
+  /** The module's feeds; a change emits to their watches at once, without the DOM batch delay. */
   feeds?: Feeds;
 }
 
@@ -55,6 +55,11 @@ interface Watch {
   compiled: Compiled;
   when?: UrlGuard[];
   seq: number;
+  /** At most one send owns the bridge. New reads replace the unsent state. */
+  sending?: symbol;
+  retriedSend?: boolean;
+  dirty?: boolean;
+  incarnation?: number;
   /** The URL matches none of the guards; one `status { idle: true }` went out. */
   idle: boolean;
   /** The next emit is a snapshot: just opened, a new view, a resync, a refused patch. */
@@ -78,7 +83,7 @@ interface Watch {
 }
 
 export interface Watches {
-  open(id: string, spec: ReadSpec, when?: UrlGuard[]): void;
+  open(id: string, spec: ReadSpec, when?: UrlGuard[], incarnation?: number): void;
   close(id: string): void;
   /**
    * Emits a fresh snapshot of one watch, or of every watch. With `kept`, the records the client
@@ -130,7 +135,7 @@ export function createWatches(host: WatchHost): Watches {
     if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!);
   }
 
-  const batch = debounce(flush, limits.publishQuietMs, limits.publishMaxDelayMs);
+  const batch = readBatch(flush, Math.min(32, limits.publishQuietMs), limits.publishMaxDelayMs);
 
   function startObserving() {
     if (observer || stopped) return;
@@ -309,6 +314,7 @@ export function createWatches(host: WatchHost): Watches {
   function send(watch: Watch, kind: PageEmitParams["kind"], data: WatchSnapshot | WatchPatch | WatchStatus) {
     const view = host.view();
     const params: PageEmitParams = { stream: watch.id, kind, seq: ++watch.seq, view, url: view.url, data };
+    if (watch.incarnation !== undefined) params.incarnation = watch.incarnation;
     emitted++;
     return host.emit(params);
   }
@@ -324,7 +330,8 @@ export function createWatches(host: WatchHost): Watches {
     const reuse = checked && checked.state === state;
     let data = reuse ? checked.data : snapshotData(watch, state);
     let size = reuse ? checked.size : fits(data, limits.pageMaxBytes);
-    if (size !== null && size > limits.pageMaxBytes && isListFeed(watch) && snapshotInParts(watch, state)) return;
+    if (size !== null && isListFeed(watch) && (size > limits.pageMaxBytes ||
+      (watch.incarnation !== undefined && state.records.length > 100)) && snapshotInParts(watch, state)) return;
     for (; size === null || size > limits.pageMaxBytes; size = fits(data, limits.pageMaxBytes)) {
       const smaller = size === null ? null : shrink(watch, state);
       if (!smaller) {
@@ -350,18 +357,20 @@ export function createWatches(host: WatchHost): Watches {
     let size = 0;
     for (const record of state.records) {
       size += encoder.encode(json(record)).length + 1;
-      if (size > budget) break;
+      if (size > budget || (watch.incarnation !== undefined && head.length === 30)) break;
       head.push(record);
     }
-    if (head.length === 0) return false;
-    const first: State = { ...state, records: head };
+    if (head.length === 0 || head.length === state.records.length) return false;
+    const first: State = { ...state, records: head, complete: false };
     const patch = diffRegion(region(first), region(state));
-    const patches = patch?.kind === "collection" ? split(patch.upsert ?? [], { remove: patch.remove, order: patch.order, complete: patch.complete }) : [];
+    const patches = patch?.kind === "collection" ? split(patch.upsert ?? [], { remove: patch.remove, order: patch.order, complete: state.complete }) : [];
     if (patches.some(item => (fits(item, limits.patchMaxBytes) ?? Infinity) > limits.patchMaxBytes)) return false;
     watch.state = state;
     watch.sent = state;
-    post(watch, "snapshot", snapshotData(watch, first));
-    for (const item of patches) post(watch, "patch", item);
+    if (watch.incarnation === undefined) {
+      post(watch, "snapshot", snapshotData(watch, first));
+      for (const item of patches) post(watch, "patch", item);
+    } else transmit(watch, snapshotData(watch, first), patches);
     if (debug.on) debug.add("feed.parts", { watch: watch.id, records: state.records.length, head: head.length, patches: patches.length });
     return true;
   }
@@ -389,6 +398,7 @@ export function createWatches(host: WatchHost): Watches {
 
   /** Emits what changed since the last emit. A value that cannot be compared (not JSON data) goes to `snapshot`, which reports it. */
   function update(watch: Watch) {
+    if (watch.sending) { watch.dirty = true; return; }
     try {
       changes(watch);
     } catch {
@@ -413,7 +423,9 @@ export function createWatches(host: WatchHost): Watches {
     const patches = split(patch.upsert ?? [], { remove: patch.remove, order: patch.order, complete: patch.complete ?? (sent.complete !== state.complete ? state.complete : undefined) });
     if (patches.some(item => (fits(item, limits.patchMaxBytes) ?? Infinity) > limits.patchMaxBytes)) return snapshot(watch);
     watch.sent = state;
-    for (const item of patches) post(watch, "patch", item);
+    if (watch.incarnation === undefined) {
+      for (const item of patches) post(watch, "patch", item);
+    } else transmit(watch, null, patches);
   }
 
   /**
@@ -431,8 +443,8 @@ export function createWatches(host: WatchHost): Watches {
     let chunk: PageRecord[] = [];
     let size = 0;
     for (const record of upsert) {
-      const itemSize = json(record).length + 1;
-      if (chunk.length && (chunk.length >= limits.patchRecordsMax || size + itemSize > budget)) {
+      const itemSize = encoder.encode(json(record)).length + 1;
+      if (chunk.length && (chunk.length >= Math.min(100, limits.patchRecordsMax) || size + itemSize > budget)) {
         chunks.push(chunk);
         chunk = [];
         size = 0;
@@ -448,7 +460,53 @@ export function createWatches(host: WatchHost): Watches {
     }).filter(patch => Object.keys(patch).length > 0);
   }
 
+  /** Credit is returned only after the current foreground accepts this part.
+   * Never attach an old continuation to a new document, view or subscription. */
+  async function transmit(watch: Watch, head: WatchSnapshot | null, patches: WatchPatch[]) {
+    const ticket = watch.sending = Symbol();
+    const view = host.view();
+    const valid = () => !stopped && watches.get(watch.id) === watch && watch.sending === ticket
+      && host.view().generation === view.generation && host.view().n === view.n && host.view().url === view.url;
+    try {
+      if (head) await send(watch, "snapshot", head);
+      for (const part of patches) {
+        if (!valid() || watch.idle || watch.snapshot) return;
+        await send(watch, "patch", part);
+      }
+      if (valid()) watch.retriedSend = false;
+    } catch (error) {
+      if (valid() && !(error instanceof HackletError && error.code === "RETIRED")) {
+        watch.snapshot = true;
+        // A quiet document may never mutate again. Only retry once, and only
+        // if no newer send, host resync or navigation has taken over.
+        if (!watch.retriedSend) {
+          watch.retriedSend = true;
+          const seq = watch.seq;
+          setTimeout(() => {
+            if (!stopped && watches.get(watch.id) === watch && watch.seq === seq && watch.snapshot &&
+                !watch.sending && !watch.idle && host.view().generation === view.generation &&
+                host.view().n === view.n && host.view().url === view.url) batch.schedule();
+          }, 250);
+        }
+      }
+    } finally {
+      if (watch.sending === ticket) {
+        const dirty = watch.dirty;
+        watch.sending = undefined;
+        watch.dirty = false;
+        if (dirty && !stopped && watches.get(watch.id) === watch && !watch.idle && !unpublished(watch)) {
+          if (host.view().n !== view.n) watch.snapshot = true;
+          isolated(watch, () => update(watch));
+        }
+      }
+    }
+  }
+
   function post(watch: Watch, kind: PageEmitParams["kind"], data: WatchSnapshot | WatchPatch | WatchStatus) {
+    if (watch.incarnation !== undefined && kind === "snapshot") {
+      void transmit(watch, data as WatchSnapshot, []);
+      return;
+    }
     send(watch, kind, data).catch((error: unknown) => {
       const code = error instanceof HackletError ? error.code : null;
       if (code === "RETIRED" || stopped || watches.get(watch.id) !== watch) return;
@@ -596,12 +654,12 @@ export function createWatches(host: WatchHost): Watches {
   }
 
   return {
-    open(id, spec, when) {
+    open(id, spec, when, incarnation) {
       if (watches.has(id)) throw new PageError("CONFLICT", `A watch ${id} is already open`);
       if (watches.size >= limits.watchesMax) throw new PageError("QUOTA_EXCEEDED", `At most ${limits.watchesMax} watches can be open`);
       const compiled = host.compile(spec);
       const watch: Watch = {
-        id, spec: JSON.stringify(spec), compiled, when, seq: 0, idle: false, snapshot: true, root: null, items: new WeakMap(), elements: new Map(),
+        id, incarnation, spec: JSON.stringify(spec), compiled, when, seq: 0, idle: false, snapshot: true, root: null, items: new WeakMap(), elements: new Map(),
         dependsOn: [], dependsOnMissing: false, scopes: new Set(), state: { status: "ready", value: null, records: [] }, sent: null,
         kept: null, index: null!,
       };
@@ -639,6 +697,8 @@ export function createWatches(host: WatchHost): Watches {
       if (id !== undefined && !watches.has(id)) throw new PageError("NOT_FOUND", `No watch ${id} is open`);
       for (const watch of watches.values()) {
         if (id !== undefined && watch.id !== id) continue;
+        watch.sending = undefined;
+        watch.dirty = false;
         watch.snapshot = true;
         if (kept && id !== undefined && watch.compiled.kind === "list" && watch.compiled.virtualized) {
           // Read from nothing, as in a new view, so the rows on the page decide whether the list continues.
@@ -680,6 +740,8 @@ export function createWatches(host: WatchHost): Watches {
       viewKey = entryKey(location.href);
       let doms = false;
       for (const watch of watches.values()) {
+        watch.sending = undefined;
+        watch.dirty = false;
         watch.snapshot = true;
         watch.sent = null;
         // A feed keeps its state across views; its watch sends it again for the new view at once.

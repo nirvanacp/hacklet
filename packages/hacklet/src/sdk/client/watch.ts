@@ -44,6 +44,7 @@ export interface WatchStore {
   get(): WatchValue;
   subscribe(listener: () => void): () => void;
   emit(event: PageEmitEvent): EmitResult;
+  replaceRange(records: Record<string, unknown>): void;
   /** A committed navigation of the context. */
   navigated(navigation: ContextNavigated): void;
   /** The context is going to `url` (an intent started), or to nowhere new (`null`: it ended without a commit). */
@@ -279,8 +280,17 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
       return () => { listeners.delete(listener); };
     },
 
+    replaceRange(records) {
+      if (expected || held || !current.bound) return;
+      set({ ...current, records: reuse(current.records, records) });
+    },
     emit(event) {
       const { kind, seq, view } = event;
+      if (event.deliveryFailed && kind === "status") {
+        stream = null;
+        set({ ...status(event, event.data as WatchStatus), bound: false });
+        return "applied";
+      }
       if (event.cached) {
         if (kind !== "snapshot") return "ignored";
         // The page's first read can win the race against the kept value. While that read is
@@ -305,7 +315,8 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
         arrived(view);
         return "applied";
       }
-      if (stream && stream.generation === view.generation && seq <= stream.seq) return "ignored";
+      if (stream && (view.generation < stream.generation || (stream.generation === view.generation &&
+        (view.n < stream.n || (view.n === stream.n && seq <= stream.seq))))) return "ignored";
       stream = { generation: view.generation, n: view.n, seq };
       const next = kind === "snapshot" ? snapshot(event, event.data as WatchSnapshot) : status(event, event.data as WatchStatus);
       set({ ...next, bound: !next.stale && bound(view) });
@@ -397,6 +408,9 @@ export function createWatchStore(options: WatchStoreOptions): WatchStore {
         announce();
       }
       if (!all) return;
+      stream = null;
+      prepared = null;
+      release();
       url = null;
       set(emptyWatchValue());
     },
@@ -485,7 +499,7 @@ function hasData(value: WatchValue) {
 
 /** A read of the page itself that found nothing: a list without items, or a null value. */
 function emptyRead(value: WatchValue) {
-  return value.status === "ready" && !value.stale && !value.idle && !hasData(value);
+  return value.status === "ready" && !value.stale && !value.idle && (value.complete !== true || value.truncated) && !hasData(value);
 }
 
 function sameUrl(a: string | null | undefined, b: string | null | undefined) {
