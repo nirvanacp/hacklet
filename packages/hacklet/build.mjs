@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const own = JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf8'));
 
 /** The SDK entry points, by output name: `hacklet/sdk`, `/react`, `/router`, `/page` and `/data`. */
-export const SDK_ENTRIES = { index: 'src/sdk/index.ts', react: 'src/sdk/react.tsx', router: 'src/sdk/router/index.ts', page: 'src/sdk/page/index.ts', data: 'src/sdk/data/index.ts' };
+export const SDK_ENTRIES = { gestures: "src/sdk/gestures/index.ts", index: 'src/sdk/index.ts', react: 'src/sdk/react.tsx', router: 'src/sdk/router/index.ts', page: 'src/sdk/page/index.ts', data: 'src/sdk/data/index.ts' };
 /** The esbuild options of the SDK build; the browser-only test builds with the same ones. */
 export const SDK_OPTIONS = {
   absWorkingDir: cwd, entryPoints: SDK_ENTRIES, bundle: true, splitting: true, chunkNames: 'chunks/[name]-[hash]', format: 'esm',

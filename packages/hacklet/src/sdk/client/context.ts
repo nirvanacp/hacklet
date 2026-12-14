@@ -115,6 +115,7 @@ export interface PendingInput {
 }
 
 export interface WatchOptions {
+  windowed?: boolean;
   /** The watch reads only while the URL matches one of these. */
   when?: UrlGuard[];
   /**
@@ -132,6 +133,9 @@ export interface WatchOptions {
 /** One open watch: its value follows the page, and survives navigations as described in `watch.ts`. */
 export interface Watch<V = unknown, R = unknown> {
   readonly id: string;
+  /** Changes when the context drops all data, even between scheduler ticks. */
+  readonly resetRevision?: number;
+  range?(start: number, end: number): void;
   get(): WatchValue<V, R>;
   subscribe(listener: () => void): () => void;
   /** Asks the page for a fresh snapshot. */
@@ -228,6 +232,8 @@ export interface ContextHandle {
    * Does nothing without `limits.activity`.
    */
   hold(level?: ActivityLevel): () => void;
+  /** Allow a covered reader to pause after a quiet period. Hold while live delivery is essential. */
+  restWhenIdle?(enabled: boolean): void;
 
   /**
    * Opens a watch. The same `id` with an equal specification returns the same watch; another
@@ -240,9 +246,10 @@ export interface ContextHandle {
   /**
    * Forgets every copy the watches and Hacklet kept of this context's pages, and every entity, so
    * none shows after the account changed; with `current`, also the data shown now. Pending inputs settle as `unknown` with
-   * `CONTEXT_REPLACED`, unless `keepInputs` is set.
+   * `CONTEXT_REPLACED`, unless `keepInputs` is set. With `retireSource`, drop current data
+   * and refuse the old document until the caller navigates to a fresh one.
    */
-  forget(options?: { current?: boolean; keepInputs?: boolean }): void;
+  forget(options?: { current?: boolean; keepInputs?: boolean; retireSource?: boolean }): void;
 }
 
 /** The handle's internal call that ends its watches' expectation; a registered symbol, so the router bundle has it too. */
@@ -288,7 +295,7 @@ const EMIT_FRAME_FALLBACK_MS = 100;
 /** `scheduler.yield`, where the engine has it. */
 function yielder(): (() => Promise<unknown>) | null {
   const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<unknown> } }).scheduler;
-  return typeof scheduler?.yield === "function" ? () => scheduler.yield!() : null;
+  return typeof scheduler?.yield === "function" ? () => scheduler.yield!() : () => new Promise(resolve => setTimeout(resolve, 0));
 }
 
 /**
@@ -337,6 +344,13 @@ interface InputRecord {
 }
 
 interface WatchEntry {
+  windowed: boolean;
+  windowVersion?: { generation: number; turn: number; seq: number };
+  desired?: [number, number];
+  fetching?: boolean;
+  rangeInvalid?: boolean;
+  retries?: number;
+  retriedDelivery?: boolean;
   id: string;
   specJson: string;
   spec: ReadSpec;
@@ -347,6 +361,9 @@ interface WatchEntry {
   refs: number;
   /** The host holds a subscription for this watch and opens it in each bound page. */
   subscribed: boolean;
+  incarnation?: number;
+  earlyEmit?: boolean;
+  subscribeAttempt?: symbol;
   lastResync: number;
   /** A resync that came within `RESYNC_GAP_MS` of the last one, sent when the gap is over. */
   resyncTimer: ReturnType<typeof setTimeout> | null;
@@ -368,6 +385,8 @@ export function createContext(id: string, startUrl: string, session: Session, en
   };
   /** Counts `context.bound` events, so a retry can wait for the next one. */
   let boundCount = 0;
+  let resetRevision = 0;
+  let retiredThrough = -1;
   /** The generation of the latest committed document, bound or not. */
   let latest = 0;
   const listeners = new Set<() => void>();
@@ -679,9 +698,24 @@ export function createContext(id: string, startUrl: string, session: Session, en
       debug.add("watch.subscribe", { context: id, watch: entry.id });
     }
     const params: Record<string, unknown> = { context: id, id: entry.id, spec: entry.spec };
+    if (session.bound.features?.orderedWatches) params.ordered = true;
+    if (entry.windowed) params.windowed = true;
     if (entry.when) params.when = entry.when;
     if (entry.persist) params.persist = true;
-    session.request("watch.subscribe", params).catch(error => {
+    const attempt = Symbol();
+    entry.subscribeAttempt = attempt;
+    const currentAttempt = () => watches.get(entry.id) === entry && entry.subscribed && entry.subscribeAttempt === attempt;
+    entry.incarnation = undefined;
+    entry.earlyEmit = false;
+    session.request<{ incarnation?: number }>("watch.subscribe", params).then(reply => {
+      if (!params.ordered || !currentAttempt()) return;
+      if (!Number.isSafeInteger(reply?.incarnation) || !reply.incarnation) {
+        throw new HackletError("NOT_READY", "Update Hacklet to use ordered watches");
+      }
+      entry.incarnation = reply.incarnation;
+      if (entry.earlyEmit) resyncWatch(entry);
+    }).catch(error => {
+      if (!currentAttempt()) return;
       if (error instanceof HackletError && error.code === "RETIRED") return;
       entry.subscribed = false;
       const code = (error?.code ?? "NOT_READY") as ErrorCode;
@@ -705,7 +739,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     // carries that flag in the page, not in the spec this client holds.
     if (!state.bound || !entry.subscribed || entry.refs === 0) return;
     let kept = entry.store.takeReturned();
-    if (!kept) return;
+    if (!kept || entry.windowed) return;
     // The page keeps at most `limit` records of a list, so it is sent no more: the newest ones.
     const limit = "list" in entry.spec ? entry.spec.limit : undefined;
     if (limit !== undefined && kept.length > limit) kept = kept.slice(-limit);
@@ -741,7 +775,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
   function watch(watchId: string, spec: ReadSpec, options: WatchOptions = {}): Watch {
     validateReadSpec(spec, "spec");
     if (options.when) validateGuards(options.when, "when");
-    const specJson = JSON.stringify([spec, options.when ?? null, options.persist === true]);
+    const specJson = JSON.stringify([spec, options.when ?? null, options.persist === true, !!options.windowed]);
     // Another specification under a closing id: the page closes the old watch before it opens the new one.
     if (watches.get(watchId)?.closing && watches.get(watchId)!.specJson !== specJson) closeWatches();
     const existing = watches.get(watchId);
@@ -764,10 +798,17 @@ export function createContext(id: string, startUrl: string, session: Session, en
     if (lastNavigation) store.at(lastNavigation);
     if (goingTo) store.expect(goingTo.url, goingTo.index);
     const entry: WatchEntry = {
+      windowed: !!(options.windowed && !options.persist && session.bound.features?.watchRanges),
       id: watchId, specJson, spec, when: options.when, persist: options.persist === true, store, refs: 1, subscribed: false, lastResync: 0, resyncTimer: null, closing: false, openedAt: 0,
       entity: options.entity ?? null, filed: { value: null, records: null },
       handle: {
         id: watchId,
+        range: options.windowed && !options.persist && session.bound.features?.watchRanges ? (start, end) => {
+          entry.desired = [start, end];
+          entry.retries = 0;
+          void fillWindow(entry);
+        } : undefined,
+        get resetRevision() { return resetRevision; },
         get: store.get,
         subscribe: store.subscribe,
         resync: () => resyncWatch(entry, true),
@@ -835,10 +876,16 @@ export function createContext(id: string, startUrl: string, session: Session, en
     for (const entry of closed.slice(0, Math.max(0, closed.length - CLOSED_WATCHES_MAX))) watches.delete(entry.id);
   }
 
-  function forget(options: { current?: boolean; keepInputs?: boolean } = {}) {
-    drainEmits();
+  function forget(options: { current?: boolean; keepInputs?: boolean; retireSource?: boolean } = {}) {
+    const clear = options.current === true || options.retireSource === true;
+    if (clear) resetRevision++;
+    if (options.retireSource) {
+      retiredThrough = latest;
+      set({ bound: false, view: null });
+    }
+    emitQueue.length = 0;
     for (const entry of watches.values()) {
-      entry.store.forget(options.current === true);
+      entry.store.forget(clear);
       entry.filed = { value: null, records: null };
     }
     entities.clear();
@@ -880,21 +927,103 @@ export function createContext(id: string, startUrl: string, session: Session, en
 
   /** Applies a page's emit to its watch, when it is for the current document and an open watch. */
   function applyEmit(data: PageEmitEvent) {
+    // A close and reopen can also happen while a large snapshot yields.
+    if (session.bound.features?.orderedWatches && data.incarnation !== watches.get(data.stream)?.incarnation) return;
     if (data.cached) {
       // A value Hacklet kept, sent before the page has bound: it belongs to no document.
       const entry = watches.get(data.stream);
       if (entry?.subscribed) entry.store.emit(data);
       return;
     }
-    if (data.generation !== state.generation) return;
+    if (data.generation !== state.generation || data.generation <= retiredThrough) return;
+    if (state.view?.generation === data.generation && data.view.n < state.view.n) return;
     if (!state.view || state.view.n !== data.view.n || state.view.url !== data.view.url || state.view.generation !== data.view.generation) set({ view: data.view });
     const entry = watches.get(data.stream);
     if (!entry || !entry.subscribed) return;
-    if (entry.store.emit(data) === "resync") resyncWatch(entry);
+    const result = entry.store.emit(data);
+    if (result === "resync") { resyncWatch(entry); return; }
+    if (result === "applied" && data.deliveryFailed && !entry.retriedDelivery && entry.refs) {
+      entry.retriedDelivery = true;
+      resyncWatch(entry);
+    }
+    if (result === "applied" && data.kind === "snapshot") entry.retriedDelivery = false;
+    if (result === "applied" && entry.windowed) {
+      entry.windowVersion = data.windowed ? { generation: data.generation, turn: data.view.n, seq: data.seq } : undefined;
+      if (entry.retries !== 4) entry.retries = 0;
+      if (!entry.desired && data.windowed) entry.desired = [0, 12];
+      if (entry.desired) void fillWindow(entry);
+    }
+    acknowledge(data);
     // The first value read from the page the context is on or going to, after a subscribe or an `expect`.
     if (debug.on && entry.openedAt && entry.store.get().bound) {
       debug.add("watch.first", { context: id, watch: entry.id, ms: Date.now() - entry.openedAt });
       entry.openedAt = 0;
+    }
+  }
+
+  // A fling only changes the desired interval while one request is outstanding.
+  // A response may replace records solely for the exact page commit that requested it.
+  async function fillWindow(entry: WatchEntry) {
+    const at = entry.windowVersion;
+    const desired = entry.desired;
+    const incarnation = entry.incarnation;
+    const reset = resetRevision;
+    const current = entry.store.get();
+    if (!desired || !at || !incarnation || entry.fetching || !entry.refs || !entry.subscribed ||
+        !current.bound || current.stale || current.view?.generation !== at.generation || current.view.n !== at.turn) return;
+    if (!current.order.length) return;
+    // Put the centre of a very wide grid inside the request even on a large display.
+    const centre = Math.min(current.order.length - 1, Math.floor((desired[0] + desired[1]) / 2));
+    const start = desired[0] >= current.order.length ? 0 : Math.max(0, desired[0] - 8, centre - 40);
+    const end = Math.min(current.order.length, start + 80, desired[1] + 12);
+    const left = Math.max(start, desired[0] - 2);
+    const right = Math.min(end, desired[1] + 3);
+    if (end <= start || (!entry.rangeInvalid && right > left && current.order.slice(left, right).every(key => Object.hasOwn(current.records, key)))) return;
+    // The worker changes its visible set when it answers. A superseded reply
+    // requires a new read even when the previous rows are still cached locally.
+    entry.rangeInvalid = true;
+    entry.fetching = true;
+    let retry = false;
+    try {
+      const records: Record<string, unknown> = Object.create(null);
+      let offset = 0;
+      while (start + offset < end) {
+        const chunk = await session.request<Record<string, unknown> | null>("watch.range", {
+          context: id, id: entry.id, incarnation, ...at, start, end, offset,
+        });
+        if (!chunk || entry.windowVersion !== at || resetRevision !== reset || entry.incarnation !== incarnation ||
+            entry.desired !== desired || entry.store.get() !== current || !entry.refs || !entry.subscribed) {
+          retry = true;
+          return;
+        }
+        const before = offset;
+        while (start + offset < end) {
+          const key = current.order[start + offset];
+          if (!Object.hasOwn(chunk, key)) break;
+          records[key] = chunk[key];
+          offset++;
+        }
+        if (offset === before) {
+          entry.store.gone({ code: "PAGE_TOO_LARGE", message: "A list row exceeds the range budget" });
+          return;
+        }
+      }
+      entry.retries = 0;
+      entry.rangeInvalid = false;
+      entry.store.replaceRange(records);
+    } catch { retry = true; }
+    finally {
+      entry.fetching = false;
+      if (retry && entry.refs && entry.subscribed && resetRevision === reset && watches.get(entry.id) === entry) {
+        if (entry.desired !== desired || entry.windowVersion !== at) void fillWindow(entry);
+        else if ((entry.retries ?? 0) < 3) {
+          entry.retries = (entry.retries ?? 0) + 1;
+          setTimeout(() => void fillWindow(entry), 40 * entry.retries);
+        } else if (entry.retries === 3) {
+          entry.retries++;
+          resyncWatch(entry);
+        }
+      }
     }
   }
 
@@ -905,11 +1034,28 @@ export function createContext(id: string, startUrl: string, session: Session, en
    * run once per frame. A large snapshot is compared in slices that yield to input first. Every
    * other context event applies the waiting emits before it, so the order stays the host's.
    */
+  const received = new WeakMap<PageEmitEvent, number>();
   const emitQueue: PageEmitEvent[] = [];
   let flushScheduled = false;
   let flushing = false;
 
   function queueEmit(data: PageEmitEvent) {
+    // A cached value has no document identity. After revocation only a fresh page can supply data.
+    if (retiredThrough >= 0 && (data.cached || data.generation <= retiredThrough)) return;
+    if (session.bound.features?.orderedWatches) {
+      const entry = watches.get(data.stream);
+      if (!entry?.subscribed) return;
+      if (entry.incarnation === undefined) { entry.earlyEmit = true; return; }
+      if (data.incarnation !== entry.incarnation) return;
+    }
+    if (data.incarnation !== undefined && emitQueue.length >= limits.watchesMax * 2) {
+      // The producer can replace pending changes with one fresh snapshot.
+      acknowledge(data);
+      const entry = watches.get(data.stream);
+      if (entry?.subscribed) resyncWatch(entry);
+      return;
+    }
+    if (debug.on) received.set(data, performance.now());
     emitQueue.push(data);
     scheduleFlush();
   }
@@ -926,6 +1072,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
   async function flushEmits() {
     flushing = true;
     const pause = yielder();
+    const deadline = performance.now() + 4;
     try {
       while (emitQueue.length) {
         const next = emitQueue[0]!;
@@ -942,8 +1089,10 @@ export function createContext(id: string, startUrl: string, session: Session, en
             first = false;
             emitQueue.shift();
             applyTimed(event);
+            if (performance.now() >= deadline) break;
           }
         });
+        if (performance.now() >= deadline) break;
       }
     } finally {
       flushing = false;
@@ -951,20 +1100,48 @@ export function createContext(id: string, startUrl: string, session: Session, en
     }
   }
 
-  /** Applies every waiting emit now. */
+  /** A lifecycle boundary cannot spend a frame draining ordered updates.
+   * Recover discarded work from an authoritative snapshot when still needed.
+   * Older producers depend on the original synchronous ordering. */
   function drainEmits() {
     if (!emitQueue.length) return;
+    const stale = new Set<string>();
     batchNotifications(() => {
-      while (emitQueue.length) applyTimed(emitQueue.shift()!);
+      for (const data of emitQueue.splice(0)) {
+        if (data.incarnation === undefined) applyTimed(data);
+        else { acknowledge(data); stale.add(data.stream); }
+      }
+    });
+    if (stale.size) queueMicrotask(() => {
+      for (const stream of stale) {
+        const entry = watches.get(stream);
+        if (entry?.subscribed && state.bound) resyncWatch(entry);
+      }
+    });
+  }
+
+  function acknowledge(data: PageEmitEvent) {
+    if (data.incarnation === undefined || data.cached || data.seq === 0) return;
+    const { incarnation, generation, seq, stream } = data;
+    session.request("watch.ack", { context: id, id: stream, incarnation, generation, turn: data.view.n, seq }).catch(() => {
+      const entry = watches.get(stream);
+      if (entry?.subscribed) resyncWatch(entry);
     });
   }
 
   function applyTimed(data: PageEmitEvent) {
+    applyMeasured(data);
+  }
+
+  function applyMeasured(data: PageEmitEvent) {
     if (!debug.on) return applyEmit(data);
     const start = performance.now();
     applyEmit(data);
     const end = performance.now();
-    performance.measure(`hacklet.emit ${id}/${data.stream}`, { start, end });
+    const age = start - (received.get(data) ?? start);
+    if (age > 32 || data.seq % 32 === 0) {
+      debug.add("emit.timing", { age: Math.round(age), apply: Math.round(end - start), waiting: emitQueue.length });
+    }
     if (end - start > EMIT_SLOW_MS) debug.add("emit.apply", { context: id, watch: data.stream, kind: data.kind, ms: Math.round(end - start) });
   }
 
@@ -1102,6 +1279,9 @@ export function createContext(id: string, startUrl: string, session: Session, en
     },
 
     hold,
+    restWhenIdle(enabled) {
+      if (session.bound.features?.idleRest) session.request("context.idle", { id, enabled }).catch(() => {});
+    },
 
     watch: watch as ContextHandle["watch"],
     resync: resyncAll,
@@ -1115,7 +1295,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     handle,
     bound(data) {
       drainEmits();
-      if (data.generation < latest) return;
+      if (data.generation < latest || data.generation <= retiredThrough) return;
       latest = data.generation;
       boundCount++;
       stopLoading();
@@ -1124,7 +1304,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     },
     navigated(data) {
       drainEmits();
-      if (data.generation < latest) return;
+      if (data.generation < latest || data.generation <= retiredThrough) return;
       // A new document: calls wait for its `context.bound`, which brings its generation.
       const newer = data.generation > latest;
       latest = data.generation;

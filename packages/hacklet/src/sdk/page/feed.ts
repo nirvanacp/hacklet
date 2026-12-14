@@ -116,7 +116,7 @@ export function createFeeds(module?: PageModule): Feeds {
         const merged = replace ? incoming : merge(current.records, incoming);
         const kept = trim(label, merged, max, replace ? "end" : "start");
         current.records = kept;
-        current.truncated = kept.length < merged.length;
+        current.truncated = options?.truncated === true || kept.length < merged.length || incoming.length < records.length || (!replace && current.truncated === true);
         current.failed = undefined;
         if (typeof options?.complete === "boolean") current.complete = options.complete;
         else if (replace) current.complete = undefined;

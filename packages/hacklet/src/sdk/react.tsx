@@ -11,6 +11,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from "react";
+export { tap, scrollMark, scrolledSince, useLongPress, usePullGesture } from "./react/gestures.js";
 import { createRoot } from "react-dom/client";
 import type { ActionResult, ActivityLevel, FilesPick, GrantKind, GrantResult, Locator, ReadSpec } from "hacklet/contracts";
 import type { PickedFile } from "./client/actions.js";
@@ -575,6 +576,7 @@ function entryUrl(router: Router, screen: CurrentScreen | null): string {
 // ---- Virtual list -------------------------------------------------------------------------------
 
 export interface VirtualListProps {
+  onRange?: (start: number, end: number) => void;
   /** The rows' keys in order, such as a list watch's `order`; in grid mode, the cells' keys, filling rows left to right. */
   keys: readonly string[];
   /** A row's expected height in pixels, used until the row has been measured; in grid mode, of one row of cells. */
@@ -652,7 +654,50 @@ function keptHeights(id: string | undefined): Map<string, number> {
  * blank until then. With `columns` above 1 it is a grid: keys fill rows of equal-width
  * cells left to right, and a row is as tall as its tallest cell.
  */
-export function VirtualList({ keys, estimateHeight, renderItem, overscan = 2, className, id, columns = 1, gap = 0, recycle = false }: VirtualListProps) {
+export function VirtualList({ onRange, keys, estimateHeight, renderItem, overscan = 2, className, id, columns = 1, gap = 0, recycle = false }: VirtualListProps) {
+  // Preserve a physical press through the compatibility click. Never route a
+  // lift to a newly mounted child of a recycled slot (including nested buttons).
+  useLayoutEffect(() => {
+    const root = list.current;
+    if (!root) return;
+    let contact: { pointer: number; row: HTMLElement; target: Element; key: string; cancelled: boolean } | null = null;
+    const down = (event: PointerEvent) => {
+      if (!event.isPrimary) {
+        if (contact) contact.cancelled = true;
+        return;
+      }
+      contact = null;
+      if (!(event.target instanceof Element) || !root.contains(event.target)) return;
+      const row = event.target.closest<HTMLElement>("[data-key]");
+      if (!row || !root.contains(row)) return;
+      contact = { pointer: event.pointerId, row, target: event.target, key: row.dataset.key!, cancelled: false };
+    };
+    const cancel = (event: PointerEvent) => {
+      if (contact?.pointer === event.pointerId) contact.cancelled = true;
+    };
+    const check = (event: MouseEvent) => {
+      const held = contact;
+      if (!held || (event.type === "click" && event.detail === 0)) return;
+      if (event.type === "click") contact = null;
+      if (!held.cancelled && held.target.isConnected && held.row.dataset.key === held.key &&
+          event.target instanceof Node && held.row.contains(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const blur = () => { if (contact) contact.cancelled = true; };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointercancel", cancel, true);
+    document.addEventListener("pointerup", check, true);
+    document.addEventListener("click", check, true);
+    window.addEventListener("blur", blur);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointercancel", cancel, true);
+      document.removeEventListener("pointerup", check, true);
+      document.removeEventListener("click", check, true);
+      window.removeEventListener("blur", blur);
+    };
+  }, [id]);
   const list = useRef<HTMLDivElement>(null);
   // With `recycle`, the slot each shown row (a key, or a grid row's index) holds.
   const slots = useRef<ReadonlyMap<string, number>>(new Map());
@@ -792,6 +837,9 @@ export function VirtualList({ keys, estimateHeight, renderItem, overscan = 2, cl
   }, [observer]);
 
   const end = Math.min(range.end, rows.length);
+  useLayoutEffect(() => {
+    if (onRange && end > range.start) onRange(range.start * cols, Math.min(keys.length, end * cols));
+  }, [onRange, range.start, end, keys, cols]);
   let before = 0;
   for (let i = 0; i < range.start && i < rows.length; i++) before += rows[i]!;
   let after = 0;
@@ -859,7 +907,7 @@ const VirtualRow = memo(function VirtualRow({ rowKey, render, observer }: {
     return () => observer.unobserve(element);
   }, [observer, rowKey]);
   return (
-    <div ref={ref} data-key={rowKey}>
+    <div key={rowKey} ref={ref} data-key={rowKey}>
       {render(rowKey)}
     </div>
   );

@@ -205,7 +205,9 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
 
   function sequenceContext(call: Call): SequenceContext {
     const { callId } = call.event;
+    const requiresGrant = isObject(call.event.args.args) && typeof call.event.args.args.receipt === "string";
     return {
+      requiresGrant,
       records,
       compile: compileSpec,
       origins: connection.bound.manifest.origins,
@@ -213,6 +215,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       cancelled: () => call.cancelled,
       // A progress report the host refuses as RETIRED stops the call before its next step.
       progress: (state, completedSteps) => connection.request("page.progress", { callId, state, completedSteps }).then(() => {}, (error: unknown) => {
+        if (requiresGrant) throw error;
         if (error instanceof HackletError && error.code === "RETIRED") call.stopped = true;
       }),
       onPagehide: listener => connection.on("pagehide", listener),
@@ -240,7 +243,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
         if (typeof id !== "string" || !WATCH_ID.test(id)) throw new PageError("INVALID_ARGUMENT", "id must be a watch name of letters, digits, _ . : or -");
         validateReadSpec(args.spec, "spec");
         if (args.when !== undefined) validateGuards(args.when, "when");
-        watches.open(id, args.spec, args.when);
+        watches.open(id, args.spec, args.when, typeof args.incarnation === "number" ? args.incarnation : undefined);
         if (debug.on) debug.add("watch.open", { watch: id });
         return {};
       }
@@ -311,6 +314,9 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     }
     let value: unknown;
     try {
+      if (module?.allowCommand && module.allowCommand(document, name, args.args) !== true) {
+        throw new Error("The page cannot verify this command");
+      }
       value = command({ document, url: location.href, element, args: args.args }, args.args);
     } catch (error) {
       throw new PageError("INVALID_STEPS", messageOf(error));
@@ -327,7 +333,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       throw new PageError("INVALID_STEPS", `${name}: ${messageOf(error)}`);
     }
     const own = spec.deadlineMs !== undefined ? call.arrived + spec.deadlineMs : deadline;
-    return runSequence({ steps: spec.steps, until: spec.until, navigates: spec.navigates === true || args.navigates === true, deadline: Math.min(deadline, own) }, sequenceContext(call));
+    return runSequence({ guard: spec.guard, steps: spec.steps, until: spec.until, navigates: spec.navigates === true || args.navigates === true, deadline: Math.min(deadline, own) }, sequenceContext(call));
   }
 
   function inspect(target: Parameters<typeof locateAll>[0]): InspectResult {
@@ -408,6 +414,12 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
   connection.on("call", handle);
   connection.on("cancel", ({ callId }: { callId?: string } = {}) => {
     for (const call of calls.values()) if (callId === undefined || call.event.callId === callId) call.cancelled = true;
+  });
+  connection.on("suspended", () => {
+    for (const call of calls.values()) {
+      const args = call.event.args?.args;
+      if (isObject(args) && typeof args.receipt === "string") call.cancelled = true;
+    }
   });
   connection.on("reset", () => {
     if (debug.on) debug.add("reset", { calls: calls.size });

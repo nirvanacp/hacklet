@@ -704,6 +704,12 @@ export function SheetHost({ children, variant = "sheet", onClose, label, classNa
     element.toggleAttribute("data-armed", distance > 0 && distance > (drag.current?.size ?? Infinity) * CLOSE_SHARE);
   };
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!event.isPrimary) {
+      drag.current = null;
+      panel.current?.classList.remove("nv-dragging");
+      place(0);
+      return;
+    }
     if (!axis || !panel.current || (event.pointerType === "mouse" && event.button !== 0)) return;
     const rect = panel.current.getBoundingClientRect();
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, t: event.timeStamp, size: axis === "y" ? rect.height : rect.width, moved: false, last: 0, lastT: event.timeStamp, speed: 0 };
@@ -745,10 +751,21 @@ export function SheetHost({ children, variant = "sheet", onClose, label, classNa
     place(0);
     if (element && from && !reducedMotion()) element.animate([{ transform: from }, { transform: "none" }], { duration: 200, easing: EASE_OUT });
   };
-  const gestures = { onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd };
+  const gestures = { onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd, onLostPointerCapture: onPointerEnd };
 
   return <div className="nv-sheet-host" data-variant={variant}
-    onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
+    onKeyDown={event => {
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === "Escape") { event.stopPropagation(); close(); return; }
+      if (event.key !== "Tab" || !panel.current) return;
+      const targets = [...panel.current.querySelectorAll<HTMLElement>("a[href],button,input,select,textarea,[tabindex]")]
+        .filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length);
+      const edge = event.shiftKey ? targets[0] : targets.at(-1);
+      if (!targets.length || document.activeElement === edge || document.activeElement === panel.current) {
+        event.preventDefault();
+        ((event.shiftKey ? targets.at(-1) : targets[0]) ?? panel.current).focus();
+      }
+    }}>
     <div ref={backdrop} className="nv-sheet-backdrop" data-sheet-backdrop="" aria-hidden="true" onClick={close} />
     <div ref={panel} className={className ? `nv-sheet ${className}` : "nv-sheet"} data-sheet-panel="" role="dialog" aria-modal="true"
       aria-label={label} tabIndex={-1} {...(variant === "drawer" ? gestures : {})}>
