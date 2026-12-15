@@ -172,6 +172,7 @@ export type ForegroundMethod =
   | "page.call" | "page.cancel"
   | "watch.range" | "watch.ack" | "watch.subscribe" | "watch.unsubscribe" | "store.forget"
   | "context.grant" | "context.idle" | "context.hold" | "context.active"
+  | "secrets.set" | "secrets.has" | "secrets.delete"
   | "files.pick" | "files.release" | "downloads.save" | "share.open" | "links.openExternal" | "notifications.enable"
   | "debug.log";
 export type ContextMethod = "page.result" | "page.progress" | "page.emit" | "page.input" | "page.files" | "page.share" | "debug.log";

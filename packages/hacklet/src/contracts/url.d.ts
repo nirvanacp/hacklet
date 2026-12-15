@@ -5,6 +5,8 @@ declare class URLSearchParams {
   get(name: string): string | null;
 }
 declare class URL {
+  readonly hostname: string;
+  readonly port: string;
   constructor(url: string, base?: string);
   href: string;
   readonly origin: string;

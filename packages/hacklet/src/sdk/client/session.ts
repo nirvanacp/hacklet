@@ -1,3 +1,4 @@
+import { createSecrets } from "./secrets.js";
 import { createActions } from "./receipts.js";
 import {
   COMPAT,
@@ -184,6 +185,7 @@ export interface Hacklet {
   readonly appletId: string;
   readonly revision: number;
   readonly manifest: Manifest;
+  readonly secrets: import("./secrets.js").Secrets;
   readonly limits: Limits;
   readonly compat: Compat;
   readonly contextIds: readonly string[];
@@ -309,6 +311,7 @@ function createHacklet(session: Session): Hacklet {
   /** The context last sent with `context.active`; undefined before the first. */
   let activeSent: string | null | undefined;
   return {
+    secrets: createSecrets(session),
     appletId,
     revision,
     manifest,

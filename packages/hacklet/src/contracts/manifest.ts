@@ -54,6 +54,11 @@ export interface Capabilities {
   storage?: boolean;
   services?: { id: string; config: string }[];
   notifications?: NotificationCapability;
+  secrets?: { names: string[] };
+  outbound?: Array<{
+    id: string; label: string; methods: ("GET" | "POST")[]; paths: string[];
+    headers: Record<string, string>; stream?: boolean;
+  } & ({ origin: string; userOrigin?: never } | { userOrigin: true; origin?: never })>;
 }
 
 /**
@@ -182,7 +187,7 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
 
   if (!isObject(json.capabilities)) fail("/capabilities", "must be an object");
   else {
-    allowKeys(json.capabilities, "/capabilities", ["storage", "services", "notifications"], fail);
+    allowKeys(json.capabilities, "/capabilities", ["storage", "services", "notifications", "secrets", "outbound"], fail);
     if (json.capabilities.storage !== undefined && typeof json.capabilities.storage !== "boolean") fail("/capabilities/storage", "must be a boolean");
     const services = json.capabilities.services;
     if (services !== undefined) {
@@ -195,6 +200,7 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
         filePath(service.config, `${at}/config`, exists, fail);
       });
     }
+    providers(json.capabilities, origins, fail);
     if (json.capabilities.notifications !== undefined) notifications(json.capabilities.notifications, services, fail);
   }
 
@@ -232,6 +238,56 @@ function notifications(value: unknown, services: unknown, fail: (path: string, m
   if (interval !== undefined && (!Number.isInteger(interval) || (interval as number) < 15 || (interval as number) > 1440)) {
     fail(`${at}/intervalMinutes`, "must be an integer from 15 to 1440");
   }
+}
+
+function providers(caps: Json, sites: string[], fail: (path: string, message: string) => void) {
+  const key = /^[a-z][a-z0-9-]{0,31}$/;
+  const names = new Set<string>();
+  if (caps.secrets !== undefined) {
+    const at = "/capabilities/secrets";
+    if (!isObject(caps.secrets)) return fail(at, "must be an object");
+    allowKeys(caps.secrets, at, ["names"], fail);
+    const list = stringArray(caps.secrets.names, at + "/names", fail);
+    for (const name of list) if (!key.test(name) || names.has(name)) fail(at, "invalid or repeated secret name"); else names.add(name);
+    if (names.size > 16) fail(at, "at most 16 names");
+  }
+  if (caps.outbound === undefined) return;
+  if (!Array.isArray(caps.outbound)) return fail("/capabilities/outbound", "must be an array");
+  const ids = new Set<string>();
+  caps.outbound.forEach((p, i) => {
+    const at = "/capabilities/outbound/" + i;
+    if (!isObject(p)) return fail(at, "must be an object");
+    allowKeys(p, at, ["id", "label", "origin", "userOrigin", "methods", "paths", "headers", "stream"], fail);
+    if (typeof p.id !== "string" || !key.test(p.id) || ids.has(p.id)) fail(at, "invalid or repeated provider id");
+    else ids.add(p.id);
+    if (typeof p.label !== "string" || !/^[\x20-\x7e]{1,80}$/.test(p.label) || !p.label.trim()) fail(at, "invalid provider label");
+    if (p.stream !== undefined && typeof p.stream !== "boolean") fail(at, "invalid stream flag");
+    if (p.origin === undefined) {
+      if (p.userOrigin !== true) fail(at, "missing destination");
+    } else if (typeof p.origin !== "string" || !isOrigin(p.origin) || p.userOrigin !== undefined) fail(at, "invalid destination");
+    else {
+      const url = new URL(p.origin);
+      if (url.port === "0" || url.hostname.endsWith(".") || sites.some(site => {
+        if (!isOrigin(site)) return false;
+        const host = new URL(site).hostname.replace(/\.$/, "");
+        return url.hostname === host || url.hostname.endsWith("." + host);
+      })) fail(at, "refused destination");
+    }
+    const methods = stringArray(p.methods, at + "/methods", fail);
+    const paths = stringArray(p.paths, at + "/paths", fail);
+    if (!methods.length || methods.some(m => m !== "POST" && m !== "GET")) fail(at, "expected GET or POST");
+    if (!paths.length || paths.some(s => !/^\/[a-zA-Z0-9_./:~-]*$/.test(s) || s.includes("//") || /(^|\/)\.{1,2}(\/|$)/.test(s))) fail(at, "invalid path prefix");
+    if (!isObject(p.headers)) return fail(at, "expected headers");
+    const headers = new Set<string>();
+    for (const [name, value] of Object.entries(p.headers)) {
+      const lower = name.toLowerCase();
+      if (!/^[a-z][a-z0-9-]{0,63}$/.test(lower) || headers.has(lower) ||
+          /^(cookie2?|host|connection|keep-alive|te|trailer|transfer-encoding|upgrade|expect|accept(-encoding)?|content-.*|proxy-.*)$/.test(lower)) fail(at, "refused header");
+      headers.add(lower);
+      const template = typeof value === "string" && /^[\x20-\x7e]*$/.test(value) && /^[^{}]*(?:\{secret:([^{}]+)\}[^{}]*)?$/.exec(value);
+      if (!template || (template[1] && !names.has(template[1]))) fail(at, "invalid header template");
+    }
+  });
 }
 
 function allowKeys(value: Json, at: string, keys: string[], fail: (path: string, message: string) => void) {

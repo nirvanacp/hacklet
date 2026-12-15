@@ -29,6 +29,7 @@ export type { Website, WebsiteState } from "./client/presentation.js";
 export type { Services } from "./client/services.js";
 export type { Notifications } from "./client/notifications.js";
 export { previewUrl } from "./client/actions.js";
+export type { Secrets, Binding } from "./client/secrets.js";
 export type { Downloads, Files, Links, PickedFile } from "./client/actions.js";
 export type { SavedState } from "./client/state.js";
 export { HackletError, ServiceError, serviceMessage } from "./types.js";
