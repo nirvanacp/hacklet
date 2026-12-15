@@ -67,6 +67,12 @@ export async function optionalRequest<T>(
   }
 }
 
+// The wire acknowledgement is an empty object. Expose only the unavailable sentinel.
+export async function optionalVoid(session: Session, method: Method, params: unknown): Promise<void | Unavailable> {
+  const result = await optionalRequest<Record<string, never>>(session, method, params);
+  if (result?.ok === false) return { ok: false, reason: "unavailable" };
+}
+
 interface Pending {
   resolve(value: unknown): void;
   reject(error: HackletError): void;
@@ -327,17 +333,17 @@ function createHacklet(session: Session): Hacklet {
     outbound: createOutbound(session),
     media: {
       save: input => optionalRequest<{ saveId: number }>(session, "media.save", input, USER_ACTION_DEADLINE_MS),
-      cancel: input => optionalRequest<void>(session, "media.cancel", input),
+      cancel: input => optionalVoid(session, "media.cancel", input),
       onProgress: fn => session.on("media.progress", fn),
       onSaved: fn => session.on("media.saved", fn),
       onFailed: fn => session.on("media.failed", fn),
     },
     haptics: {
       tick(input) {
-        void optionalRequest<void>(session, "haptics.tick", input).catch(() => {});
+        void optionalVoid(session, "haptics.tick", input).catch(() => {});
       },
     },
-    shell: { setBars: input => optionalRequest<void>(session, "shell.setBars", input) },
+    shell: { setBars: input => optionalVoid(session, "shell.setBars", input) },
     browser: { open: input => optionalRequest<{ opened: true }>(session, "browser.open", input, USER_ACTION_DEADLINE_MS) },
     secrets: createSecrets(session),
     appletId,

@@ -1,5 +1,5 @@
 import { USER_ACTION_DEADLINE_MS, type DownloadSave, type FileHandle, type FilesPick, type FilesPicked, type ShareInput } from "hacklet/contracts";
-import { optionalRequest, type Unavailable } from "./session.js";
+import { optionalRequest, optionalVoid, type Unavailable } from "./session.js";
 import type { Session } from "./session.js";
 
 /** Where the applet UI shows picked files, for an `<img>` or `<video>` source: on its own origin. */
@@ -60,8 +60,8 @@ export function createUserActions(session: Session): UserActions {
   return {
     files: {
       begin: input => optionalRequest<{ transferId: number }>(session, "files.begin", input),
-      chunk: input => optionalRequest<void>(session, "files.chunk", input),
-      cancel: input => optionalRequest<void>(session, "files.cancel", input),
+      chunk: input => optionalVoid(session, "files.chunk", input),
+      cancel: input => optionalVoid(session, "files.cancel", input),
       save: input => optionalRequest<{ saved: boolean }>(session, "files.save", input, USER_ACTION_DEADLINE_MS),
       share: input => optionalRequest<{ opened: true }>(session, "files.share", input, USER_ACTION_DEADLINE_MS),
       async pick(options = {}) {
