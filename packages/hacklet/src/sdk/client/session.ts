@@ -188,6 +188,13 @@ export interface Hacklet {
   readonly revision: number;
   readonly manifest: Manifest;
   readonly outbound: ReturnType<typeof createOutbound>;
+  readonly media: {
+    save(input: { url: string; kind: "image" | "video"; name: string }): Promise<{ saveId: number } | Unavailable>;
+    cancel(input: { saveId: number }): Promise<void | Unavailable>;
+    onProgress(fn: (event: { saveId: number; received: number; total?: number }) => void): () => void;
+    onSaved(fn: (event: { saveId: number }) => void): () => void;
+    onFailed(fn: (event: { saveId: number; reason: "network" | "cancelled" | "type" | "too-large" | "storage" | "http" }) => void): () => void;
+  };
   readonly browser: { open(input: { url: string }): Promise<{ opened: true } | Unavailable> };
   readonly secrets: import("./secrets.js").Secrets;
   readonly limits: Limits;
@@ -316,6 +323,13 @@ function createHacklet(session: Session): Hacklet {
   let activeSent: string | null | undefined;
   return {
     outbound: createOutbound(session),
+    media: {
+      save: input => optionalRequest<{ saveId: number }>(session, "media.save", input, USER_ACTION_DEADLINE_MS),
+      cancel: input => optionalRequest<void>(session, "media.cancel", input),
+      onProgress: fn => session.on("media.progress", fn),
+      onSaved: fn => session.on("media.saved", fn),
+      onFailed: fn => session.on("media.failed", fn),
+    },
     browser: { open: input => optionalRequest<{ opened: true }>(session, "browser.open", input, USER_ACTION_DEADLINE_MS) },
     secrets: createSecrets(session),
     appletId,

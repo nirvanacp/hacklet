@@ -176,12 +176,14 @@ export type ForegroundMethod =
   | "outbound.confirmOrigin" | "outbound.request" | "outbound.cancel"
   | "browser.open"
   | "files.begin" | "files.chunk" | "files.cancel" | "files.save" | "files.share"
+  | "media.save" | "media.cancel"
   | "files.pick" | "files.release" | "downloads.save" | "share.open" | "links.openExternal" | "notifications.enable"
   | "debug.log";
 export type ContextMethod = "page.result" | "page.progress" | "page.emit" | "page.input" | "page.files" | "page.share" | "debug.log";
 export type Method = ForegroundMethod | ContextMethod;
 
 export type ForegroundEventName =
+  | "media.progress" | "media.saved" | "media.failed"
   | "outbound.chunk" | "outbound.done" | "outbound.error"
   | "resumed" | "suspended" | "storage.changed"
   | "context.navigated" | "context.started" | "context.gone" | "context.discarded"

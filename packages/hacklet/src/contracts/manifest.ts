@@ -51,6 +51,7 @@ export interface SourceManifest {
 }
 
 export interface Capabilities {
+  mediaSave?: { origins: string[] };
   storage?: boolean;
   services?: { id: string; config: string }[];
   notifications?: NotificationCapability;
@@ -187,7 +188,7 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
 
   if (!isObject(json.capabilities)) fail("/capabilities", "must be an object");
   else {
-    allowKeys(json.capabilities, "/capabilities", ["storage", "services", "notifications", "secrets", "outbound"], fail);
+    allowKeys(json.capabilities, "/capabilities", ["storage", "services", "notifications", "secrets", "outbound", "mediaSave"], fail);
     if (json.capabilities.storage !== undefined && typeof json.capabilities.storage !== "boolean") fail("/capabilities/storage", "must be a boolean");
     const services = json.capabilities.services;
     if (services !== undefined) {
@@ -199,6 +200,17 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
         if (typeof service.id !== "string" || !ID.test(service.id)) fail(`${at}/id`, "must match [a-z0-9-]+, at most 64 characters");
         filePath(service.config, `${at}/config`, exists, fail);
       });
+    }
+    const media = json.capabilities.mediaSave;
+    if (media !== undefined) {
+      const at = "/capabilities/mediaSave";
+      if (!isObject(media)) fail(at, "expected an object");
+      else {
+        allowKeys(media, at, ["origins"], fail);
+        const hosts = stringArray(media.origins, at + "/origins", fail);
+        if (!hosts.length || hosts.length > 8 || new Set(hosts).size !== hosts.length ||
+            hosts.some(s => !isOrigin(s) || new URL(s).port === "0" || new URL(s).hostname.endsWith("."))) fail(at, "expected 1 to 8 distinct HTTPS origins");
+      }
     }
     providers(json.capabilities, origins, fail);
     if (json.capabilities.notifications !== undefined) notifications(json.capabilities.notifications, services, fail);
