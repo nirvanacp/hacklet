@@ -99,6 +99,8 @@ These check the [native feel](native-feel.md) bar. Fast flashes last one or two 
 
 ## Writes
 
+When a flow can submit without a separate review, an agent must stop at the opening screen. Never choose a category or advance a step on a live account. A button labelled “Next” can submit an irreversible report immediately. Close the flow without making a selection. Verify later steps on an isolated synthetic page and label any potentially final action in the applet with its actual effect, such as “Submit report”.
+
 After changing a write or anything it waits on, repeat a live write of each affected kind on the final revision on the authorized phone. Record the revision, confirmation time, result and cleanup. Verify a refusal and recovery after restart. If permission, a safe target or the phone is missing, mark live verification blocked. Earlier revisions and synthetic checks are separate evidence.
 
 A write acts on the person's account, so it is verified at three levels, each with its own device and account. Never tap a like, follow, post or any other action control to check a write, except at the level that allows it.
