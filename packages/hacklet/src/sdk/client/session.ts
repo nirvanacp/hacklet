@@ -3,6 +3,7 @@ import { createOutbound } from "./outbound.js";
 import { createActions } from "./receipts.js";
 import {
   COMPAT,
+  USER_ACTION_DEADLINE_MS,
   type Bound,
   type Compat,
   type ContextBound,
@@ -187,6 +188,7 @@ export interface Hacklet {
   readonly revision: number;
   readonly manifest: Manifest;
   readonly outbound: ReturnType<typeof createOutbound>;
+  readonly browser: { open(input: { url: string }): Promise<{ opened: true } | Unavailable> };
   readonly secrets: import("./secrets.js").Secrets;
   readonly limits: Limits;
   readonly compat: Compat;
@@ -314,6 +316,7 @@ function createHacklet(session: Session): Hacklet {
   let activeSent: string | null | undefined;
   return {
     outbound: createOutbound(session),
+    browser: { open: input => optionalRequest<{ opened: true }>(session, "browser.open", input, USER_ACTION_DEADLINE_MS) },
     secrets: createSecrets(session),
     appletId,
     revision,

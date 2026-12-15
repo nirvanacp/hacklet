@@ -605,3 +605,7 @@ A page module can require `allowCommand(document, name, args)` to return true be
 ## Optional foreground capabilities
 
 Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` default to false, including when absent. These flags are reserved pending device verification. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
+
+### Outside links
+
+When `limits.browser` is true, call `hacklet.browser.open({url})` once from a tap. Only HTTPS outside the declared site origins is valid. Invalid URLs reject with `INVALID_ARGUMENT` and a missing tap with `USER_ACTION_REQUIRED`. The default browser opens a Custom Tab or its own window and uses its own sign-in. Expect `{opened:true}` or `{ok:false,reason:"unavailable"}`. Offer Copy or Share if no browser is available.
