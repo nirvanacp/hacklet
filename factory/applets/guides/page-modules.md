@@ -258,6 +258,8 @@ Return `null` for a fact the page does not show. An account reader returns `fals
 
 ## Locators
 
+Choose language-independent evidence for state and actions, such as stable attributes, semantic roles, canonical paths and structured response fields. Translated button labels, date words and sentences can change with locale. Verify a second locale and treat ambiguous evidence as unavailable.
+
 A locator says which element an operation acts on. It is plain JSON, resolved when the operation runs, so it stays valid when the website re-renders the element. The helpers come from `hacklet/sdk`:
 
 | Helper | Locator | Finds |

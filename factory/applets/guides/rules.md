@@ -12,6 +12,8 @@ Read the latest request, local instructions, `.specs/current.md`, relevant decis
 
 ## Requirements
 
+Check each declared route against the screen registry. Fail the check if a destination has no implementation. Show a menu entry only when it opens a working screen or performs an available action. A placeholder or a generic unavailable screen does not count.
+
 | ID | Obligation | Owner |
 | --- | --- | --- |
 | requirement-compatibility | The manifest schema, SDK and tools match the host's compatibility values; public imports only (`hacklet/sdk`, `/page`, `/data`, `/router`, `/react`, `/gestures`) | [SDK reference](sdk-reference.md) |

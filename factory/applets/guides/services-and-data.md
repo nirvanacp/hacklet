@@ -145,6 +145,8 @@ const timeline = derived(scheduler, () => timelineFeed.getSnapshot().items.map(p
 
 ### Overlays
 
+Patch changed fields in every loaded placement by item key. Preserve pagination, unrelated fields and the current scroll anchor. Do not reload page one to reflect a mutation.
+
 The entity table is also where a write shows at once. Keep an overlay per id, in the data layer beside the table, over the stored record; the write queue sets and settles it ([interactions](interactions.md#writes)).
 
 - A write sets the overlay at once (`liked: true`). Every row that shows the record draws it, with counts moved by one from the stored state.
@@ -293,6 +295,8 @@ Give each service a fixed port that no other applet in the same workspace uses, 
 
 ## Account changes
 
+Use a single canonical account key for every store, queue, cache and recovery record. Resolve aliases from verified evidence before opening a partition. A mutable handle or display name cannot safely substitute for a stable account ID.
+
 An account change invalidates pending actions and derived rows. Keep local drafts separate by verified owner. Preserve data of unknown ownership without displaying it under the next account. Retire pages that can republish the previous account’s rows with [forget](sdk-reference.md).
 
 ### Native secret entry
@@ -300,6 +304,8 @@ An account change invalidates pending actions and derived rows. Keep local draft
 Wait for `limits.secrets`. Declare `capabilities.secrets: { names: ["key"] }` with up to 16 unique names matching `[a-z][a-z0-9-]{0,31}`. A provider header must reference the name. Pass `{name, account, outbound}` to `hacklet.secrets.has` for `{present}` or `.delete` for `{deleted}`. Use the verified account partition, 1–64 ASCII letters, digits, underscores or hyphens. Call `hacklet.secrets.set` with that binding from a fresh tap, adding `origin` only for a custom provider. Native entry returns `{status: "saved" | "cancelled"}`. There is no read operation. Delete explicitly on account erase. Cache eviction preserves keys. Invalid bindings, unknown providers and storage errors reject with `INVALID_ARGUMENT`, `CONFIGURATION_REQUIRED` and `STORAGE_FAILURE` respectively.
 
 ### Provider requests
+
+Declare the narrowest outbound paths for each service. Where declarations match prefixes, enforce exact method and path pairs in the sender as well. Reject unexpected suffixes and sibling endpoints before sending data.
 
 Wait for `limits.outbound`. Declare `capabilities.outbound: [{id:"provider", label:"Provider", origin:"https://api.example.org", methods:["POST"], paths:["/v1/"], headers:{Authorization:"Bearer {secret:key}"}, stream:true}]`. IDs follow secret naming rules. Use one declared placeholder per header at most. The provider receives the key, so choose one you trust. Replace origin with `userOrigin:true` for custom destinations. Confirm them through native key entry or, without keys, `hacklet.outbound.confirmOrigin({id, account, origin})` on a tap.
 

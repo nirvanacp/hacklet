@@ -33,6 +33,10 @@ A user decision owns one submission. A reversible toggle can show an immediate p
 
 ### The write queue
 
+Before dispatch, persist the owner, target, intended change and attempt ID. If that fails, stop and explain why. A restarted app must list every unresolved attempt for a read-only check. Give each tap a visible outcome on its row or form. Show the confirmed state, explain a refusal and offer a fresh tap, or mark the outcome unknown and link to recovery. Keep this feedback when a toast expires.
+
+When serializing work with promises, return the individual result to its caller and recover the queue tail on rejection. Verify that a failed first job cannot prevent the second from running or cause the first to run twice.
+
 Declare `capabilities.storage: true`. Check [action support](sdk-reference.md#receipts-and-gestures) before enabling a control. Keep only identifiers in the journal. The following adapter takes a captured account epoch, a target and an evidence reader. Its `run` invokes the command once and reads the result for the same submission.
 
 ```ts

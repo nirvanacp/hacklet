@@ -223,6 +223,8 @@ The shell's menu offers Open Hacklet, Reload applet, View website, Service conne
 
 ## Back
 
+Keep the start screen reachable before Android Back can leave during ordinary in-app navigation. Replacing a root tab can remove the only history entry. Handle Back there explicitly and check the system gesture as well as the toolbar arrow. Keep nested overlay handlers in a stack. Each consumes only its own dismissal and unregisters on close so the previous handler resumes.
+
 Test the actual entry history. A redirect to login can leave a protected URL directly underneath it. Provide a signed-out destination for Done and let Back leave at the root. Replaying the protected URL would reopen login. Keep authentication itself on the website.
 
 Android Back reaches the UI through `hacklet.onBack(handler)`. The newest handler runs first, and returning `true` means it handled Back; when none does, Android Back leaves the applet. The router registers one and handles Back in this order, and `useRouter().back()` follows the same order:

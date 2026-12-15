@@ -239,6 +239,8 @@ Give one surface ownership of a pointer at a time. Use browser scrolling, scroll
 
 ## Content and layout
 
+Use one row component and field contract for each kind of item across feeds, results, saved items and detail lists. Check that each adapter supplies the same available metadata, counts and images. Render prose and its links in one inline run. Test a leading mention, adjacent punctuation and a link wrapping across lines. Keep headers and tab strips mounted when replacing tab content.
+
 - **Reserve space for everything that loads:** `width` and `height` or `aspect-ratio` on images and media, fixed avatar sizes, skeleton rows of the real row height. Nothing below moves when content arrives ([lists and images](performance.md#lists-and-images)).
 - Images fade in when they load and fall back to a neutral shape or initials when they fail.
 - Show counts in the product's format (1.2K) and dates as the product does (relative for recent ones). An unknown count stays hidden, never 0.
