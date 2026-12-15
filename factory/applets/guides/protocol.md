@@ -709,7 +709,7 @@ For `lookup`, use the same scope and key with submission "lookup", sequence 1 an
 
 ## Optional foreground capabilities
 
-Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` default to false, including when absent. Until a capability passes device verification, its flag stays false and the host rejects its methods with `UNKNOWN_METHOD`. A debuggable host allows those calls for device checks while still reporting false. The usual role and argument checks apply. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
+Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` must be treated as false when absent. The current host enables `secrets`, `mediaSave` and `fileTransfer`. The other five flags remain false. Until a capability passes device verification, its flag stays false and the host rejects its methods with `UNKNOWN_METHOD`. A debuggable host allows those calls for device checks while still reporting false. The usual role and argument checks apply. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
 
 ### Native secret entry
 

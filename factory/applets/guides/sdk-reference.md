@@ -551,7 +551,7 @@ React exports `tap(open, prepare?, wakeOnPress?, endWake?)` and `usePullGesture(
 
 ## Optional foreground capabilities
 
-Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` default to false, including when absent. These flags are reserved pending device verification. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
+Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` must be treated as false when absent. The current host enables `secrets`, `mediaSave` and `fileTransfer`. The other five flags remain false. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
 
 ### Native secret entry
 
@@ -580,6 +580,10 @@ From a fresh tap call either `files.save({transferId})` for the system picker an
 On Android 10 or newer check `limits.mediaSave` and declare `capabilities.mediaSave: {origins:["https://media.example.org"]}` with up to eight distinct HTTPS origins. Verify that the selected URL works without credentials. Subscribe with `hacklet.media.onProgress`, `.onSaved` and `.onFailed` before calling `hacklet.media.save({url,kind,name})` from a tap. One image (JPEG, PNG, GIF, WebP up to 32 MiB) or video (MP4 up to 512 MiB) per tap. Use kind `image` or `video`. Undeclared origins reject with `ORIGIN_NOT_DECLARED`.
 
 Match the returned `{saveId}` to `media.progress {saveId,received,total?}`, then `media.saved {saveId}` or `media.failed {saveId,reason}`. Reasons include network, http, type, too-large, storage, cancelled and timeout. A read times out after 60 seconds without bytes. Cancel via `hacklet.media.cancel({saveId})`. Only saved confirms publication. The older Downloads action confirms a start only.
+
+### Clipboard
+
+On the Android 11 phone used for verification, a tap calling `navigator.clipboard.writeText(text)` in the applet UI succeeded and Android Paste returned the same text. Use feature detection and handle rejection with a Share option. There is no Hacklet clipboard method. The reserved `limits.clipboard` flag does not describe the web API.
 
 ### Haptic feedback
 
