@@ -195,6 +195,8 @@ const result = await hn.click(vote, { until: { target: vote, state: "hidden" } }
 
 ### Confirm by the response
 
+When the site returns a generic acknowledgement, an [opt-in request body](page-modules.md#responses-as-a-source) can identify the target. Match the operation, owner, target and intended change, check the response for errors and verify the inverse control. If `typeof response.requestBody !== "string"`, require independent evidence such as a fresh read of the target. Leave uncertain attempts unresolved and never resend them.
+
 For a write, the strongest evidence is the site's own response. The page module taps the write's URL and keeps the answer; the command's `until` waits for it ([the page module command](#the-page-module-command)). A failed response makes the write `failed`; no response within the deadline makes it `unknown`.
 
 ### `expect`

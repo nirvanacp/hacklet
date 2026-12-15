@@ -68,6 +68,8 @@ A user may turn a skeleton into a spinner or reduce screen motion; the accessibl
 
 ## Session projection
 
+Request bodies stay inside the page module. Never log, persist, forward or publish them. Never request bodies on sign-in, passcode or payment routes. The engine omits bodies when the document has a password, one-time code or card field.
+
 Choose the owner before the source. A public story and the viewer’s vote have different lifetimes even when they appear in the same row. Keep account fields in memory and discard them at an account boundary. The page provides evidence, the framework-free data layer reconciles it, and the screen owns only presentation state. Use [feed updates](services-and-data.md#feed-stores) for identity and coverage and [writes](interactions.md#writes) for recovery.
 
 - Each context is a live website session the user could also see directly. The page module (`build.page`) copies the responses the site's own page receives and parses the documents it loads, normalizes them into records and publishes them as feeds; the data layer holds them in feed stores, and the UI renders them ([page modules](page-modules.md#the-data-path)). Pages without a route, sign-in, and pages the person asked to see show as the website itself.

@@ -247,7 +247,7 @@ function jsonBytes(value: unknown): number | null {
 
 /** The page's own network, as the engine's bridge offers it (`window.__hackletNet`). */
 interface NativeNet {
-  tap(patterns: string[], handler: (response: unknown) => void): () => void;
+  tap(patterns: string[], handler: (response: unknown) => void, options?: { requestBody?: boolean }): () => void;
   block(rule: { types: string[]; urls: string[] }): void;
 }
 
@@ -258,20 +258,21 @@ export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
   if (!native) return { supported: false, tap: () => () => {}, block() {} };
   return {
     supported: true,
-    tap(patterns, handler) {
+    tap(patterns, handler, options) {
+      const requestBody = options?.requestBody === true;
       if (!Array.isArray(patterns) || patterns.some(pattern => typeof pattern !== "string" || pattern === "")) {
         throw new Error("net.tap takes an array of non-empty strings");
       }
       if (typeof handler !== "function") throw new Error("net.tap takes a handler function");
       return native.tap([...patterns], raw => {
-        const response = toResponse(raw);
+        const response = toResponse(raw, requestBody);
         if (!response) return;
         try {
           handler(response);
         } catch (error) {
           console.error("Hacklet: a net.tap handler failed", error);
         }
-      });
+      }, { requestBody });
     },
     block(rule: BlockRule | string[]) {
       const { types = [], urls = [] } = Array.isArray(rule) ? { types: rule } : ((rule ?? {}) as BlockRule);
@@ -283,7 +284,7 @@ export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
 }
 
 /** A delivered response, checked; null (with a debug line) when it is malformed or too large. */
-function toResponse(raw: unknown): NetResponse | null {
+function toResponse(raw: unknown, requested: boolean): NetResponse | null {
   const value = raw as Partial<NetResponse> | null;
   if (!value || typeof value.url !== "string" || typeof value.body !== "string" || typeof value.status !== "number") return null;
   // UTF-8 takes at least one byte per UTF-16 unit and at most three.
@@ -291,5 +292,7 @@ function toResponse(raw: unknown): NetResponse | null {
     if (debug.on) debug.add("net.drop", { bytes: value.body.length, max: NET_BODY_MAX });
     return null;
   }
-  return { url: value.url, method: typeof value.method === "string" ? value.method : "GET", status: value.status, body: value.body };
+  const request = requested && typeof value.requestBody === "string" && value.requestBody.length <= 65536 &&
+    encoder.encode(value.requestBody).length <= 65536 ? { requestBody: value.requestBody } : {};
+  return { ...request, url: value.url, method: typeof value.method === "string" ? value.method : "GET", status: value.status, body: value.body };
 }

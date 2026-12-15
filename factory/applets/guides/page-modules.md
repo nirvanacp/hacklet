@@ -155,6 +155,8 @@ page.net.tap(["/api/thread"], response => {
 
 ## Responses as a source
 
+For a mutation whose response omits the target, use `page.net.tap(patterns, handler, { requestBody: true })`. Only that tap receives the optional `requestBody` string. The engine omits it for protected documents, redirects, unreadable bodies and requests over 64 KiB. Older engines omit it too. Match narrow operation paths and extract only the fields needed to verify the target.
+
 Most modern websites load their records with their own `fetch` or `XMLHttpRequest` calls. Tap them.
 
 - **Take a census first.** Open the site on a debuggable Hacklet build, inspect its page from Chrome's remote inspector (`chrome://inspect`) on WebView or desktop Firefox's `about:debugging` on GeckoView, use the site as a person would, and list each request, its URL pattern and its response shape. The census decides the feeds.
