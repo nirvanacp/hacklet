@@ -56,7 +56,6 @@ jobs:
     env:
       APPLET_ID: ${{ matrix.applet.appletId }}
       APPLET_PATH: ${{ matrix.applet.path }}
-      SERVELETS: ${{ inputs.servelets-repository }}
     steps:
       - name: Require a published release
         if: ${{ !matrix.applet.tools }}
@@ -99,4 +98,5 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Rebuild and compare
         working-directory: source
-        run: npx hacklet applet ci verify --source . --path "$APPLET_PATH" ${SERVELETS:+--servelets ../servelets}
+        # Both source/<applet>/servelets and the shared checkout are ancestor roots.
+        run: npx hacklet applet ci verify --source . --path "$APPLET_PATH"

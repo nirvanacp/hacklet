@@ -31,7 +31,7 @@ A release is rebuilt from the applet repository alone: its committed sources and
 
 `publish`, `publish --verify` and `release` refuse tools or an SDK that are not installed packages, such as a linked or workspace copy, because the record could not name a published version. `publish` and `release` also refuse a missing, untracked or changed `package-lock.json`.
 
-Run these from the applet directory unless noted. Pass `--servelets <directory>` to `publish` and `release` when an applet has a local service whose servelet is not in a `servelets/` directory of an ancestor.
+Run these from the applet directory unless noted. For each id, the tools use the first matching directory under the applet's own `servelets/`, then each `--servelets <directory>` in argument order, then each `HACKLET_SERVELETS_DIR` entry (separated by `:` on Unix or `;` on Windows), then each ancestor's `servelets/` from nearest to farthest.
 
 1. Raise the version: `npm version <patch|minor|major> --no-git-tag-version`. Use a prerelease such as `npm version prerelease --preid beta --no-git-tag-version` for a test release.
 2. Write the published build: `npx hacklet applet publish .`. It runs `check`, refuses a version that is not semver or a dependency range that is not an exact version, then builds a release bundle and writes both files into `published/`.

@@ -18,9 +18,10 @@ function parse(args, permitted) {
   for (let i = 0; i < args.length; i++) {
     if (!args[i].startsWith('--')) { positional.push(args[i]); continue; }
     const name = args[i].slice(2);
-    if (!permitted.includes(name) || Object.hasOwn(options, name)) throw new UsageError(`Unknown or duplicate option --${name}`);
+    if (!permitted.includes(name) || (name !== 'servelets' && Object.hasOwn(options, name))) throw new UsageError(`Unknown or duplicate option --${name}`);
     if (FLAGS.includes(name)) options[name] = true;
     else if (!args[i + 1] || args[i + 1].startsWith('--')) throw new UsageError(`Missing --${name} value`);
+    else if (name === 'servelets') (options.servelets ??= []).push(args[++i]);
     else options[name] = args[++i];
   }
   return { positional, options };
@@ -77,8 +78,9 @@ applet.json, and when the page script is over
 build in dist/.
 A local service ({ "runtime": "local", "servelet": "<id>" }) names a servelet: check runs
 hacklet servelet check on it and build adds servelets/<serviceId>/servelet.wasm and servelet.json
-to the bundle. Servelets are looked up in --servelets, then $HACKLET_SERVELETS_DIR, then the
-servelets/ directory of the nearest ancestor. service start|status|stop has nothing to do for
+to the bundle. For each id, search the applet's servelets/, repeated --servelets directories
+in order, $HACKLET_SERVELETS_DIR entries (: separated, ; on Windows), then each ancestor's
+servelets/ from nearest to farthest. service start|status|stop has nothing to do for
 local services.
 publish, release and their rebuilds run only from tools and an SDK installed with npm: run
 npm ci in the applet repository and use npx hacklet applet. publish and release also need a
