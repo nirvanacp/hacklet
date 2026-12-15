@@ -601,3 +601,7 @@ A row whose video record carries a file the applet can play has three tap target
 Check the current account and exact connected target again inside a command sequence’s synchronous `guard(element, completed)`. A guard runs after asynchronous target preparation and before each effect. Treat a lost result after a possible effect as unknown. Use [action records](protocol.md#action-records) for recovery.
 
 A page module can require `allowCommand(document, name, args)` to return true before the agent calls a command. Check the verified owner and required arguments here, including for commands that can report an already satisfied state. Keep the per-step guard as well because target lookup may yield.
+
+## Optional foreground capabilities
+
+Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` default to false, including when absent. These flags are reserved pending device verification. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.

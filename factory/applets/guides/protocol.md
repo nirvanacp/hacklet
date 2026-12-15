@@ -706,3 +706,7 @@ The foreground can use `action.record` with `features.actionJournal`. Send `scop
 `begin` returns a string id, state and boolean execute. Only execute on a fresh true grant. For a journaled invoke pass its submission as `args.receipt`. Await the first progress response before running a step. The host consumes the live foreground grant at that boundary. Retirement or suspension invalidates executable ownership. Recheck the account and target in the page. Send the same decision with `confirm`, `reject` or `unknown`. A lost reply never authorizes a retry. The host serializes journal transitions. The foreground still runs the page command.
 
 For `lookup`, use the same scope and key with submission "lookup", sequence 1 and desired false. Each unconsumed receipt returns id, state, submission, sequence and desired. A new foreground sees abandoned dispatches as unknown. Reconcile the exact receipt and send `consume` for its original decision after handling it. Never consume a dispatching record. The SDK contracts define these JSON shapes independently of React.
+
+## Optional foreground capabilities
+
+Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` default to false, including when absent. These flags are reserved pending device verification. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.

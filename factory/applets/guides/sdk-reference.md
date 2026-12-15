@@ -548,3 +548,7 @@ On hosts with `features.actionJournal` and declared storage, `hacklet.actions.pe
 The page export `readBatch(read, intervalMs = 100, maxDelayMs = 120)` exposes `schedule()`, `now()` (flush pending work) and `cancel()`. The interval can be a function. A feed store’s `subscribers` counts active listener subscriptions where available.
 
 React exports `tap(open, prepare?, wakeOnPress?, endWake?)` and `usePullGesture(busy, draw, refresh)` from `hacklet/sdk/react`. Import `pager` from `hacklet/sdk/gestures` for equal-width browser snap pages. Pass the scroll element, initial zero-based page and settled callback. Use `go(index)` from accessible buttons. Call `dispose()` on teardown.
+
+## Optional foreground capabilities
+
+Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` default to false, including when absent. These flags are reserved pending device verification. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.

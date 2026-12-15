@@ -48,6 +48,22 @@ export interface Session {
   on(name: string, handler: (data: any) => void): () => void;
 }
 
+export type Unavailable = { ok: false; reason: "unavailable" };
+
+/** A host can lack an optional method even after accepting the manifest. */
+export async function optionalRequest<T>(
+  session: Session, method: Method, params: unknown, timeoutMs?: number,
+): Promise<T | Unavailable> {
+  try {
+    return await session.request<T>(method, params, { timeoutMs });
+  } catch (error) {
+    if (error instanceof HackletError && error.code === "UNKNOWN_METHOD") {
+      return { ok: false, reason: "unavailable" };
+    }
+    throw error;
+  }
+}
+
 interface Pending {
   resolve(value: unknown): void;
   reject(error: HackletError): void;
@@ -130,6 +146,17 @@ export function openSession(transport: Transport, url: string): Promise<Session>
       if (message?.type === "bound") {
         if (bound) return;
         bound = message as Bound;
+        bound.limits = {
+          secrets: false,
+          outbound: false,
+          mediaSave: false,
+          fileTransfer: false,
+          clipboard: false,
+          haptics: false,
+          bars: false,
+          browser: false,
+          ...bound.limits,
+        };
         resolveBound(session);
         return;
       }

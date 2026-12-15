@@ -53,6 +53,14 @@ export interface Limits {
    * only for a foreground whose hello declared `client.discard`. Absent in an older Hacklet.
    */
   discard?: boolean;
+  secrets?: boolean;
+  outbound?: boolean;
+  mediaSave?: boolean;
+  fileTransfer?: boolean;
+  clipboard?: boolean;
+  haptics?: boolean;
+  bars?: boolean;
+  browser?: boolean;
 }
 
 /**
