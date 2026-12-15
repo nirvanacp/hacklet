@@ -63,12 +63,12 @@ export function inspectModule(bytes) {
  * Builds a servelet to `<directory>/dist/servelet.wasm`. The workspace file `dist/go.work` adds the
  * Hacklet Go library, so the servelet's `go.mod` names only its own requirements.
  */
-export async function buildServelet(target) {
+export async function buildServelet(target, output) {
   const directory = path.resolve(target);
   const declaration = await readServelet(directory);
   const goVersion = requireGoVersion(directory);
   const modules = await requirements(directory);
-  const out = path.join(directory, 'dist');
+  const out = output ?? path.join(directory, 'dist');
   await mkdir(out, { recursive: true });
   const work = path.join(out, 'go.work');
   await writeFile(work, `go ${MIN_GO.join('.')}\n\nuse (\n\t${JSON.stringify(directory)}\n\t${JSON.stringify(GO_LIBRARY)}\n)\n`);

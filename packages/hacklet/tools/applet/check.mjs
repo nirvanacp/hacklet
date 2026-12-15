@@ -531,7 +531,7 @@ export function uiWarnings(files) {
  * notification polling needs an address, so it cannot name a local service. Returns the servelet
  * check results by service id.
  */
-async function checkLocalServices(manifest, services) {
+async function checkLocalServices(base, manifest, services) {
   const local = services.filter(service => service.runtime === 'local');
   const polled = manifest.capabilities.notifications?.service;
   if (polled !== undefined && local.some(service => service.serviceId === polled)) {
@@ -539,7 +539,10 @@ async function checkLocalServices(manifest, services) {
   }
   const results = [];
   for (const service of local) {
-    try { results.push({ serviceId: service.serviceId, ...await checkServelet(service.directory) }); }
+    // A shared checkout may be read-only or in use by another applet.
+    const output = path.dirname(service.directory) === path.join(base, 'servelets')
+      ? undefined : path.join(base, 'node_modules', '.cache', 'hacklet', service.serviceId);
+    try { results.push({ serviceId: service.serviceId, ...await checkServelet(service.directory, output) }); }
     catch (error) { throw toolError(error.code ?? 'SERVELET_FAILED', `Servelet ${service.servelet} (service ${service.serviceId}): ${error.message}`); }
   }
   return results;
@@ -577,6 +580,6 @@ export async function checkApplet(directory, { servelets, lastBuild = true } = {
   const page = await bundlePageScript(base, config.page);
   warnings.push(...sizeWarnings({ page }));
   if (lastBuild) warnings.push(...sizeWarnings({ foreground: await lastBuildForeground(base), from: ' of the last build in dist/' }));
-  const local = await checkLocalServices(manifest, applet.services);
+  const local = await checkLocalServices(base, manifest, applet.services);
   return { ...applet, module, warnings, local, compat: { applet: compat.applet, tools: TOOLS_TABLE } };
 }
