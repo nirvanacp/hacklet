@@ -155,7 +155,7 @@ page.net.tap(["/api/thread"], response => {
 
 ## Responses as a source
 
-For a mutation whose response omits the target, use `page.net.tap(patterns, handler, { requestBody: true })`. Only that tap receives the optional `requestBody` string. The engine omits it for protected documents, redirects, unreadable bodies and requests over 64 KiB. Older engines omit it too. Match narrow operation paths and extract only the fields needed to verify the target.
+For a mutation whose response omits the target, use `page.net.tap(patterns, handler, { requestBody: true })`. Only that tap receives the optional `requestBody` string. The engine omits it for protected documents, redirects, unreadable bodies and requests over 64 KiB. Older engines omit it too. The privacy boundary is the opt-in tap pattern together with the engine’s request-path deny list. It excludes sign-in, onboarding, account, authentication, recovery, verification and payment paths even without visible inputs. The top document’s protected-field check is a second guard. Generic endpoints can carry sensitive operations, so match narrow operation paths and extract only the fields needed to verify the target. Never log or publish a request body. Compare optional `sentAt` (epoch milliseconds at request start) with the activation time to exclude late replies. Missing timing cannot prove correlation.
 
 Most modern websites load their records with their own `fetch` or `XMLHttpRequest` calls. Tap them.
 

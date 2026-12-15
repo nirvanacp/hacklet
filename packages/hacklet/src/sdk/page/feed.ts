@@ -294,5 +294,6 @@ function toResponse(raw: unknown, requested: boolean): NetResponse | null {
   }
   const request = requested && typeof value.requestBody === "string" && value.requestBody.length <= 65536 &&
     encoder.encode(value.requestBody).length <= 65536 ? { requestBody: value.requestBody } : {};
-  return { ...request, url: value.url, method: typeof value.method === "string" ? value.method : "GET", status: value.status, body: value.body };
+  const timing = Number.isFinite(value.sentAt) ? { sentAt: value.sentAt } : {};
+  return { ...request, ...timing, url: value.url, method: typeof value.method === "string" ? value.method : "GET", status: value.status, body: value.body };
 }

@@ -150,6 +150,8 @@ export interface BlockRule {
 export interface NetResponse {
   /** Opt-in target evidence. Never log or publish the request. */
   requestBody?: string;
+  /** Wall-clock milliseconds at send, when available on this engine. */
+  sentAt?: number;
   url: string;
   method: string;
   status: number;
