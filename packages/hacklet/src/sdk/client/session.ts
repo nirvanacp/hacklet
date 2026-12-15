@@ -193,7 +193,7 @@ export interface Hacklet {
     cancel(input: { saveId: number }): Promise<void | Unavailable>;
     onProgress(fn: (event: { saveId: number; received: number; total?: number }) => void): () => void;
     onSaved(fn: (event: { saveId: number }) => void): () => void;
-    onFailed(fn: (event: { saveId: number; reason: "network" | "cancelled" | "type" | "too-large" | "storage" | "http" }) => void): () => void;
+    onFailed(fn: (event: { saveId: number; reason: "network" | "timeout" | "cancelled" | "type" | "too-large" | "storage" | "http" }) => void): () => void;
   };
   readonly haptics: { tick(input: { kind: "light" | "medium" | "selection" }): void };
   readonly shell: { setBars(input: { status: string; navigation: string; darkIcons: boolean }): Promise<void | Unavailable> };
