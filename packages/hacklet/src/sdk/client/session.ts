@@ -196,6 +196,7 @@ export interface Hacklet {
     onFailed(fn: (event: { saveId: number; reason: "network" | "cancelled" | "type" | "too-large" | "storage" | "http" }) => void): () => void;
   };
   readonly haptics: { tick(input: { kind: "light" | "medium" | "selection" }): void };
+  readonly shell: { setBars(input: { status: string; navigation: string; darkIcons: boolean }): Promise<void | Unavailable> };
   readonly browser: { open(input: { url: string }): Promise<{ opened: true } | Unavailable> };
   readonly secrets: import("./secrets.js").Secrets;
   readonly limits: Limits;
@@ -336,6 +337,7 @@ function createHacklet(session: Session): Hacklet {
         void optionalRequest<void>(session, "haptics.tick", input).catch(() => {});
       },
     },
+    shell: { setBars: input => optionalRequest<void>(session, "shell.setBars", input) },
     browser: { open: input => optionalRequest<{ opened: true }>(session, "browser.open", input, USER_ACTION_DEADLINE_MS) },
     secrets: createSecrets(session),
     appletId,
