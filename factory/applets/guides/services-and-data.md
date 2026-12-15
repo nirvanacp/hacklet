@@ -11,14 +11,24 @@ An applet reads website data through feeds and keeps its own data in Hacklet doc
 | Data the app owns that needs queries or rules, on this device | A local servelet ([servelet guidance](../../servelets/AGENTS.md)) |
 | Data shared across devices or with other tools, or computed on a server | A [declared service](#declaring-a-service) |
 
-- Never copy website data into a store as a second source of truth, and never as a cache for faster starts: a persisted feed is that cache ([website state is kept by Hacklet](#website-state-is-kept-by-hacklet)).
+- Never mirror website state in applet storage or a service as a second database. For faster starts use a persisted feed ([website state is kept by Hacklet](#website-state-is-kept-by-hacklet)).
 - When a feature joins applet records with website data (categories over the website's bookmarks), store only what the applet owns, keyed by the website's stable ids, and read the rest from the feeds.
 - Keep one authoritative store per record type and name it in the current spec.
 - Do not invent synchronization or migrations the user did not ask for.
 
+### Saved copies
+
+An applet may keep a snapshot only when the reader explicitly saves or files the item, runs an import command that includes it, or attaches it to a chat. Scrolling, viewing, liking and passive observation never create snapshots.
+
+- Keep only what the reader could see in the item when saving. Exclude tokens, cookies and protected fields.
+- Record the source address and the time of the save. The snapshot is immutable.
+- Always label it as a saved copy with its save date. Never present it as live. Where both appear, live state takes precedence.
+- Partition copies by verified account. Show a copy only to that account. Erase it on the reader's request and when erasing that account's data.
+- Use a service database or bounded applet storage, never the feed cache.
+
 ## The data layer
 
-Website data reaches the screens on one path: the site's own responses or documents, the page module's normalizers, a feed, a feed store in `src/data`, and the renderer ([page modules](page-modules.md#the-data-path) covers the page side). The applet never sends requests of its own to the site.
+Live website data reaches the screens on one path: the site's own responses or documents, the page module's normalizers, a feed, a feed store in `src/data`, and the renderer ([page modules](page-modules.md#the-data-path) covers the page side). The applet never sends requests of its own to the site.
 
 `src/data` holds everything the screens read, so every screen reads one kind of thing: a store.
 
