@@ -1,6 +1,6 @@
 # hacklet/contracts reference
 
-The shared rules of the Hacklet framework, with no DOM and no Node APIs: the `hacklet/contracts` export of the `hacklet` package. Applets are phone apps that run in the Hacklet Android app on top of live websites.
+The shared rules of the Hacklet framework, with no DOM and no Node APIs: the `hacklet/contracts` export of the `hacklet` package. Applets are phone apps that run in the Moksha Android app on top of live websites.
 
 This package holds what every other part must agree on:
 
@@ -13,7 +13,7 @@ This package holds what every other part must agree on:
 - the protocol types;
 - the tree of implemented choices.
 
-The SDK, the tools and the Hacklet app follow these rules. The app's Rust host holds the same constants.
+The SDK, the tools and the Moksha app follow these rules. The app's Rust host holds the same constants.
 
 Most applets never import it directly. `hacklet/sdk` and the `hacklet` command are built on it. Import it yourself to validate a manifest, match routes or check a release record in your own code.
 
@@ -99,9 +99,9 @@ console.log("errors" in result ? result.errors : result.value.id);
 | `importEnvelope` | 1 | The import file around a bundle |
 | `credentialEnvelope` | 1 | The service credential import file |
 | `cookieEnvelope` | 1 | The development cookie import file |
-| `packagesIndex` | 1 | Hacklet's `hacklet.packages.json` |
+| `packagesIndex` | 1 | Moksha's `hacklet.packages.json` |
 
-Hacklet compares a bundle's bundle format, manifest schema, protocol and page control API with its own. When any of them differs, it refuses the bundle and marks the applet as needing an update.
+Moksha compares a bundle's bundle format, manifest schema, protocol and page control API with its own. When any of them differs, it refuses the bundle and marks the applet as needing an update.
 
 ### Errors
 

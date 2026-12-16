@@ -13,7 +13,7 @@ Everything an applet does to a website lives here: writes, commands, page input,
 | Writing a post, comment or message | The website by default. When the user asks for a composer, rebuild it in the applet ([post with photos or video](#post-with-photos-or-video)) |
 | Applet data (categories, notes, saved lists) | `useRecords` or the applet's service ([services and data](services-and-data.md)) |
 | Attaching, saving, sharing, opening another app, fullscreen, sign-in windows, location, notifications | The applet, through a [website feature](#website-features) |
-| A website `alert`, `confirm`, `prompt` or leave question | Nothing: Hacklet shows it ([website dialogs](#website-dialogs)) |
+| A website `alert`, `confirm`, `prompt` or leave question | Nothing: Moksha shows it ([website dialogs](#website-dialogs)) |
 | Camera or microphone | The website, from an explicit control such as "Record in *website*" |
 
 - Applet code never fills credentials, never solves challenges and never submits anything the user did not ask for in that moment.
@@ -126,7 +126,7 @@ await hn.run(
 
 ### Attaching files
 
-`attachFiles(target, files, { via })` hands 1 to 16 picked files, 128 MiB in all, to the page. `files` holds ids from `hacklet.files.pick` or the picked files themselves. Only the user picks files, so the UI calls `files.pick` from a tap ([user actions](#user-actions-and-grants)); a page module cannot pick. The bytes go from Hacklet straight to the page.
+`attachFiles(target, files, { via })` hands 1 to 16 picked files, 128 MiB in all, to the page. `files` holds ids from `hacklet.files.pick` or the picked files themselves. Only the user picks files, so the UI calls `files.pick` from a tap ([user actions](#user-actions-and-grants)); a page module cannot pick. The bytes go from Moksha straight to the page.
 
 | `via` | Effect |
 | --- | --- |
@@ -309,7 +309,7 @@ Some things only the user may start: picking files, saving to Downloads, sharing
 | Turn notifications on | `hacklet.notifications.enable()` |
 | Let the hidden page use a feature once | `context.allow(grant)`, or `allow` from `useGrant(contextId?)` |
 
-- Call it straight from the handler of a tap on the applet control that names it, before any other `await`. Hacklet carries it out only within 3 s of that tap, once per tap.
+- Call it straight from the handler of a tap on the applet control that names it, before any other `await`. Moksha carries it out only within 3 s of that tap, once per tap.
 - One tap starts one user action. Never chain two, and never start one from a timer, a watch, a page event, a backend, a retry or after a slow request.
 - A tap on the website and trusted input do not count as a tap on the applet UI.
 - Without a fresh tap it rejects with `HackletError` code `USER_ACTION_REQUIRED`. Ask the user to tap again; never call it again yourself.
@@ -349,7 +349,7 @@ export function actionMessage(error: unknown, fallback: string): string {
 
 ## User-paced writes
 
-Hacklet is a different face for websites the user already uses, not an automation tool. Websites watch for bot-like input, and an account that looks automated can be locked.
+Moksha is a different face for websites the user already uses, not an automation tool. Websites watch for bot-like input, and an account that looks automated can be locked.
 
 - Every input that changes something on a website (a vote, a post, a follow, a delete, a form submit) comes from one tap on the applet control that names it. One tap may run one input or one sequence (`run`, a command) that does that one thing. Filling a composer, attaching its files and clicking the site's Post button after one Post tap is one sequence.
 - No loops of writes over a list, no writes from timers, page events, watches or a backend, and no writes while the user is not in the applet.
@@ -367,7 +367,7 @@ The page agent treats a field as protected when it is a password or hidden input
 
 ## Website dialogs
 
-A website's `alert`, `confirm`, `prompt` or "leave this page?" question, often asked before it deletes, discards or leaves something, waits for the user. In a hidden context Hacklet shows it at once as its own dialog over the applet, titled with the site's origin and with its exact text, and the website stays hidden. The user answers it there and the page continues.
+A website's `alert`, `confirm`, `prompt` or "leave this page?" question, often asked before it deletes, discards or leaves something, waits for the user. In a hidden context Moksha shows it at once as its own dialog over the applet, titled with the site's origin and with its exact text, and the website stays hidden. The user answers it there and the page continues.
 
 - The applet renders nothing for it.
 - A page module never replaces `window.alert`, `confirm` or `prompt`, never removes the site's `beforeunload` question, and never answers a dialog for the user from a stored preference.
@@ -375,7 +375,7 @@ A website's `alert`, `confirm`, `prompt` or "leave this page?" question, often a
 
 ## Website features
 
-A hidden page cannot show a file picker, a download, a share sheet, a fullscreen player, a sign-in window or a location prompt. The applet keeps these features in its own screens: the UI asks Hacklet from the user's tap, and Hacklet shows Android's picker, sheet or prompt over the applet while the website stays hidden. Do not send the user to the website for them.
+A hidden page cannot show a file picker, a download, a share sheet, a fullscreen player, a sign-in window or a location prompt. The applet keeps these features in its own screens: the UI asks Moksha from the user's tap, and Moksha shows Android's picker, sheet or prompt over the applet while the website stays hidden. Do not send the user to the website for them.
 
 While you inspect the website ([product scope](product-scope.md#start-from-the-website)), list every place it offers one of these features, pick the handling from the table, and record it in the Website features table of `.specs/current.md`.
 
@@ -529,7 +529,7 @@ Sign-in normally shows the website. When an applet screen offers the site's "Sig
 
 ### Location
 
-For the site's "Use my location" control, use `allow("location")` and a trusted click on it. The prompt shows over the applet, and the site gets the location only after the user allows it in Hacklet and in Android.
+For the site's "Use my location" control, use `allow("location")` and a trusted click on it. The prompt shows over the applet, and the site gets the location only after the user allows it in Moksha and in Android.
 
 ### Turn notifications on
 
@@ -551,7 +551,7 @@ On the revealed website, features work as in a browser: downloads carry the webs
 
 - A pick returns up to 16 files of at most 64 MiB each. File ids last until released, until the applet closes, or 30 minutes. Never store them.
 
-Read the flags from `hacklet.limits` before rendering a control. Each is absent in an older Hacklet:
+Read the flags from `hacklet.limits` before rendering a control. Each is absent in an older Moksha:
 
 | Flag | Without it |
 | --- | --- |
@@ -600,7 +600,7 @@ A row whose video record carries a file the applet can play has three tap target
 | Content in a cross-origin iframe or a closed shadow root | It cannot be targeted; `frame` reports `cross-origin-frame` |
 | A menu opens only on CSS `:hover` | `hover` with `input: "trusted"` |
 | The website refuses an attached file | The site's error shows on the page and `until` does not hold: `unknown` with `DEADLINE`. Read the site's message and show it |
-| The website's scripts try to call Hacklet | The agent removes the bridge before any website script runs, and the host checks every message's size and role |
+| The website's scripts try to call Moksha | The agent removes the bridge before any website script runs, and the host checks every message's size and role |
 
 ## Checking effects
 

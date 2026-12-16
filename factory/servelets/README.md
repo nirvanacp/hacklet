@@ -1,6 +1,6 @@
 # Hacklet servelet factory
 
-A servelet is an app's own backend: a small CRUD service in Go with its own SQLite database. Hacklet runs it on the phone as a WebAssembly module, so the app's records stay on the device and need no server, address or token. The applet calls it like any declared service.
+A servelet is an app's own backend: a small CRUD service in Go with its own SQLite database. Moksha runs it on the phone as a WebAssembly module, so the app's records stay on the device and need no server, address or token. The applet calls it like any declared service.
 
 Example request to an agent:
 

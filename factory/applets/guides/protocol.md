@@ -1,6 +1,6 @@
 # Protocol
 
-This is the specification of the messages between a document and the Hacklet host. A document is the applet's UI (the role `foreground`) or a website page in one of the applet's contexts (the role `context`), where the page agent runs. Everything an applet does with Hacklet goes through these messages: the SDK client and the page agent are one implementation of them, and a client in another language can drive the same pages by sending the same JSON.
+This is the specification of the messages between a document and the Moksha host. A document is the applet's UI (the role `foreground`) or a website page in one of the applet's contexts (the role `context`), where the page agent runs. Everything an applet does with Moksha goes through these messages: the SDK client and the page agent are one implementation of them, and a client in another language can drive the same pages by sending the same JSON.
 
 `packages/hacklet/src/contracts/protocol.ts` (TypeScript) and `crates/contracts` (Rust) are the two implementations of this specification. They must agree with it and with each other. When one of them changes the wire format, this file changes in the same commit.
 
@@ -48,7 +48,7 @@ A document starts by sending `hello`. The host answers with `bound`, or with `re
 | Field | Meaning |
 | --- | --- |
 | `protocol` | The host's protocol version. |
-| `compat` | Every compatibility number of this Hacklet (see [Versions](#versions)). |
+| `compat` | Every compatibility number of this version of Moksha (see [Versions](#versions)). |
 | `documentId` | This document's id. Every later request names it. |
 | `appletId`, `revision` | The active applet and its installed revision. |
 | `contextId` | The context this document runs in, or null for the foreground. |
@@ -56,12 +56,12 @@ A document starts by sending `hello`. The host answers with `bound`, or with `re
 | `generation` | 0 for the foreground. In a context it increases each time a new document binds there. |
 | `manifest` | The applet's manifest. |
 | `limits` | The limits below. |
-| `session` | The foreground's last `session.save` (`{ version, state }`) when Hacklet recreated the applet after retiring it in the background, otherwise null. Always null for a context. |
+| `session` | The foreground's last `session.save` (`{ version, state }`) when Moksha recreated the applet after retiring it in the background, otherwise null. Always null for a context. |
 
 The values in the examples are illustrations. Read limits from `bound`, never from this file.
 
 ```json
-{ "type": "refused", "error": { "code": "PROTOCOL_MISMATCH", "message": "The page speaks protocol 2; this Hacklet speaks 3" } }
+{ "type": "refused", "error": { "code": "PROTOCOL_MISMATCH", "message": "The page speaks protocol 2; this version of Moksha speaks 3" } }
 ```
 
 No `bound` follows `refused`. When a context document is refused, the foreground also receives `context.gone` with the code `PROTOCOL_MISMATCH`.
@@ -188,7 +188,7 @@ Events the foreground receives:
 | `context.bound` | `{ id, generation, url }`. A page agent in the context accepts calls. |
 | `context.gone` | `{ id, code, message }`. The context's document is gone without a replacement, for example `NOT_READY` when a page on a declared origin did not bind within `limits.documentReadyMs`. |
 | `context.discarded` | `{ id }`. The host discarded the context's idle page (see [Activity](#activity)). The context keeps its URL, history and watches; its page binds again when the context is needed. |
-| `user.viewWebsite` | `{ id }`. The user chose View website in the Hacklet menu. `id` is the revealed context, or null when none is revealed (the foreground then picks its active context). |
+| `user.viewWebsite` | `{ id }`. The user chose View website in the Moksha menu. `id` is the revealed context, or null when none is revealed (the foreground then picks its active context). |
 | `user.done` | `{ id }`. The user tapped Done on the website bar. `id` is the revealed context or null. |
 | `user.showContext` | `{ id }`. A link opened the applet in this context; show it. |
 | `context.grantEnded` | `{ id, grant, used }`. A grant from `context.grant` was used, or ended unused (see [Grants](#grants)). |
@@ -506,7 +506,7 @@ The agent never reads or writes the value of a password field, a hidden input, o
 
 ## Website dialogs
 
-A page's `alert`, `confirm`, `prompt` and `beforeunload` dialogs block the page until they are answered. On a revealed context, its popup and the foreground, they are WebView's own dialogs. On a hidden context, the shell shows Hacklet's own dialog at once, over the applet UI and titled with the page's origin; the website stays hidden and the foreground receives no message. The user's answer goes straight to the page.
+A page's `alert`, `confirm`, `prompt` and `beforeunload` dialogs block the page until they are answered. On a revealed context, its popup and the foreground, they are WebView's own dialogs. On a hidden context, the shell shows Moksha's own dialog at once, over the applet UI and titled with the page's origin; the website stays hidden and the foreground receives no message. The user's answer goes straight to the page.
 
 - The dialog shows the site's exact message, a field for a prompt, OK, and Cancel for every kind but `alert`. Android Back cancels it.
 - When the page navigates or goes away while the dialog is open, the dialog is cancelled.
@@ -524,14 +524,14 @@ A page's `alert`, `confirm`, `prompt` and `beforeunload` dialogs block the page 
 { "type": "response", "documentId": "d3", "requestId": 51, "result": { "files": [{ "id": "9f0c2e6a41d8b7735c1e0a9d2f4b6c18", "name": "beach.jpg", "type": "image/jpeg", "size": 482113 }] } }
 ```
 
-- `files.pick`: `accept` holds up to 16 MIME types (`image/*`) or `.ext` suffixes; anything else is `INVALID_ARGUMENT`. Image and video types open Android's photo picker, others the document picker. At most 16 files of 64 MiB each; a larger file is left out. An `id` is 32 hex characters and stays valid until `files.release`, until the applet is retired or its window closes, or for 30 minutes. The foreground shows a picked file at `/hacklet-files/<id>` on its own origin (the SDK's `previewUrl`), for example as an `<img>` or `<video>` source; only the foreground can load it. The file stays with Hacklet: never put an `id` in storage, because it means nothing after it expires.
+- `files.pick`: `accept` holds up to 16 MIME types (`image/*`) or `.ext` suffixes; anything else is `INVALID_ARGUMENT`. Image and video types open Android's photo picker, others the document picker. At most 16 files of 64 MiB each; a larger file is left out. An `id` is 32 hex characters and stays valid until `files.release`, until the applet is retired or its window closes, or for 30 minutes. The foreground shows a picked file at `/hacklet-files/<id>` on its own origin (the SDK's `previewUrl`), for example as an `<img>` or `<video>` source; only the foreground can load it. The file stays with Moksha: never put an `id` in storage, because it means nothing after it expires.
 - `downloads.save`: `url` is `https`, or a `data:` URL up to 240 KiB, with no user name or password, else `INVALID_ARGUMENT`. The https download carries the cookies and User-Agent of `context` (`NOT_FOUND` when it is not a running context of the manifest). `filename` is 1 to 128 characters without `/`. The file goes to Downloads.
 - `share.open` needs at least one field. `title` is at most 200 characters, `text` 4000, and `url` is `http` or `https`. The answer means the share sheet showed, not that the user shared.
 - `links.openExternal` takes `mailto`, `tel`, `sms`, `smsto`, `geo`, `intent` and `https`. An `https` link opens only in an app that claims it, never in a browser; on Android 10 and earlier, and when no app claims it, the answer is `NOT_FOUND`.
 - `notifications.enable` needs `capabilities.notifications`, else `CONFIGURATION_REQUIRED`. It turns on the applet's notifications as the Applet info switch does, asking Android first on Android 13 and later. `enabled` is false when the user or Android refused.
 - `page.share` is the page agent's `navigator.share` for a website that has none in the WebView. It takes the same fields and limits as `share.open`. It works only while the context is revealed, and only when `active` is true, because the user tapped the website itself: otherwise it answers `USER_ACTION_REQUIRED`. A tap on the applet UI does not count, and it needs `limits.userActions`.
 - `page.files` carries picked files to the page for the page agent's `attachFiles` operation. It needs an open call of the asking document (`NOT_FOUND`), a context that is not already loading another document (`CONTEXT_REPLACED`), and ids the applet still holds (`FILE_UNAVAILABLE`). The shell posts the bytes straight to the page, not through the host.
-- `limits.userActions` is true when the host takes these methods and `attachFiles`. It is absent in an older Hacklet.
+- `limits.userActions` is true when the host takes these methods and `attachFiles`. It is absent in an older Moksha.
 
 ## Grants
 
@@ -548,10 +548,10 @@ A hidden context's page cannot show UI of its own: it may not go fullscreen, dow
 - `grant` is `fullscreen`, `download`, `window`, `handoff` or `location`. `context.grant` is a user action: without a fresh tap on the applet UI it answers `USER_ACTION_REQUIRED` and grants nothing (see [User actions](#user-actions)). An unknown `id` is `NOT_FOUND`.
 - A revealed context needs no grant, because the user taps the website itself: the answer is `{ granted: true, expiresInMs: 0 }` at once, and no `context.grantEnded` follows.
 - The page has 5 seconds to use the grant, once. Then the foreground drives the page to the feature, usually with a trusted click (`await ctx.allow("fullscreen")`, then `click` with `input: "trusted"`).
-- `fullscreen` shows the page's fullscreen view over everything; the context stays hidden, and Back or the page's own exit returns to the applet. `download` saves an `http`, `https` or `data:` download to Downloads, and a `blob:` one on a declared origin, where the page agent reads it. A `blob:` or `data:` file takes the `download` name of the link the user clicked, when the page agent saw the click. `window` opens the page's popup in a sheet over the applet; closing it returns to the applet. `handoff` lets one link open in another app. `location` shows Hacklet's location prompt for the page's origin over the applet.
+- `fullscreen` shows the page's fullscreen view over everything; the context stays hidden, and Back or the page's own exit returns to the applet. `download` saves an `http`, `https` or `data:` download to Downloads, and a `blob:` one on a declared origin, where the page agent reads it. A `blob:` or `data:` file takes the `download` name of the link the user clicked, when the page agent saw the click. `window` opens the page's popup in a sheet over the applet; closing it returns to the applet. `handoff` lets one link open in another app. `location` shows Moksha's location prompt for the page's origin over the applet.
 - A `window` or `handoff` grant overrides the 5-second block after trusted input (see [Trusted input](#trusted-input)) for that one request.
 - One grant per context: a new grant replaces an unused one. The grant ends when it is used, after 5 seconds, and when the page navigates, the context is revealed or covered, a popup opens or the view goes away. Each end sends `context.grantEnded { id, grant, used }`.
-- `limits.grants` is true when the host takes `context.grant`. It is absent in an older Hacklet.
+- `limits.grants` is true when the host takes `context.grant`. It is absent in an older Moksha.
 
 ## Activity
 
@@ -572,7 +572,7 @@ A covered context's page does not draw, so the host runs it at one of three leve
 - Requests and events are the same at every level. A watch on a resting page delivers its changes up to about a second late.
 - On GeckoView a running page's document is hidden to the website, as a resting one's is: its scripts, requests and media go on, its timers fire at most about once a second, and its animations and frame callbacks stop until the page is awake.
 - Under memory pressure the host may discard a context's page: one that is not active, not revealed, not held, and has no open call, dialog or navigation. It sends `context.discarded { id }`. The context keeps its URL, history, subscriptions and kept watch copies, and a page call, `context.navigate`, `context.back`, a reveal or `context.active` restores the page; `watch.subscribe` and `context.hold` do not. It discards only where `limits.discard` is true and the foreground's `hello` declared `client.discard`. The client sends `context.active` when its active context changes, marks the discarded context unbound and loading, and keeps its watches' data, `stale`, until the restored page reads.
-- `limits.activity` is true when the host rests covered pages and takes `context.hold`. It is absent in an older Hacklet, where a covered page always runs and `context.hold` answers `UNKNOWN_METHOD`.
+- `limits.activity` is true when the host rests covered pages and takes `context.hold`. It is absent in an older Moksha, where a covered page always runs and `context.hold` answers `UNKNOWN_METHOD`.
 
 ## Debug log
 
@@ -613,7 +613,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 | `UNKNOWN_METHOD` | No such method. |
 | `INVALID_ARGUMENT` | Params, args, a locator or a read specification are invalid, or a method of the other role was called. |
 | `QUOTA_EXCEEDED` | Too many pending requests, open calls or watches. |
-| `PROTOCOL_MISMATCH` | The document and the host speak different protocol versions, or the page agent's operation set differs from this Hacklet's. |
+| `PROTOCOL_MISMATCH` | The document and the host speak different protocol versions, or the page agent's operation set differs from the one this version of Moksha uses. |
 | `APPLET_INCOMPATIBLE` | The applet was built for another manifest schema or bundle format. |
 | `ENVELOPE_INVALID` | An import file's envelope is invalid. |
 | `CONTEXT_REPLACED` | The document a call was for has been replaced. |
@@ -654,17 +654,17 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 | `backAnswerMs` | How long the host waits for an answer to `back`. |
 | `historyEntriesMax` | History entries per watch whose last copy the client keeps. |
 | `watchesMax` | Open watches per context document. |
-| `trustedInput` | True when the shell can send real input to a hidden context. Absent in an older Hacklet. |
-| `userActions` | True when the foreground can pick files, save, share, open links in apps and turn on notifications, and attach picked files with `attachFiles`. Absent in an older Hacklet. |
-| `grants` | True when the foreground can let a hidden page use one website feature once with `context.grant`. Absent in an older Hacklet. |
-| `activity` | True when the host rests a covered context's page while it is unused and takes `context.hold`. Absent in an older Hacklet. |
-| `inputBurst`, `inputRefillMs` | A context's input budget: input page calls at once (20), and milliseconds for one to come back (1000). Absent in an older Hacklet, which has no budget. |
-| `discard` | True when the host may discard a covered, idle context's page and takes `context.active`. It discards only for a foreground whose `hello` declared `client.discard`. Absent in an older Hacklet. |
+| `trustedInput` | True when the shell can send real input to a hidden context. Absent in an older Moksha. |
+| `userActions` | True when the foreground can pick files, save, share, open links in apps and turn on notifications, and attach picked files with `attachFiles`. Absent in an older Moksha. |
+| `grants` | True when the foreground can let a hidden page use one website feature once with `context.grant`. Absent in an older Moksha. |
+| `activity` | True when the host rests a covered context's page while it is unused and takes `context.hold`. Absent in an older Moksha. |
+| `inputBurst`, `inputRefillMs` | A context's input budget: input page calls at once (20), and milliseconds for one to come back (1000). Absent in an older Moksha, which has no budget. |
+| `discard` | True when the host may discard a covered, idle context's page and takes `context.active`. It discards only for a foreground whose `hello` declared `client.discard`. Absent in an older Moksha. |
 | `debugLog` | True while the user has the applet's debug log on: the document sends its events with `debug.log`. Absent or false otherwise. |
 
 ## Versions
 
-`bound.compat` carries every compatibility number of the running Hacklet. `packages/hacklet/src/contracts/compat.ts` defines them as `COMPAT`, and `crates/contracts` has the same values. `tools/check-packages.mjs` checks that the two agree.
+`bound.compat` carries every compatibility number of the running Moksha. `packages/hacklet/src/contracts/compat.ts` defines them as `COMPAT`, and `crates/contracts` has the same values. `tools/check-packages.mjs` checks that the two agree.
 
 | Name | Covers |
 | --- | --- |

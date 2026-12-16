@@ -1,6 +1,6 @@
 # hacklet/sdk
 
-The SDK an applet's code uses inside Hacklet. An applet is a phone app that runs in the Hacklet Android app on top of a live website. Hacklet loads the website in one or more contexts and shows the applet's own screens over it.
+The SDK an applet's code uses inside Moksha. An applet is a phone app that runs in the Moksha Android app on top of a live website. Moksha loads the website in one or more contexts and shows the applet's own screens over it.
 
 A context is one WebView, or GeckoView, with its own history; an applet has one or more. Every context is a live website in memory, so declare only the ones the applet needs and start every one after the first with `"start": "lazy"`. The SDK lets the applet turn the data those pages load into its own screens, act on the pages, and use what the phone offers: storage, services, notifications, files, downloads, sharing and links.
 
@@ -22,7 +22,7 @@ npm install hacklet@0.0.3 --save-exact
 
 React is an optional peer dependency (`react` and `react-dom` 19.3.1 or a later 19.x). Only `hacklet/sdk/react` needs it. The SDK is an ES module with TypeScript types, built on `hacklet/contracts`, and its bundled code runs in the browser only.
 
-Most applets start from `npx hacklet applet create`, which installs `hacklet` and sets up the build. The SDK runs only inside Hacklet: outside it, `connect()` has no bridge to talk to.
+Most applets start from `npx hacklet applet create`, which installs `hacklet` and sets up the build. The SDK runs only inside Moksha: outside it, `connect()` has no bridge to talk to.
 
 ## Usage
 
@@ -152,19 +152,19 @@ hacklet.ready();
 | `compat` | The host's compatibility table |
 | `contextIds` | The context ids, in manifest order |
 | `context(id?)` | A `ContextHandle`, the first context by default. An unknown id throws `NOT_FOUND` |
-| `forgetCached(contextId?)` | Forgets the page values Hacklet keeps to show before a page reads, for one context or all |
+| `forgetCached(contextId?)` | Forgets the page values Moksha keeps to show before a page reads, for one context or all |
 | `entities` | The `EntityStore` of records filed by watches with `entity: { kind, key? }`; the newest record of each entity, up to `ENTITIES_MAX` (2000), in memory only. `forget()` clears it |
-| `setActiveContext(id)` | Tells Hacklet the context the applet shows now, which it never discards; the router calls it, and an applet without the router calls it once at start and on each switch. Sent only where `limits.discard` is true. A discarded context becomes unbound and loading, and its watches keep their data, stale, until its page binds again |
+| `setActiveContext(id)` | Tells Moksha the context the applet shows now, which it never discards; the router calls it, and an applet without the router calls it once at start and on each switch. Sent only where `limits.discard` is true. A discarded context becomes unbound and loading, and its watches keep their data, stale, until its page binds again |
 | `website` | `state.shown` (the context whose website shows, or null), `show(contextId)`, `hide()`, `subscribe(listener)`, and `on(event, listener)` for `viewWebsite`, `done` and `showContext` |
-| `onBack(handler)` | Handles Android Back. The latest handler runs first, and the first that returns true consumes Back. When none does, Hacklet leaves the applet. Handlers must answer at once |
+| `onBack(handler)` | Handles Android Back. The latest handler runs first, and the first that returns true consumes Back. When none does, Moksha leaves the applet. Handlers must answer at once |
 | `leave()` | Leaves the applet, after a Back the applet consumed to ask the user first |
-| `saved` | The state saved before Hacklet recreated this UI, or undefined |
+| `saved` | The state saved before Moksha recreated this UI, or undefined |
 | `save({ router?, app? })` | Saves UI state for the next recreation. Each key replaces its earlier value, and writes are debounced by 500 ms |
 | `storage` | Document storage, below |
 | `services` | Service requests, below |
 | `notifications` | Notifications, below |
 | `files`, `downloads`, `share(input)`, `links` | User actions, below |
-| `ready()` | Reports the first layout; Hacklet then shows the UI |
+| `ready()` | Reports the first layout; Moksha then shows the UI |
 | `onResume(listener)`, `onSuspend(listener)`, `onRetired(listener)` | The applet came back, is going to the background, or this document was retired. Each returns an unsubscribe function |
 | `retired` | True once the document is retired |
 | `debug(event, data?)` | Writes `app.<event>` to the applet's debug log when the user turned it on. Put names, counts, durations and codes in `data`, never page text or user data |
@@ -199,7 +199,7 @@ The host also sends `inputBurst` and `inputRefillMs`, which limit inputs per sec
 | --- | --- |
 | `id`, `state`, `subscribe(listener)` | `state` is `{ id, url, generation, view, bound, loading, index, canGoBack, canGoForward, error }` |
 | `navigation`, `onNavigated(listener)` | The last navigation |
-| `navigate(url, { mode?, sameDocument?, linkHint? })` | Loads a URL on a declared origin. `mode` is `push` (default) or `replace`. `linkHint: "absent"` tells Hacklet the page shows no link to the URL, so it skips looking for one; `"present"` says it does; omitted, Hacklet looks as before. An older Hacklet ignores it |
+| `navigate(url, { mode?, sameDocument?, linkHint? })` | Loads a URL on a declared origin. `mode` is `push` (default) or `replace`. `linkHint: "absent"` tells Moksha the page shows no link to the URL, so it skips looking for one; `"present"` says it does; omitted, Moksha looks as before. An older Moksha ignores it |
 | `back(steps?)`, `forward()`, `reload()` | History |
 | `info()` | The page's `url`, `title`, `readyState`, `view`, `scroll` and `viewport` |
 | `read(spec)` | Reads a `ReadSpec` once |
@@ -307,7 +307,7 @@ await hacklet.storage.commit({
 
 ### Services and servelets
 
-`hacklet.services.request(serviceId, path, { method?, body? })` calls a service the manifest declares in `capabilities.services`. It resolves with `{ status, body }`. A service is either remote, a server of your own, or local: a servelet, a Go backend that Hacklet runs on the phone. There is no separate servelet API; a servelet is reached as a local service.
+`hacklet.services.request(serviceId, path, { method?, body? })` calls a service the manifest declares in `capabilities.services`. It resolves with `{ status, body }`. A service is either remote, a server of your own, or local: a servelet, a Go backend that Moksha runs on the phone. There is no separate servelet API; a servelet is reached as a local service.
 
 | Rule | Value |
 | --- | --- |
@@ -495,7 +495,7 @@ The data layer between the client and a renderer. It imports no UI framework.
 
 | Export | Meaning |
 | --- | --- |
-| `feedStore(context, name, { key?, persist?, scheduler?, id? })` | A store over a page feed: `subscribe`, `getSnapshot`, `watch` and `close()`. The snapshot is `{ status, keys, items, value, complete, truncated, updatedAt, error }`, with `status` `loading`, `stale`, `ready` or `error`. The last items stay while the next page loads. With `persist`, Hacklet shows the copy kept from the last run at once |
+| `feedStore(context, name, { key?, persist?, scheduler?, id? })` | A store over a page feed: `subscribe`, `getSnapshot`, `watch` and `close()`. The snapshot is `{ status, keys, items, value, complete, truncated, updatedAt, error }`, with `status` `loading`, `stale`, `ready` or `error`. The last items stay while the next page loads. With `persist`, Moksha shows the copy kept from the last run at once |
 | `createScheduler()` | Collects changes and notifies once per animation frame, or after 100 ms without frames. Stores that share one change together |
 | `derived(scheduler, compute(previous), equal?)` | A store computed at most once per flush, keeping its previous snapshot while `equal` holds |
 | `sameItems(a, b)` | Two arrays hold the same items by reference |
@@ -512,7 +512,7 @@ The data layer between the client and a renderer. It imports no UI framework.
 | `FEED_RECORDS_MAX`, `FEED_PUBLISH_BYTES_MAX`, `FEED_RECORD_BYTES_MAX`, `FEED_KEYS_MAX`, `NET_BODY_MAX` | The most records a list feed keeps when it names no `max` (150), the most JSON one feed holds (200,000 bytes), the most JSON one record holds (48,000 bytes), the most keys a keyed feed keeps (50), and the largest response body a tap copies (4 MiB) |
 | `startAgent` | Starts the page agent. The build injects it; applets do not call it |
 
-`start` receives the page runtime: `feed(name, key?)`, `onDocument(handler)` with each parsed document, and `net`. `net.tap(patterns, handler)` copies the page's own `fetch` and `XMLHttpRequest` responses whose URL contains a pattern, as `{ url, method, status, body }`; `net.block({ types?, urls? })` cancels the images, media, fonts or URLs the covered page would load, and Hacklet lifts it while the website shows; `net.supported` says whether this engine taps. In WebView, requests from service workers and workers are not tapped, requests made before the block are not cancelled, and a page script can detect the wrap.
+`start` receives the page runtime: `feed(name, key?)`, `onDocument(handler)` with each parsed document, and `net`. `net.tap(patterns, handler)` copies the page's own `fetch` and `XMLHttpRequest` responses whose URL contains a pattern, as `{ url, method, status, body }`; `net.block({ types?, urls? })` cancels the images, media, fonts or URLs the covered page would load, and Moksha lifts it while the website shows; `net.supported` says whether this engine taps. In WebView, requests from service workers and workers are not tapped, requests made before the block are not cancelled, and a page script can detect the wrap.
 
 A `value()` reader also takes `dependsOn` (selectors the read depends on), `fields` (read again on `input` and `change` events) and `measure` (read again when an element changes size).
 

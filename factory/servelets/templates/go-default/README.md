@@ -1,6 +1,6 @@
 # __NAME__
 
-The `__ID__` servelet. It runs on the phone inside Hacklet, with its own SQLite database.
+The `__ID__` servelet. It runs on the phone inside Moksha, with its own SQLite database.
 
 ## Routes
 
