@@ -44,4 +44,4 @@ The `hacklet applet` CLI creates, checks and builds applets with Node only. The 
 
 `hacklet applet create` puts the kit in the new applet's `hacklet/` directory: the framework's `AGENTS.md` and `README.md`, the whole `factory/` tree and `kit.json` with the matching versions. `hacklet applet kit export --out <new-directory>` writes the same kit anywhere else. Give the agent the path to the kit's `AGENTS.md`; do not assume it finds the kit on its own. An agent without skill support can read a `SKILL.md` as plain instructions. Skills link to the guides, so never hand over a skill file without the tree.
 
-The recipient installs `hacklet` from npm with `npm install` in the applet, and Moksha Dev from the [Moksha releases page](https://github.com/nirvanacp/runtime/releases). Neither the framework repository nor Rust or Android compilers are needed to create, build or install an applet.
+The recipient installs `hacklet` from npm with `npm install` in the applet, and Moksha Dev from the [Moksha releases page](https://github.com/nirvanacp/moksha/releases). Neither the framework repository nor Rust or Android compilers are needed to create, build or install an applet.

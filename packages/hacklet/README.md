@@ -6,7 +6,7 @@
 <br>
 [![Publish](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml)
 [![Latest release](https://img.shields.io/github/v/release/nirvanacp/hacklet?include_prereleases&label=release)](https://github.com/nirvanacp/hacklet/releases)
-[![Moksha](https://img.shields.io/github/v/release/nirvanacp/runtime?label=Moksha&logo=android&logoColor=white&color=3DDC84)](https://github.com/nirvanacp/runtime/releases)
+[![Moksha](https://img.shields.io/github/v/release/nirvanacp/moksha?label=Moksha&logo=android&logoColor=white&color=3DDC84)](https://github.com/nirvanacp/moksha/releases)
 [![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![MIT licence](https://img.shields.io/github/license/nirvanacp/hacklet)](https://github.com/nirvanacp/hacklet/blob/main/LICENSE)
@@ -15,7 +15,7 @@ Hacklet is a framework for building phone apps on top of websites you already us
 
 You don't need access to the website's code or API. A Hacklet app works with the pages the website already serves.
 
-Hacklet apps run in the [Moksha Android app](https://github.com/nirvanacp/runtime). The `hacklet` npm package gives you everything else: the SDK, the `hacklet` command, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
+Hacklet apps run in the [Moksha Android app](https://github.com/nirvanacp/moksha). The `hacklet` npm package gives you everything else: the SDK, the `hacklet` command, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
 
 ## How an app is made
 
@@ -43,7 +43,7 @@ You need:
 
 The tools are tested on macOS. Linux is expected to work. Windows is untested.
 
-1. Install Moksha Dev. Download `moksha-<version>-developer.apk` from the [Moksha releases page](https://github.com/nirvanacp/runtime/releases) (releases up to 0.6.0 name it `hacklet-<version>-developer.apk`) and run `adb -s <serial> install moksha-<version>-developer.apk` (`adb devices` lists the serials). Moksha Dev installs beside the regular Moksha app and accepts development installs; the regular app refuses them.
+1. Install Moksha Dev. Download `moksha-<version>-developer.apk` from the [Moksha releases page](https://github.com/nirvanacp/moksha/releases) (releases up to 0.6.0 name it `hacklet-<version>-developer.apk`) and run `adb -s <serial> install moksha-<version>-developer.apk` (`adb devices` lists the serials). Moksha Dev installs beside the regular Moksha app and accepts development installs; the regular app refuses them.
 
 2. Create an applet, build it and put it on the device:
 
@@ -250,7 +250,7 @@ Hacklet is in early development. Expect breaking changes until the first stable 
 
 ## Contributing
 
-Pull requests go to `develop`. Changes to the package, the Go library and the guides follow `AGENTS.md` in the [runtime repository](https://github.com/nirvanacp/runtime). When a change affects what applet or servelet authors can do, update the matching guide in `factory/` in the same pull request. A merge to `main` publishes `hacklet` to npm when its version isn't there yet, and tags the release `hacklet-v<version>`.
+Pull requests go to `develop`. Changes to the package, the Go library and the guides follow `AGENTS.md` in the [Moksha repository](https://github.com/nirvanacp/moksha). When a change affects what applet or servelet authors can do, update the matching guide in `factory/` in the same pull request. A merge to `main` publishes `hacklet` to npm when its version isn't there yet, and tags the release `hacklet-v<version>`.
 
 ## Licence
 
