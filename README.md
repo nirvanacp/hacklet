@@ -5,7 +5,7 @@
 <br>
 [![Publish](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml)
 [![Latest release](https://img.shields.io/github/v/release/nirvanacp/hacklet?include_prereleases&label=release)](https://github.com/nirvanacp/hacklet/releases)
-[![Hacklet app 0.5.0](https://img.shields.io/badge/Hacklet_app-0.5.0-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/runtime/releases)
+[![Moksha](https://img.shields.io/github/v/release/nirvanacp/runtime?label=Moksha&logo=android&logoColor=white&color=3DDC84)](https://github.com/nirvanacp/runtime/releases)
 [![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![MIT licence](https://img.shields.io/github/license/nirvanacp/hacklet)](LICENSE)
@@ -14,14 +14,14 @@ Hacklet is a framework for building phone apps on top of websites you already us
 
 You don't need access to the website's code or API. A Hacklet app works with the pages the website already serves.
 
-Hacklet apps run in the [Hacklet Android app](https://github.com/nirvanacp/runtime). The `hacklet` npm package gives you everything else: the SDK, the `hacklet` command, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
+Hacklet apps run in the [Moksha Android app](https://github.com/nirvanacp/runtime). The `hacklet` npm package gives you everything else: the SDK, the `hacklet` command, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
 
 ## How an app is made
 
 An app has one or two parts:
 
 - **An applet** is the app's screens and its page logic. It is a web app in any framework, plus an optional page module that runs inside the website's pages and turns them into records.
-- **A servelet** is the app's own backend, when it needs one: a small Go service with a SQLite database. Hacklet runs it on the phone as WebAssembly, so there is no server to host.
+- **A servelet** is the app's own backend, when it needs one: a small Go service with a SQLite database. Moksha runs it on the phone as WebAssembly, so there is no server to host.
 
 Where the data lives decides which parts you need:
 
@@ -42,22 +42,22 @@ You need:
 
 The tools are tested on macOS. Linux is expected to work. Windows is untested.
 
-1. Install Hacklet Dev. Download `hacklet-0.5.0-developer.apk` from the [Hacklet releases](https://github.com/nirvanacp/runtime/releases) and run `adb -s <serial> install hacklet-0.5.0-developer.apk` (`adb devices` lists the serials). Hacklet Dev installs beside the regular Hacklet app and accepts development installs; the regular app refuses them.
+1. Install Moksha Dev. Download `moksha-<version>-developer.apk` from the [Moksha releases page](https://github.com/nirvanacp/runtime/releases) (releases up to 0.6.0 name it `hacklet-<version>-developer.apk`) and run `adb -s <serial> install moksha-<version>-developer.apk` (`adb devices` lists the serials). Moksha Dev installs beside the regular Moksha app and accepts development installs; the regular app refuses them.
 
 2. Create an applet, build it and put it on the device:
 
    ```sh
-   npx hacklet@0.0.3 applet create my-applet --origin https://news.ycombinator.com
+   npx hacklet@0.0.4 applet create my-applet --origin https://news.ycombinator.com
    cd my-applet
    npm install
    npx hacklet applet check .
    npx hacklet applet build .
-   npx hacklet applet dev install . --device <serial> --application hacklet.nirvana.computer.dev
+   npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev
    ```
 
    Add `--ci` to `create` if you publish on GitHub: it also writes workflows that check and release the applet.
 
-3. Open Hacklet Dev on the device. Your applet is in its list. `npx hacklet applet dev status --device <serial> --application hacklet.nirvana.computer.dev` shows what is installed.
+3. Open Moksha Dev on the device. Your applet is in its list. `npx hacklet applet dev status --device <serial> --application computer.nirvana.moksha.dev` shows what is installed.
 
 4. Need a backend? Start a servelet next to the applet with `npx hacklet servelet create servelets/notes`, then follow the [servelet guide](factory/servelets/README.md).
 
@@ -99,7 +99,7 @@ export default definePageModule({
 });
 ```
 
-A data layer with no UI framework opens a store on the feed. Hacklet shows the copy kept from the last run at once, then what the page publishes:
+A data layer with no UI framework opens a store on the feed. Moksha shows the copy kept from the last run at once, then what the page publishes:
 
 ```ts
 // src/data/index.ts
@@ -193,8 +193,8 @@ import { COMPAT, parseSourceManifest } from "hacklet/contracts";
 | `create <dir> --origin <https://host>` | Starts an applet from the `react` (default) or `vanilla` template |
 | `check <dir>` | Checks compatibility and the manifest, type-checks, and loads the page module |
 | `build <dir>` | Bundles the screens, the page module and any servelets into `dist/` |
-| `dev install <dir> --device <serial>` | Installs the last build on a device. Add `--application hacklet.nirvana.computer.dev` for Hacklet Dev |
-| `dev status`, `dev cookies` | Lists installed applets; copies a desktop Chrome sign-in to Hacklet Dev |
+| `dev install <dir> --device <serial>` | Installs the last build on a device. Add `--application computer.nirvana.moksha.dev` for Moksha Dev |
+| `dev status`, `dev cookies` | Lists installed applets; copies a desktop Chrome sign-in to Moksha Dev |
 | `publish <dir>`, `release <dir>` | Writes the published build and tags the version for a GitHub release |
 | `kit export --out <dir>` | Copies the agent instructions and guides |
 
@@ -238,7 +238,7 @@ The tools refuse a choice that isn't available and tell you which ones are.
 
 The contract numbers are the manifest schema, the bundle format, the protocol and the page control API: `COMPAT` in `hacklet/contracts`, recorded in every bundle's `bundle.json`. `create` pins `hacklet` to an exact version, so a release rebuilds the same way.
 
-If your applet and the Hacklet app don't match, you find out early:
+If your applet and the Moksha app don't match, you find out early:
 
 - `hacklet applet check` and `build` stop with `APPLET_INCOMPATIBLE` before building anything when `applet.json` has another schema version than your `hacklet` reads, and say which side to update.
 - The app lists the applet as needing an update, or a newer app, and doesn't open it. `dev install` and `dev status` show what differs.
@@ -254,3 +254,43 @@ Pull requests go to `develop`. Changes to the package, the Go library and the gu
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
+
+## Optional foreground capabilities
+
+Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` default to false, including when absent. These flags are reserved pending device verification. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
+
+### Native secret entry
+
+Wait for `limits.secrets`. Declare `capabilities.secrets: { names: ["key"] }` with up to 16 unique names matching `[a-z][a-z0-9-]{0,31}`. A provider header must reference the name. Pass `{name, account, outbound}` to `hacklet.secrets.has` for `{present}` or `.delete` for `{deleted}`. Use the verified account partition, 1–64 ASCII letters, digits, underscores or hyphens. Call `hacklet.secrets.set` with that binding from a fresh tap, adding `origin` only for a custom provider. Native entry returns `{status: "saved" | "cancelled"}`. There is no read operation. Delete explicitly on account erase. Cache eviction preserves keys. Invalid bindings, unknown providers and storage errors reject with `INVALID_ARGUMENT`, `CONFIGURATION_REQUIRED` and `STORAGE_FAILURE` respectively.
+
+### Provider requests
+
+Wait for `limits.outbound`. Declare `capabilities.outbound: [{id:"provider", label:"Provider", origin:"https://api.example.org", methods:["POST"], paths:["/v1/"], headers:{Authorization:"Bearer {secret:key}"}, stream:true}]`. IDs follow secret naming rules. Use one declared placeholder per header at most. The provider receives the key, so choose one you trust. Replace origin with `userOrigin:true` for custom destinations. Confirm them through native key entry or, without keys, `hacklet.outbound.confirmOrigin({id, account, origin})` on a tap.
+
+Subscribe with `hacklet.outbound.onChunk`, `.onDone` and `.onError` before `.request({id,account,method,path,contentType?,accept?,body?})`. Each listener returns an unsubscribe function. Send a string body with POST. Content types are application/json or text/plain. Accept also allows text/event-stream. The 256 KiB message budget includes JSON framing. Five concurrent requests per applet, 120 seconds each, 4 MiB of UTF-8 response data. Only public HTTPS outside site domains is allowed. No redirects, cookies or compressed bodies.
+
+Match `{requestId}` to `outbound.chunk {requestId,seq,data}` starting at zero, then `outbound.done {requestId,status}` or `outbound.error {requestId,reason,status?}`. Reasons are unavailable, not-confirmed, refused-destination, too-large, timeout, cancelled, network or http. Invalid calls reject before a request starts. On account loss call `.cancel({requestId})` for each request and clear caches. Changing account on the next request also cancels prior work.
+
+### Outside links
+
+When `limits.browser` is true, call `hacklet.browser.open({url})` once from a tap. Pass an HTTP or HTTPS URL outside the declared site origins, without credentials. Prefer HTTPS. Invalid URLs reject with `INVALID_ARGUMENT` and a missing tap with `USER_ACTION_REQUIRED`. Android looks for a generic browser with Custom Tabs, preferring the default when available. Otherwise it tries a regular browser window. The browser uses its own sign-in. Expect `{opened:true}` or `{ok:false,reason:"unavailable"}`. Offer Copy Link or Share when no browser opens the link.
+
+### Generated files
+
+Check `limits.fileTransfer`. Prepare one file per applet with `hacklet.files.begin({name,mime,size})` for `{transferId}`. Use a plain filename and JSON, plain text, Markdown, CSV or PNG up to 16 MiB. Await each `files.chunk({transferId,seq,data})` in order from zero. Encode fewer than 192 KiB per chunk as base64, allowing for the 256 KiB message including JSON. Cancel with `files.cancel({transferId})`. Transfers expire after five minutes.
+
+From a fresh tap call either `files.save({transferId})` for the system picker and `{saved}` or `files.share({transferId})` for `{opened:true}`. Opening the chooser does not prove delivery. Its temporary read grant ends when the file expires or the applet retires. A second transfer conflicts, invalid chunks reject with `INVALID_ARGUMENT` and incomplete or expired files with `FILE_UNAVAILABLE`.
+
+### Gallery saves
+
+On Android 10 or newer check `limits.mediaSave` and declare `capabilities.mediaSave: {origins:["https://media.example.org"]}` with up to eight distinct HTTPS origins. Verify that the selected URL works without credentials. Subscribe with `hacklet.media.onProgress`, `.onSaved` and `.onFailed` before calling `hacklet.media.save({url,kind,name})` from a tap. One image (JPEG, PNG, GIF, WebP up to 32 MiB) or video (MP4 up to 512 MiB) per tap. Use kind `image` or `video`. Undeclared origins reject with `ORIGIN_NOT_DECLARED`.
+
+Match the returned `{saveId}` to `media.progress {saveId,received,total?}`, then `media.saved {saveId}` or `media.failed {saveId,reason}`. Reasons include network, http, type, too-large, storage and cancelled. Cancel via `hacklet.media.cancel({saveId})`. Only saved confirms publication. The older Downloads action confirms a start only.
+
+### Haptic feedback
+
+When `limits.haptics` is true, call `hacklet.haptics.tick({kind:"selection"})` on a selection, or choose `light` or `medium`. Never await it or depend on vibration to communicate an outcome. Android honors the system preference. The foreground RPC rejects other kinds with `INVALID_ARGUMENT`. The SDK treats feedback as best effort.
+
+### System bars
+
+With `limits.bars`, call `hacklet.shell.setBars({status:"#ffffff",navigation:"#ffffff",darkIcons:true})` when the theme changes. Use six hexadecimal digits after the hash. Invalid colors reject with `INVALID_ARGUMENT`. The shell restores its colors while a website or native page covers the applet and when the window leaves the foreground.

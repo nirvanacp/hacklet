@@ -37,7 +37,7 @@ The UI rules below are defaults ([rules](rules.md#defaults)). A user may ask for
 
 ### The shell
 
-- The shell draws the Hacklet menu button over every screen and over the website: a 48 dp target in the top-end corner, 8 dp from the top and 6 dp from the edge. Its menu holds reload, View website, service connections, applet info and the shell's other entries. An applet cannot hide it.
+- The shell draws the Moksha menu button over every screen and over the website: a 48 dp target in the top-end corner, 8 dp from the top and 6 dp from the edge. Its menu holds reload, View website, service connections, applet info and the shell's other entries. An applet cannot hide it.
 - Keep every screen's first row clear of that corner: the kit's `.menu-corner` float or `--menu-corner` padding.
 - Never draw a menu of your own, a back arrow, the applet's name in a bar, or the website's header, footer or sidebar.
 - When a context shows the website, the shell puts a website bar above it, at least 64 dp tall, with the page title, the host and Done. The applet's UI never draws or restyles this bar, and screens shown next to the website do not imitate it.
@@ -104,7 +104,7 @@ Choose the loader from what the screen already shows. Never show two loaders for
 
 ## Stale data and errors
 
-Hacklet keeps the last copy of each watch per history entry and, for persisted feeds, across starts ([website state](services-and-data.md#website-state-is-kept-by-hacklet)). On Back or a reload the screen shows that copy at once as `stale` and updates in place when the page publishes.
+Moksha keeps the last copy of each watch per history entry and, for persisted feeds, across starts ([website state](services-and-data.md#website-state-is-kept-by-moksha)). On Back or a reload the screen shows that copy at once as `stale` and updates in place when the page publishes.
 
 - Render stale content normally, with the delayed progress bar and `aria-busy`. Feed stores keep their items while the next page loads, so a reload never blanks the list.
 - Controls on stale content stay enabled: opening a row only navigates, and a write targets its record, which the page proves first ([writes](interactions.md#writes)).
@@ -121,7 +121,7 @@ Motion explains a change: where a screen came from, which control acted, what ha
 - Animate only `transform` and `opacity` on screens, pressed states, shimmer and toasts. Never animate `height` on a long list, except the one row that is leaving.
 - Mirror horizontal motion under right-to-left layouts (the stack does).
 - Animate a control the person touched, such as a like, at once from the optimistic overlay, before the site answers.
-- Hacklet does not animate the switch between the applet and the website ([the switch](navigation.md#the-switch-to-the-website)).
+- Moksha does not animate the switch between the applet and the website ([the switch](navigation.md#the-switch-to-the-website)).
 
 | `kind` | Change | Motion |
 | --- | --- | --- |
@@ -238,6 +238,8 @@ Give one surface ownership of a pointer at a time. Use browser scrolling, scroll
 - Set durations to zero rather than `animation: none`, so an animation with `forwards` or `both` still lands on its end state, and cover `*, *::before, *::after`: a loader drawn on a pseudo-element, such as a progress bar's `::before`, keeps running under a rule that names only `*` ([UI kit theme](ui-kit.md#theme)).
 
 ## Content and layout
+
+Use one row component and field contract for each kind of item across feeds, results, saved items and detail lists. Check that each adapter supplies the same available metadata, counts and images. Render prose and its links in one inline run. Test a leading mention, adjacent punctuation and a link wrapping across lines. Keep headers and tab strips mounted when replacing tab content.
 
 - **Reserve space for everything that loads:** `width` and `height` or `aspect-ratio` on images and media, fixed avatar sizes, skeleton rows of the real row height. Nothing below moves when content arrives ([lists and images](performance.md#lists-and-images)).
 - Images fade in when they load and fall back to a neutral shape or initials when they fail.

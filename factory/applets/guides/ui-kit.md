@@ -454,3 +454,7 @@ export function FeedScreen() {
 ## Stable interaction targets
 
 Attach `tap(open)` to a stable row target. Keep nested buttons independent and key recycled interactive content by occurrence. Use [pager](sdk-reference.md#receipts-and-gestures) with CSS scroll snap and previous and next buttons.
+
+### System bars
+
+With `limits.bars`, call `hacklet.shell.setBars({status:"#ffffff",navigation:"#ffffff",darkIcons:true})` when the theme changes. Use six hexadecimal digits after the hash. Invalid colors reject with `INVALID_ARGUMENT`. The shell restores its colors while a website or native page covers the applet and when the window leaves the foreground.

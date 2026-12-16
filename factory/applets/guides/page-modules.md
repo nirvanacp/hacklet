@@ -9,7 +9,7 @@ Every list and record an applet shows travels one path:
 1. The website loads its data with its own requests, or renders it into the document it serves.
 2. The page module copies those responses with `page.net.tap`, or reads the parsed document with `page.onDocument`. Small pure functions, the normalizers, turn each response or document into records.
 3. The module publishes the records to its feeds: readers declared with `feed()`.
-4. The data layer opens a `feedStore` on each feed. Hacklet replays the last copy of a persisted feed at once, then sends what the page publishes ([the data layer](services-and-data.md#the-data-layer)).
+4. The data layer opens a `feedStore` on each feed. Moksha replays the last copy of a persisted feed at once, then sends what the page publishes ([the data layer](services-and-data.md#the-data-layer)).
 5. The renderer draws from the stores and nothing else.
 
 The module never issues a request of its own. A signed-in site sees exactly the traffic its own page makes: the module does not call the site's API, replay a request with other parameters, or read cookies or tokens to build one. When the applet needs data the page has not loaded, it moves the page there, with a navigation or a command that uses the site's own control, and the site makes the request. Writes and commands, the other half of a module, are in [interactions](interactions.md#writes) and [commands](interactions.md#commands).
@@ -96,7 +96,7 @@ If `start` throws, every feed that has not published fails with "The page module
 | --- | --- |
 | `shape` | `"list"` (default): keyed records in order, written with `publish`. `"value"`: one JSON value, written with `set`. |
 | `keyed` | One state per entity, such as one thread per post id ([keys](#keys)). |
-| `persist` | The applet's watches of this feed open with `persist`, so Hacklet replays the last copy, marked stale, at the next start. The data layer's `feedStore` must pass `persist: true` too; `check` warns when the two disagree. The mechanism and its limits are in [website state](services-and-data.md#website-state-is-kept-by-hacklet). |
+| `persist` | The applet's watches of this feed open with `persist`, so Moksha replays the last copy, marked stale, at the next start. The data layer's `feedStore` must pass `persist: true` too; `check` warns when the two disagree. The mechanism and its limits are in [website state](services-and-data.md#website-state-is-kept-by-moksha). |
 | `max` | List feeds only: the most records the feed keeps ([limits](#limits)). |
 
 ### Publishing
@@ -155,9 +155,11 @@ page.net.tap(["/api/thread"], response => {
 
 ## Responses as a source
 
+For a mutation whose response omits the target, use `page.net.tap(patterns, handler, { requestBody: true })`. Only that tap receives the optional `requestBody` string. The engine omits it for protected documents, redirects, unreadable bodies and requests over 64 KiB. Older engines omit it too. The privacy boundary is the opt-in tap pattern together with the engine’s request-path deny list. It excludes sign-in, onboarding, account, authentication, recovery, verification and payment paths even without visible inputs. The top document’s protected-field check is a second guard. Generic endpoints can carry sensitive operations, so match narrow operation paths and extract only the fields needed to verify the target. Never log or publish a request body. Compare optional `sentAt` (epoch milliseconds at request start) with the activation time to exclude late replies. Missing timing cannot prove correlation.
+
 Most modern websites load their records with their own `fetch` or `XMLHttpRequest` calls. Tap them.
 
-- **Take a census first.** Open the site on a debuggable Hacklet build, inspect its page from Chrome's remote inspector (`chrome://inspect`) on WebView or desktop Firefox's `about:debugging` on GeckoView, use the site as a person would, and list each request, its URL pattern and its response shape. The census decides the feeds.
+- **Take a census first.** Open the site on a debuggable Moksha build, inspect its page from Chrome's remote inspector (`chrome://inspect`) on WebView or desktop Firefox's `about:debugging` on GeckoView, use the site as a person would, and list each request, its URL pattern and its response shape. The census decides the feeds.
 - **Tap narrowly.** Tap the narrowest stable substring of the URL, such as an API path. One tap can serve several feeds: route each response by its operation or path to the normalizer that owns it.
 - **Normalize strictly.** The normalizer validates every field, keeps `https:` URLs only, and turns unknown values into `null`, never into zero or an empty string.
 - **Distrust every response.** A status other than 200, a body that does not parse, or a shape the normalizer does not know publishes nothing. Never publish an error over good data.
@@ -257,6 +259,8 @@ export const account = value((doc: Document): string | false | null => {
 Return `null` for a fact the page does not show. An account reader returns `false` only when the page shows the person is signed out; the router treats `null` as unknown ([routes in code](navigation.md#routes-in-code)). Recognize every signed-out page the site serves: the login link, a signed-out landing page, a sign-up wall, a consent page. When the site shows its own failure text, throw an `Error` with that text from the route's `ready` reader, so the route's status becomes `error` with the site's message.
 
 ## Locators
+
+Choose language-independent evidence for state and actions, such as stable attributes, semantic roles, canonical paths and structured response fields. Translated button labels, date words and sentences can change with locale. Verify a second locale and treat ambiguous evidence as unavailable.
 
 A locator says which element an operation acts on. It is plain JSON, resolved when the operation runs, so it stays valid when the website re-renders the element. The helpers come from `hacklet/sdk`:
 
@@ -379,7 +383,7 @@ A single-page website changes its URL without loading a new document. The agent 
 
 ## How a covered page runs
 
-A website the applet covers does not need to draw, so where `limits.activity` is true Hacklet runs it at one of three levels:
+A website the applet covers does not need to draw, so where `limits.activity` is true Moksha runs it at one of three levels:
 
 | Level | The page | When |
 | --- | --- | --- |
@@ -407,7 +411,7 @@ page.net.block({ types: ["image", "media", "font"], urls: ["https://video.exampl
 
 - `types` cancels the page's images, audio and video, and fonts. `urls` cancels requests whose whole URL matches a pattern, where `*` matches any characters. The applet's screens still load the images the records name, since they run apart from the website.
 - Each call replaces the whole rule, and `block({})` stops blocking. A module that lets the website play a video in place sets a narrower rule while it plays and the wider one again after.
-- Hacklet lifts the rule while it shows the website, and the page loads what it had skipped, so the website is complete when the person looks at it.
+- Moksha lifts the rule while it shows the website, and the page loads what it had skipped, so the website is complete when the person looks at it.
 - The document's own load is never cancelled, and neither is a request the page started before the rule was set.
 - Never block scripts, styles or the site's API calls: the page would stop working, and the feeds with it.
 - Do not block media a site fetches again when it fails, such as a video player that retries a segment: each failure starts another request. Leave `"media"` out of `types` for such a site and pause the hidden autoplay instead: in `start`, listen for `play` on the document in the capture phase and call `pause()` on the element unless `navigator.userActivation.isActive`.

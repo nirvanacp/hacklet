@@ -7,7 +7,7 @@ const help = `Usage: node <hacklet>/scripts/applet-servers.mjs <applet directory
 
 Starts and health-checks the computer-side backends the applet declares in applet.json
 (capabilities.services). Local services, which run on the phone as servelets, need nothing here.
-With --device, also restores the adb tunnel and provisions the Hacklet service connection.
+With --device, also restores the adb tunnel and provisions the Moksha service connection.
 --check validates the declarations without starting anything.
 --stop stops managed Node backends and preserves their data.
 Node 24+ and OpenSSL are required to start a backend.`;

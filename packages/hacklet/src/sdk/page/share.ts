@@ -18,7 +18,7 @@ export function installShare(connection: () => Connection | null): void {
   const share = async (data?: ShareData): Promise<void> => {
     // Read before any await: activation is transient.
     const active = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive === true;
-    if (!canShare(data)) throw new TypeError("Hacklet shares a title, text or an http(s) link");
+    if (!canShare(data)) throw new TypeError("Moksha shares a title, text or an http(s) link");
     const current = connection();
     if (!current || current.retired || !current.bound.limits.userActions) throw new DOMException("Sharing is not available", "NotAllowedError");
     const params: Record<string, unknown> = { active };

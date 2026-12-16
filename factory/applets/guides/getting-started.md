@@ -4,7 +4,7 @@ You need:
 
 - Node 24.15.0 or later, as the packages' `engines` names;
 - `adb` from the Android SDK platform tools;
-- an Android emulator or device, with the Hacklet developer build installed as described below.
+- an Android emulator or device, with the Moksha developer build installed as described below.
 
 You do not need the Hacklet repository, Rust or the Android build tools. The tools and the SDK come from npm, and you can create the applet in any directory.
 
@@ -12,15 +12,15 @@ The tools are tested on macOS; Linux is expected to work; Windows is untested.
 
 **Compatibility.** `hacklet` follows semver. The app accepts a bundle by its contract numbers, not by the `hacklet` version. Update `hacklet` when you want a fix or a feature. The contract numbers are the manifest schema, the bundle format, the protocol and the page control API; `check` reports a schema difference before you install, and `dev install` and `dev status` report any mismatch with the app. An applet's own version in its `package.json` belongs to you and is independent of both; see [publishing](publishing.md).
 
-## Install the Hacklet developer build
+## Install the Moksha developer build
 
-Download `hacklet-<version>-developer.apk` from the [Hacklet releases page](https://github.com/nirvanacp/runtime/releases) and install it on your emulator or device:
+Download `moksha-<version>-developer.apk` from the [Moksha releases page](https://github.com/nirvanacp/runtime/releases) (releases up to 0.6.0 name it `hacklet-<version>-developer.apk`) and install it on your emulator or device:
 
 ```sh
-adb -s <serial> install hacklet-<version>-developer.apk
+adb -s <serial> install moksha-<version>-developer.apk
 ```
 
-`adb devices` lists the serials. The release build of Hacklet, `hacklet-<version>.apk`, refuses development installs, so you need this build to install an applet you are working on. It is a separate app, Hacklet Dev (`hacklet.nirvana.computer.dev`), so it installs beside the release build, with its own applets and sign-ins.
+`adb devices` lists the serials. The release build of Moksha, `moksha-<version>.apk`, refuses development installs, so you need this build to install an applet you are working on. It is a separate app, Moksha Dev (`computer.nirvana.moksha.dev`), so it installs beside the release build, with its own applets and sign-ins.
 
 ## Create
 
@@ -149,17 +149,17 @@ Add the smallest set of dependencies and capabilities the requested features nee
 ```sh
 npm run check                                      # compatibility, manifest, TypeScript and the page module
 npm run build                                      # writes dist/ with the bundle
-npx hacklet applet dev install . --device emulator-5554 --application hacklet.nirvana.computer.dev
-npx hacklet applet dev status my-applet --device emulator-5554 --application hacklet.nirvana.computer.dev
+npx hacklet applet dev install . --device emulator-5554 --application computer.nirvana.moksha.dev
+npx hacklet applet dev status my-applet --device emulator-5554 --application computer.nirvana.moksha.dev
 ```
 
-`npm run check` and `npm run build` run `hacklet applet check .` and `hacklet applet build .`. `--application` names the app to install into; without it, the device commands use `hacklet.nirvana.computer`, which is the release build, or a debug build made from the app's source. Set `HACKLET_APPLICATION_ID=hacklet.nirvana.computer.dev` in your shell to leave it out.
+`npm run check` and `npm run build` run `hacklet applet check .` and `hacklet applet build .`. `--application` names the app to install into; without it, the device commands use `computer.nirvana.moksha`, which is the release build, or a debug build made from the app's source. Set `HACKLET_APPLICATION_ID=computer.nirvana.moksha.dev` in your shell to leave it out.
 
 `check` compares the `schemaVersion` of `applet.json` with the one the tools read and fails with `APPLET_INCOMPATIBLE` on a difference, naming the side to update. It then validates the manifest against schema 6, type-checks the project (the `build.check` command, or `tsc` when there is a `tsconfig.json`), and bundles and imports the page module that `build.page` names. Importing runs the applet's code, so check only applets you trust. It enforces the framework-free folders of the [project layout](#project-layout). `check` and `build` warn, without failing, when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip.
 
-`build` bundles the UI and the page module into `dist/`. `--debug` sets the constant `__HACKLET_DEBUG__` to `true` instead of `false` in the code esbuild bundles (the page script, and the UI when `build.foreground` names an `entry`), so code guarded by `if (__HACKLET_DEBUG__)` stays in the build. A project's own UI build command does not see it. `dev install` takes the applet directory (it uses `dist/`) or a build output directory. It does not build, so run `build` first. It copies the bundle to the developer build, which applies it without restarting Hacklet, and reports the accepted revision or the rejection reason, including an incompatible SDK. `dev status` lists the installed applets with their status and, given an id, its last install receipt. Every command accepts `--json`; device commands accept `--adb <path>` and `--application <id>`. Release builds install only the applets bundled into the APK and published releases that people add from GitHub ([publishing](publishing.md)).
+`build` bundles the UI and the page module into `dist/`. `--debug` sets the constant `__HACKLET_DEBUG__` to `true` instead of `false` in the code esbuild bundles (the page script, and the UI when `build.foreground` names an `entry`), so code guarded by `if (__HACKLET_DEBUG__)` stays in the build. A project's own UI build command does not see it. `dev install` takes the applet directory (it uses `dist/`) or a build output directory. It does not build, so run `build` first. It copies the bundle to the developer build, which applies it without restarting Moksha, and reports the accepted revision or the rejection reason, including an incompatible SDK. `dev status` lists the installed applets with their status and, given an id, its last install receipt. Every command accepts `--json`; device commands accept `--adb <path>` and `--application <id>`. Release builds install only the applets bundled into the APK and published releases that people add from GitHub ([publishing](publishing.md)).
 
-To sign in once on your laptop instead of on the phone, start Chrome with a separate profile and a DevTools port (`chrome --user-data-dir=<directory> --remote-debugging-port=9222`), sign in to the applet's websites there, and run `npx hacklet applet dev cookies . --device <serial> --application hacklet.nirvana.computer.dev`. It copies only the cookies of the manifest's origins into the developer build and reports counts per domain. Websites can treat imported cookies as a new sign-in and email the account about it, and Google sign-ins do not transfer. Partitioned cookies are not imported. Reload websites that were already open from the Hacklet menu.
+To sign in once on your laptop instead of on the phone, start Chrome with a separate profile and a DevTools port (`chrome --user-data-dir=<directory> --remote-debugging-port=9222`), sign in to the applet's websites there, and run `npx hacklet applet dev cookies . --device <serial> --application computer.nirvana.moksha.dev`. It copies only the cookies of the manifest's origins into the developer build and reports counts per domain. Websites can treat imported cookies as a new sign-in and email the account about it, and Google sign-ins do not transfer. Partitioned cookies are not imported. Reload websites that were already open from the Moksha menu.
 
 ## Working in a workspace
 

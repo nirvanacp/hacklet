@@ -35,19 +35,21 @@ Before merging a release to `main`, run `npx hacklet applet publish . --verify` 
 
 ## Device walkthrough
 
-Use a device that only your task drives. When several agents work at the same time, each one uses its own emulator, and every device command names that device's serial. Never use a physical phone unless the user asked for it in the current task: when a check seems to need one, ask first, and until the user agrees, use an emulator or report the check as blocked. The Hacklet runtime's `AGENTS.md` gives the full device rules.
+When a package has several entry points, launch its named activity and verify the destination. End each fix pass with a walk of every main screen, including unchanged screens, in light and dark appearances. Check edge taps, Back, restored bars and the accessibility tree for controls from covered pages.
 
-Install on the Hacklet developer build ([getting started](getting-started.md#install-the-hacklet-developer-build)). Device commands then take `--application hacklet.nirvana.computer.dev`, or read it from `HACKLET_APPLICATION_ID`; a debug build made from Hacklet source is `hacklet.nirvana.computer`, the default.
+Use a device that only your task drives. When several agents work at the same time, each one uses its own emulator, and every device command names that device's serial. Never use a physical phone unless the user asked for it in the current task: when a check seems to need one, ask first, and until the user agrees, use an emulator or report the check as blocked. The Moksha runtime's `AGENTS.md` gives the full device rules.
 
-1. Install with `dev install . --device <serial> --application hacklet.nirvana.computer.dev` and confirm the receipt names the new revision with status `current`. `dev status <applet-id> --device <serial>` shows the installed revision, its status and, for an incompatible applet, the direction and mismatches.
-2. Open the applet from the Hacklet launcher.
+Install on the Moksha developer build ([getting started](getting-started.md#install-the-moksha-developer-build)). Device commands then take `--application computer.nirvana.moksha.dev`, or read it from `HACKLET_APPLICATION_ID`; a debug build made from Moksha source is `computer.nirvana.moksha`, the default.
+
+1. Install with `dev install . --device <serial> --application computer.nirvana.moksha.dev` and confirm the receipt names the new revision with status `current`. `dev status <applet-id> --device <serial>` shows the installed revision, its status and, for an incompatible applet, the direction and mismatches.
+2. Open the applet from the Moksha launcher.
 3. For each affected journey: open the screen, watch its loading state, wait for content, perform the action, see the outcome, press Back, and confirm the previous entry returns at once with its scroll position.
 4. Check loading, empty, sign-in and failure where safe. If signed out, the user controls sign-in. Verify Done and Back. Use isolated sample rows for additional rendering checks, restore the normal bundle and record its revision. Keep authenticated coverage marked blocked.
    The developer build can also take a laptop browser's sign-in with `dev cookies` (see [getting started](getting-started.md)); it carries the warnings listed there.
 5. Walk the presentation scenarios below on the changed routes.
 6. For links: share a link from another app and confirm the chooser, the screen it opens and that Back returns to that app. Tap a `target="_blank"` link on the revealed website for each case of links that open a new window in [navigation](navigation.md) the applet can reach.
-7. For each website feature in the current spec's Website features table, from the applet with the website hidden: pick photos and attach them in the composer, a `confirm` dialog (Hacklet's own dialog over the applet, titled with the site's origin), fullscreen video, saving a file, sharing, opening another app, a sign-in window and location, as the applet offers them. Tap once and see the picker, sheet or prompt; cancel it and see the applet unchanged. Confirm the website never shows for these.
-8. Leave the app and return; reload it from the Hacklet menu.
+7. For each website feature in the current spec's Website features table, from the applet with the website hidden: pick photos and attach them in the composer, a `confirm` dialog (Moksha's own dialog over the applet, titled with the site's origin), fullscreen video, saving a file, sharing, opening another app, a sign-in window and location, as the applet offers them. Tap once and see the picker, sheet or prompt; cancel it and see the applet unchanged. Confirm the website never shows for these.
+8. Leave the app and return; reload it from the Moksha menu.
 9. Check light and dark, large text and a narrow width on the changed screens.
 10. For stored data: write it, leave, reopen, and confirm it reads back. For services: confirm the record on the server through the app, not by editing the database.
 
@@ -97,6 +99,10 @@ These check the [native feel](native-feel.md) bar. Fast flashes last one or two 
 
 ## Writes
 
+When a flow can submit without a separate review, an agent must stop at the opening screen. Never choose a category or advance a step on a live account. A button labelled “Next” can submit an irreversible report immediately. Close the flow without making a selection. Verify later steps on an isolated synthetic page and label any potentially final action in the applet with its actual effect, such as “Submit report”.
+
+After changing a write or anything it waits on, repeat a live write of each affected kind on the final revision on the authorized phone. Record the revision, confirmation time, result and cleanup. Verify a refusal and recovery after restart. If permission, a safe target or the phone is missing, mark live verification blocked. Earlier revisions and synthetic checks are separate evidence.
+
 A write acts on the person's account, so it is verified at three levels, each with its own device and account. Never tap a like, follow, post or any other action control to check a write, except at the level that allows it.
 
 | Level | What it proves | Device and account |
@@ -122,7 +128,7 @@ Then inspect every changed screen in light and dark, read-only. A screen is brok
 
 - clipped or overlapping text;
 - an image or avatar missing where the official app shows one;
-- a control under the Hacklet menu corner, or a tap target under 48 dp;
+- a control under the Moksha menu corner, or a tap target under 48 dp;
 - a skeleton that stays over 5 s with data present;
 - a count or time that differs from the official app;
 - a theme color not applied;
@@ -165,7 +171,7 @@ Start from the evidence: what the screen shows, the route's status and error cod
 
 For timing and errors, turn on the applet's debug log and read it as [the debug log](performance.md#the-debug-log) describes. Look for `error` and `rejection` lines, `frame.long` during taps and slow `watch.first` values.
 
-To look at the page itself, open the context's page on the developer build or a debug build of Hacklet in Chrome's remote inspector (`chrome://inspect`), or in desktop Firefox's `about:debugging` when the applet runs on GeckoView. Verify a journey on the engine the user chose; a page module change that reads differently on the other engine is a bug in the module (see [Website engines](page-modules.md#website-engines)). Fix the owner, then rerun the journey that failed and the journeys next to it.
+To look at the page itself, open the context's page on the developer build or a debug build of Moksha in Chrome's remote inspector (`chrome://inspect`), or in desktop Firefox's `about:debugging` when the applet runs on GeckoView. Verify a journey on the engine the user chose; a page module change that reads differently on the other engine is a bug in the module (see [Website engines](page-modules.md#website-engines)). Fix the owner, then rerun the journey that failed and the journeys next to it.
 
 When the platform is at fault, write down the capability or contract that is missing and a sanitized reproduction; do not work around host internals.
 

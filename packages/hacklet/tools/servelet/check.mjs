@@ -19,9 +19,9 @@ async function readChecks(directory) {
  * Builds the servelet, starts it over a throwaway database, asks its health path, then sends the
  * requests in `checks.json` in order and compares each status.
  */
-export async function checkServelet(target) {
+export async function checkServelet(target, output) {
   const directory = path.resolve(target);
-  const build = await buildServelet(directory);
+  const build = await buildServelet(directory, output);
   const checks = await readChecks(directory);
   const runner = await ServeletRunner.open(await readFile(build.wasm), ':memory:');
   try {

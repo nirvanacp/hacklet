@@ -59,7 +59,6 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       APPLET_PATH: ${{ fromJSON(needs.plan.outputs.matrix)[0].path }}
-      SERVELETS: ${{ inputs.servelets-repository }}
     steps:
       - name: Require a published release
         if: ${{ !fromJSON(needs.plan.outputs.matrix)[0].tools }}
@@ -102,7 +101,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Rebuild and compare
         working-directory: source
-        run: npx hacklet applet ci verify --source . --path "$APPLET_PATH" ${SERVELETS:+--servelets ../servelets}
+        # Both source/<applet>/servelets and the shared checkout are ancestor roots.
+        run: npx hacklet applet ci verify --source . --path "$APPLET_PATH"
       # The release files are written here, where the dependencies were installed, so the job that
       # holds write permissions never runs the repository's npm dependencies or their scripts.
       - name: Write release assets

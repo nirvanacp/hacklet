@@ -37,28 +37,38 @@ async function isDirectory(directory) {
   try { return (await stat(directory)).isDirectory(); } catch { return false; }
 }
 
-/**
- * The directory that holds servelets for an applet directory: the `servelets` option, then
- * `HACKLET_SERVELETS_DIR`, then the `servelets/` directory of the nearest ancestor that has one.
- * Returns null when no ancestor has one.
- */
-export async function serveletsRoot(appletDirectory, options = {}) {
-  if (options.servelets) return path.resolve(options.servelets);
-  if (process.env.HACKLET_SERVELETS_DIR) return path.resolve(process.env.HACKLET_SERVELETS_DIR);
-  for (let directory = path.resolve(appletDirectory); ; directory = path.dirname(directory)) {
-    if (await isDirectory(path.join(directory, 'servelets'))) return path.join(directory, 'servelets');
-    if (path.dirname(directory) === directory) return null;
+/** Search independently per id, so local and shared servelets can coexist. */
+async function* serveletRoots(appletDirectory, options) {
+  const applet = path.resolve(appletDirectory);
+  const local = path.join(applet, 'servelets');
+  if (await isDirectory(local)) yield local;
+  const env = (process.env.HACKLET_SERVELETS_DIR ?? '').split(path.delimiter);
+  for (const root of [...[options.servelets].flat(), ...env]) {
+    if (root) yield path.resolve(root);
+  }
+  for (let directory = applet; path.dirname(directory) !== directory;) {
+    directory = path.dirname(directory);
+    const root = path.join(directory, 'servelets');
+    if (await isDirectory(root)) yield root;
   }
 }
 
-/** Finds the directory of servelet `id` for an applet directory. */
+/** First root for callers that need one directory. */
+export async function serveletsRoot(appletDirectory, options = {}) {
+  for await (const root of serveletRoots(appletDirectory, options)) return root;
+  return null;
+}
+
 export async function locateServelet(appletDirectory, id, options = {}) {
-  const root = await serveletsRoot(appletDirectory, options);
-  const where = root ? path.join(root, id) : `servelets/${id} in ${path.resolve(appletDirectory)} and its ancestors`;
-  if (!root || !(await isDirectory(path.join(root, id)))) {
-    throw toolError('SERVELET_NOT_FOUND', `Servelet ${id} not found; looked in ${where}. Pass --servelets <dir> or set HACKLET_SERVELETS_DIR.`);
+  const tried = new Set();
+  for await (const root of serveletRoots(appletDirectory, options)) {
+    const directory = path.join(root, id);
+    if (tried.has(directory)) continue;
+    tried.add(directory);
+    if (await isDirectory(directory)) return directory;
   }
-  return path.join(root, id);
+  const where = [...tried].join(', ') || `servelets/${id} in ${path.resolve(appletDirectory)} and its ancestors`;
+  throw toolError('SERVELET_NOT_FOUND', `Servelet ${id} not found; looked in ${where}. Pass --servelets <dir> or set HACKLET_SERVELETS_DIR.`);
 }
 
 /** Reads and validates `servelet.json`; its id must equal the directory name. */

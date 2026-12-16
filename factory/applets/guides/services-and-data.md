@@ -1,6 +1,6 @@
 # Services and data
 
-An applet reads website data through feeds and keeps its own data in Hacklet document storage, in a local servelet, in its own HTTPS service, or a mix. The website keeps its own data. Decide which store owns each record type and write it in `.specs/current.md`.
+An applet reads website data through feeds and keeps its own data in Moksha document storage, in a local servelet, in its own HTTPS service, or a mix. The website keeps its own data. Decide which store owns each record type and write it in `.specs/current.md`.
 
 ## Choosing the store
 
@@ -11,14 +11,24 @@ An applet reads website data through feeds and keeps its own data in Hacklet doc
 | Data the app owns that needs queries or rules, on this device | A local servelet ([servelet guidance](../../servelets/AGENTS.md)) |
 | Data shared across devices or with other tools, or computed on a server | A [declared service](#declaring-a-service) |
 
-- Never copy website data into a store as a second source of truth, and never as a cache for faster starts: a persisted feed is that cache ([website state is kept by Hacklet](#website-state-is-kept-by-hacklet)).
+- Never mirror website state in applet storage or a service as a second database. For faster starts use a persisted feed ([website state is kept by Moksha](#website-state-is-kept-by-moksha)).
 - When a feature joins applet records with website data (categories over the website's bookmarks), store only what the applet owns, keyed by the website's stable ids, and read the rest from the feeds.
 - Keep one authoritative store per record type and name it in the current spec.
 - Do not invent synchronization or migrations the user did not ask for.
 
+### Saved copies
+
+An applet may keep a snapshot only when the reader explicitly saves or files the item, runs an import command that includes it, or attaches it to a chat. Scrolling, viewing, liking and passive observation never create snapshots.
+
+- Keep only what the reader could see in the item when saving. Exclude tokens, cookies and protected fields.
+- Record the source address and the time of the save. The snapshot is immutable.
+- Always label it as a saved copy with its save date. Never present it as live. Where both appear, live state takes precedence.
+- Partition copies by verified account. Show a copy only to that account. Erase it on the reader's request and when erasing that account's data.
+- Use a service database or bounded applet storage, never the feed cache.
+
 ## The data layer
 
-Website data reaches the screens on one path: the site's own responses or documents, the page module's normalizers, a feed, a feed store in `src/data`, and the renderer ([page modules](page-modules.md#the-data-path) covers the page side). The applet never sends requests of its own to the site.
+Live website data reaches the screens on one path: the site's own responses or documents, the page module's normalizers, a feed, a feed store in `src/data`, and the renderer ([page modules](page-modules.md#the-data-path) covers the page side). The applet never sends requests of its own to the site.
 
 `src/data` holds everything the screens read, so every screen reads one kind of thing: a store.
 
@@ -86,7 +96,7 @@ Bound row memory and keyed stores. Evict idle entries first. Track mounted consu
 
 | Option | Meaning |
 | --- | --- |
-| `persist` | Hacklet keeps the last value on the phone and shows it, marked `stale`, at the next start. Set it to match `persist` on the module's `feed()`. |
+| `persist` | Moksha keeps the last value on the phone and shows it, marked `stale`, at the next start. Set it to match `persist` on the module's `feed()`. |
 | `scheduler` | The data layer's one scheduler. |
 | `key` | The entity of a keyed feed, such as a thread id. |
 | `id` | The watch id. Default `name`, or `name:key` for a keyed feed. It must match `[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}`, or `feedStore` throws; pass `id` when a key would break it. |
@@ -135,6 +145,8 @@ const timeline = derived(scheduler, () => timelineFeed.getSnapshot().items.map(p
 
 ### Overlays
 
+Patch changed fields in every loaded placement by item key. Preserve pagination, unrelated fields and the current scroll anchor. Do not reload page one to reflect a mutation.
+
 The entity table is also where a write shows at once. Keep an overlay per id, in the data layer beside the table, over the stored record; the write queue sets and settles it ([interactions](interactions.md#writes)).
 
 - A write sets the overlay at once (`liked: true`). Every row that shows the record draws it, with counts moved by one from the stored state.
@@ -143,9 +155,9 @@ The entity table is also where a write shows at once. Keep an overlay per id, in
 - After the write, a fresh copy that agrees with the overlay replaces the stored record and drops the overlay.
 - Build a new object only for ids that have an overlay, so every other row keeps its identity.
 
-## Website state is kept by Hacklet
+## Website state is kept by Moksha
 
-Hacklet keeps the last value of every watch while the applet runs and shows it at once, as `stale`, when a page of that context opens again. Each entity of a keyed feed keeps its own value. A watch with `persist: true` is also kept on the phone for up to 7 days, so the next start shows it before the website loads. This is the applet's cache: open the feeds a screen starts on with `persist` in the data layer, and declare `persist` on the module's `feed()` to match. How the first frame waits for the kept copy is in [performance](performance.md#start-from-kept-data).
+Moksha keeps the last value of every watch while the applet runs and shows it at once, as `stale`, when a page of that context opens again. Each entity of a keyed feed keeps its own value. A watch with `persist: true` is also kept on the phone for up to 7 days, so the next start shows it before the website loads. This is the applet's cache: open the feeds a screen starts on with `persist` in the data layer, and declare `persist` on the module's `feed()` to match. How the first frame waits for the kept copy is in [performance](performance.md#start-from-kept-data).
 
 | Limit | Value |
 | --- | --- |
@@ -157,7 +169,7 @@ Hacklet keeps the last value of every watch while the applet runs and shows it a
 
 - Keep overlays, drafts, read markers and account-specific fields out of shared replay. Clear in-memory views immediately on sign-out or switch, even if the next identity is still unknown.
 - A value that read nothing never replaces a kept value with data, so a page that is still loading never blanks a cached list.
-- When the applet signs the user out or switches account, call `hacklet.forgetCached()` (every context) or `hacklet.forgetCached(contextId)`, or `context.forget()` for one context's watches, kept copies and entities, so the next account never sees the last one's data. Hacklet erases kept values itself when the user clears the website's data.
+- When the applet signs the user out or switches account, call `hacklet.forgetCached()` (every context) or `hacklet.forgetCached(contextId)`, or `context.forget()` for one context's watches, kept copies and entities, so the next account never sees the last one's data. Moksha erases kept values itself when the user clears the website's data.
 
 **Website sign-in.** By default every applet shares one website sign-in with the others: signing in to a site in one applet signs every applet in. The user can turn on a separate sign-in in Applet info; the applet then starts signed out in its own profile, and turning it off deletes that sign-in. Design every journey to work either way: never assume another applet is signed in, and handle `auth` on every page that needs an account.
 
@@ -224,7 +236,7 @@ The UI calls either kind with `hacklet.services.request("bookmarks", path, { met
 ## Handling service failures
 
 - A 4xx or 5xx status is a response: read its body and show a specific message. The exceptions are 401 and 403, which the shell turns into `ServiceError` with `AUTHENTICATION_FAILED`.
-- `ServiceError` means the shell could not complete the request. `CONFIGURATION_REQUIRED` means the user has not connected the service yet; tell them to use Service connections in the Hacklet menu. Use `serviceMessage(error)` for the others.
+- `ServiceError` means the shell could not complete the request. `CONFIGURATION_REQUIRED` means the user has not connected the service yet; tell them to use Service connections in the Moksha menu. Use `serviceMessage(error)` for the others.
 - A local servelet never answers `CONFIGURATION_REQUIRED` or `AUTHENTICATION_FAILED`, and its 401 and 403 are ordinary responses. `SERVICE_FAILURE` means the servelet could not run; its message names the reason.
 - After `DEADLINE` or `SERVICE_UNREACHABLE` on a write, the write may have happened. Reread before offering to retry, or make the write idempotent with a client-generated id.
 - A failed read is not an empty collection. Keep showing the last good data with a failure notice.
@@ -272,15 +284,31 @@ This section applies to remote services; a local servelet has nothing to start. 
 
 ```sh
 npx hacklet applet service start . --local                      # local process and health check
-npx hacklet applet service start . --device emulator-5554       # also forwards the port and connects Hacklet on the device
+npx hacklet applet service start . --device emulator-5554       # also forwards the port and connects Moksha on the device
 npx hacklet applet service status . --local
 npx hacklet applet service stop . --local                       # data is preserved
 ```
 
-With the Hacklet developer build, add `--application hacklet.nirvana.computer.dev` to each `--device` command, as for `dev install`. The tools keep the token, a self-signed certificate, the database and the log in a private directory under `~/.local/share/hacklet/services/<applet-id>/<service-id>/`. Never print, copy or commit its contents. `service provision . --device <serial>` with `HACKLET_SERVICE_ORIGIN` and `HACKLET_SERVICE_TOKEN_FILE` connects the device to a remote server instead. The user can also enter a server address and token under Service connections in the Hacklet menu.
+With the Moksha developer build, add `--application computer.nirvana.moksha.dev` to each `--device` command, as for `dev install`. The tools keep the token, a self-signed certificate, the database and the log in a private directory under `~/.local/share/hacklet/services/<applet-id>/<service-id>/`. Never print, copy or commit its contents. `service provision . --device <serial>` with `HACKLET_SERVICE_ORIGIN` and `HACKLET_SERVICE_TOKEN_FILE` connects the device to a remote server instead. The user can also enter a server address and token under Service connections in the Moksha menu.
 
 Give each service a fixed port that no other applet in the same workspace uses, and record it in the applet's service declaration. In a workspace, `node hacklet/scripts/applet-servers.mjs <applet directory>` starts every backend the applet declares, and `--stop` stops them.
 
 ## Account changes
 
+Use a single canonical account key for every store, queue, cache and recovery record. Resolve aliases from verified evidence before opening a partition. A mutable handle or display name cannot safely substitute for a stable account ID.
+
 An account change invalidates pending actions and derived rows. Keep local drafts separate by verified owner. Preserve data of unknown ownership without displaying it under the next account. Retire pages that can republish the previous account’s rows with [forget](sdk-reference.md).
+
+### Native secret entry
+
+Wait for `limits.secrets`. Declare `capabilities.secrets: { names: ["key"] }` with up to 16 unique names matching `[a-z][a-z0-9-]{0,31}`. A provider header must reference the name. Pass `{name, account, outbound}` to `hacklet.secrets.has` for `{present}` or `.delete` for `{deleted}`. Use the verified account partition, 1–64 ASCII letters, digits, underscores or hyphens. Call `hacklet.secrets.set` with that binding from a fresh tap, adding `origin` only for a custom provider. Native entry returns `{status: "saved" | "cancelled"}`. There is no read operation. Delete explicitly on account erase. Cache eviction preserves keys. Invalid bindings, unknown providers and storage errors reject with `INVALID_ARGUMENT`, `CONFIGURATION_REQUIRED` and `STORAGE_FAILURE` respectively.
+
+### Provider requests
+
+Declare the narrowest outbound paths for each service. Where declarations match prefixes, enforce exact method and path pairs in the sender as well. Reject unexpected suffixes and sibling endpoints before sending data.
+
+Wait for `limits.outbound`. Declare `capabilities.outbound: [{id:"provider", label:"Provider", origin:"https://api.example.org", methods:["POST"], paths:["/v1/"], headers:{Authorization:"Bearer {secret:key}"}, stream:true}]`. IDs follow secret naming rules. Use one declared placeholder per header at most. The provider receives the key, so choose one you trust. Replace origin with `userOrigin:true` for custom destinations. Confirm them through native key entry or, without keys, `hacklet.outbound.confirmOrigin({id, account, origin})` on a tap.
+
+Subscribe with `hacklet.outbound.onChunk`, `.onDone` and `.onError` before `.request({id,account,method,path,contentType?,accept?,body?})`. Each listener returns an unsubscribe function. Send a string body with POST. Content types are application/json or text/plain. Accept also allows text/event-stream. The 256 KiB message budget includes JSON framing. Each applet can run five requests at once. Each response can contain up to 4 MiB of UTF-8 data. A request ends with `timeout` after 60 seconds without receiving bytes during a read or after 10 minutes total. A declared path such as `/v1` allows `/v1` and its descendants but excludes `/v1beta`. A trailing slash requires that slash in the request. Only public HTTPS outside site domains is allowed. No redirects, cookies or compressed bodies.
+
+Match `{requestId}` to `outbound.chunk {requestId,seq,data}` starting at zero, then `outbound.done {requestId,status}` or `outbound.error {requestId,reason,status?}`. Reasons are unavailable, not-confirmed, refused-destination, too-large, timeout, cancelled, network or http. For a non-2xx response, `http` reports only the status. The host discards the response body. Invalid calls reject before a request starts. On account loss call `.cancel({requestId})` for each request and clear caches. Changing account on the next request also cancels prior work.

@@ -54,7 +54,24 @@ async function readService(base, declaration, options) {
 export async function readApplet(directory, { serviceFile, servelets } = {}) {
   const base = await realpath(directory);
   let json;
-  try { json = JSON.parse(await readFile(path.join(base, 'applet.json'), 'utf8')); }
+  try {
+    const source = await readFile(path.join(base, 'applet.json'), 'utf8');
+    json = JSON.parse(source);
+    // JSON.parse keeps only the last value of a repeated key. Check the original tokens too.
+    if (json?.capabilities?.outbound) {
+      const stack = [];
+      for (const [token] of source.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/g)) {
+        if (token === '{') stack.push(new Set());
+        else if (token === '}') stack.pop();
+        else if (token.endsWith(':')) {
+          const name = JSON.parse(token.slice(0, -1));
+          const fields = stack.at(-1);
+          if (fields.has(name)) throw new Error('Repeated manifest key');
+          fields.add(name);
+        }
+      }
+    }
+  }
   catch (error) { throw toolError('INVALID_PACKAGE', `Cannot read ${path.join(base, 'applet.json')}: ${error.message}`); }
   const exists = relative => {
     const file = path.join(base, relative);

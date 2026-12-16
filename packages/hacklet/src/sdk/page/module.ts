@@ -57,7 +57,7 @@ export interface FeedOptions {
    */
   keyed?: boolean;
   /**
-   * The applet's watches of this feed open with `persist`, so Hacklet replays its last copy, marked
+   * The applet's watches of this feed open with `persist`, so Moksha replays its last copy, marked
    * stale, before the page publishes. A declaration for the applet's data layer and tools; the page
    * itself keeps no copy.
    */
@@ -148,6 +148,10 @@ export interface BlockRule {
  * or a form. Every handler gets its own copy of the object, on every engine.
  */
 export interface NetResponse {
+  /** Opt-in target evidence. Never log or publish the request. */
+  requestBody?: string;
+  /** Wall-clock milliseconds at send, when available on this engine. */
+  sentAt?: number;
   url: string;
   method: string;
   status: number;
@@ -162,10 +166,10 @@ export interface PageRuntime {
      * of `patterns` (plain substrings, such as "/i/api/graphql/"). Returns an unsubscribe. Does
      * nothing on engines without support (`supported` false).
      */
-    tap(patterns: string[], handler: (response: NetResponse) => void): () => void;
+    tap(patterns: string[], handler: (response: NetResponse) => void, options?: { requestBody?: boolean }): () => void;
     /**
      * Cancels the page's requests of `rule.types` and to `rule.urls` while the website is hidden;
-     * Hacklet lifts the rule while it shows the website. Each call replaces the rule. No-op without support.
+     * Moksha lifts the rule while it shows the website. Each call replaces the rule. No-op without support.
      */
     block(rule: BlockRule): void;
     /** @deprecated The types alone; use `block({ types })`. */

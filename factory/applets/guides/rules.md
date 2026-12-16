@@ -12,6 +12,8 @@ Read the latest request, local instructions, `.specs/current.md`, relevant decis
 
 ## Requirements
 
+Check each declared route against the screen registry. Fail the check if a destination has no implementation. Show a menu entry only when it opens a working screen or performs an available action. A placeholder or a generic unavailable screen does not count.
+
 | ID | Obligation | Owner |
 | --- | --- | --- |
 | requirement-compatibility | The manifest schema, SDK and tools match the host's compatibility values; public imports only (`hacklet/sdk`, `/page`, `/data`, `/router`, `/react`, `/gestures`) | [SDK reference](sdk-reference.md) |
@@ -27,7 +29,7 @@ Read the latest request, local instructions, `.specs/current.md`, relevant decis
 | requirement-user-tap-actions | File picks, saves, shares, opening another app, enabling notifications and one-time grants start only from a tap handler, one per tap | [Interactions](interactions.md#user-actions-and-grants) |
 | requirement-website-dialogs | A website's `alert`, `confirm`, `prompt` or leave question reaches the user unchanged and only the user answers it | [Interactions](interactions.md#website-dialogs) |
 | requirement-protected-fields | The applet never reads or enters passwords, hidden inputs, one-time codes or card data | [Interactions](interactions.md#protected-fields) |
-| requirement-data-integrity | Stable keys, one authoritative store per record type, revision checks, credentials outside the bundle; website state is never copied into applet storage; sign-out calls `hacklet.forgetCached()` | [Services and data](services-and-data.md) |
+| requirement-data-integrity | Stable keys, one authoritative store per record type, revision checks, credentials outside the bundle. Never mirror website state in applet storage or a service. Keep [saved copies](services-and-data.md#saved-copies) only at the reader's explicit request. Sign-out calls `hacklet.forgetCached()` | [Services and data](services-and-data.md) |
 | requirement-accessible-navigation | Semantic labels, focus, 4.5:1 contrast, 200% text, 48 dp touch targets and working Back | [Native feel](native-feel.md#accessibility) |
 | requirement-records | Current intent, decisions and change outcomes live in applet records | [Records](applet-records.md) |
 | requirement-honest-verification | Static, synthetic and live evidence stay apart; blocked journeys stay visible; no unrequested posts, messages, purchases or account changes | [Verification](verification.md) |
@@ -65,6 +67,8 @@ A user may turn a skeleton into a spinner or reduce screen motion; the accessibl
 | practice-scoped-diagnosis | Inspect evidence, find the owning component, verify the changed journeys; `hacklet.debug` fields carry names, counts, durations and codes, never user content | [Verification](verification.md#diagnosing) |
 
 ## Session projection
+
+Request bodies stay inside the page module. Never log, persist, forward or publish them. Never request bodies on sign-in, passcode or payment routes. The engine omits bodies when the document has a password, one-time code or card field.
 
 Choose the owner before the source. A public story and the viewer’s vote have different lifetimes even when they appear in the same row. Keep account fields in memory and discard them at an account boundary. The page provides evidence, the framework-free data layer reconciles it, and the screen owns only presentation state. Use [feed updates](services-and-data.md#feed-stores) for identity and coverage and [writes](interactions.md#writes) for recovery.
 

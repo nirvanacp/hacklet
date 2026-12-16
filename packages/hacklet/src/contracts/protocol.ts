@@ -29,30 +29,38 @@ export interface Limits {
   historyEntriesMax: number;
   /** Open watches per context document, enforced by the page agent. */
   watchesMax: number;
-  /** The shell can send real input to a hidden context (`page.input`). Absent in an older Hacklet. */
+  /** The shell can send real input to a hidden context (`page.input`). Absent in an older Moksha. */
   trustedInput?: boolean;
   /**
    * The foreground can pick files, save, share, open links in apps and turn on notifications
-   * after a tap, and attach picked files to a page (`attachFiles`). Absent in an older Hacklet.
+   * after a tap, and attach picked files to a page (`attachFiles`). Absent in an older Moksha.
    */
   userActions?: boolean;
-  /** The foreground can let a hidden page use one website feature once (`context.grant`). Absent in an older Hacklet. */
+  /** The foreground can let a hidden page use one website feature once (`context.grant`). Absent in an older Moksha. */
   grants?: boolean;
-  /** The host rests covered contexts and takes `context.hold`. Absent in an older Hacklet. */
+  /** The host rests covered contexts and takes `context.hold`. Absent in an older Moksha. */
   activity?: boolean;
-  /** Input page calls one context takes at once before `RATE_LIMITED`. Absent in an older Hacklet, which has no limit. */
+  /** Input page calls one context takes at once before `RATE_LIMITED`. Absent in an older Moksha, which has no limit. */
   inputBurst?: number;
   /** Milliseconds for one input call of the burst to come back. */
   inputRefillMs?: number;
-  /** The user turned this applet's debug log on: the document sends its events with `debug.log`. Absent in an older Hacklet. */
+  /** The user turned this applet's debug log on: the document sends its events with `debug.log`. Absent in an older Moksha. */
   debugLog?: boolean;
-  /** The shell routes a `context.navigate` with `sameDocument` inside the page. Absent in an older Hacklet. */
+  /** The shell routes a `context.navigate` with `sameDocument` inside the page. Absent in an older Moksha. */
   inPageNavigation?: boolean;
   /**
    * The host may discard an idle covered context's page, and takes `context.active`. It discards
-   * only for a foreground whose hello declared `client.discard`. Absent in an older Hacklet.
+   * only for a foreground whose hello declared `client.discard`. Absent in an older Moksha.
    */
   discard?: boolean;
+  secrets?: boolean;
+  outbound?: boolean;
+  mediaSave?: boolean;
+  fileTransfer?: boolean;
+  clipboard?: boolean;
+  haptics?: boolean;
+  bars?: boolean;
+  browser?: boolean;
 }
 
 /**
@@ -164,12 +172,21 @@ export type ForegroundMethod =
   | "page.call" | "page.cancel"
   | "watch.range" | "watch.ack" | "watch.subscribe" | "watch.unsubscribe" | "store.forget"
   | "context.grant" | "context.idle" | "context.hold" | "context.active"
+  | "secrets.set" | "secrets.has" | "secrets.delete"
+  | "outbound.confirmOrigin" | "outbound.request" | "outbound.cancel"
+  | "browser.open"
+  | "files.begin" | "files.chunk" | "files.cancel" | "files.save" | "files.share"
+  | "media.save" | "media.cancel"
+  | "haptics.tick"
+  | "shell.setBars"
   | "files.pick" | "files.release" | "downloads.save" | "share.open" | "links.openExternal" | "notifications.enable"
   | "debug.log";
 export type ContextMethod = "page.result" | "page.progress" | "page.emit" | "page.input" | "page.files" | "page.share" | "debug.log";
 export type Method = ForegroundMethod | ContextMethod;
 
 export type ForegroundEventName =
+  | "media.progress" | "media.saved" | "media.failed"
+  | "outbound.chunk" | "outbound.done" | "outbound.error"
   | "resumed" | "suspended" | "storage.changed"
   | "context.navigated" | "context.started" | "context.gone" | "context.discarded"
   | "user.viewWebsite" | "user.showContext" | "user.done"
@@ -191,7 +208,7 @@ export interface NotificationInput {
   url?: string;
 }
 
-/** `posted` is true when Hacklet accepted it; the user decides in Applet info whether it shows. */
+/** `posted` is true when Moksha accepted it; the user decides in Applet info whether it shows. */
 export interface NotificationResult {
   posted: boolean;
 }
@@ -308,7 +325,7 @@ export type NavigateMode = "push" | "replace";
 /**
  * Whether the page a `context.navigate` leaves shows a link to the URL, as the applet knows it:
  * `"absent"` lets the shell skip looking for the link and navigate at once. Omitted, the shell
- * looks as before; an older Hacklet ignores the field.
+ * looks as before; an older Moksha ignores the field.
  */
 export type LinkHint = "absent" | "present";
 

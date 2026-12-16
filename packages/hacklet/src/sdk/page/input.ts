@@ -16,7 +16,7 @@ export interface InputContext {
   stop(): boolean;
   /** The applet's declared origins, the only ones `navigate` goes to. */
   origins: readonly string[];
-  /** Has the shell post these picked files to the page; absent when this Hacklet cannot. */
+  /** Has the shell post these picked files to the page; absent when this version of Moksha cannot. */
   files?: (ids: string[]) => Promise<File[]>;
 }
 
@@ -131,7 +131,7 @@ export async function prepare(step: Step, context: InputContext): Promise<Prepar
       };
     }
     case "attachFiles": {
-      if (!context.files) throw new PageError("INPUT_UNAVAILABLE", "Attaching files is not available in this Hacklet");
+      if (!context.files) throw new PageError("INPUT_UNAVAILABLE", "Attaching files is not available in this version of Moksha");
       const via = step.via ?? "input";
       // File inputs are usually hidden on purpose, so an input needs only to exist and be enabled.
       const element = await target(step.target, via === "input" ? { ...step, force: true } : step);

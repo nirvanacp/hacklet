@@ -13,7 +13,7 @@ Everything an applet does to a website lives here: writes, commands, page input,
 | Writing a post, comment or message | The website by default. When the user asks for a composer, rebuild it in the applet ([post with photos or video](#post-with-photos-or-video)) |
 | Applet data (categories, notes, saved lists) | `useRecords` or the applet's service ([services and data](services-and-data.md)) |
 | Attaching, saving, sharing, opening another app, fullscreen, sign-in windows, location, notifications | The applet, through a [website feature](#website-features) |
-| A website `alert`, `confirm`, `prompt` or leave question | Nothing: Hacklet shows it ([website dialogs](#website-dialogs)) |
+| A website `alert`, `confirm`, `prompt` or leave question | Nothing: Moksha shows it ([website dialogs](#website-dialogs)) |
 | Camera or microphone | The website, from an explicit control such as "Record in *website*" |
 
 - Applet code never fills credentials, never solves challenges and never submits anything the user did not ask for in that moment.
@@ -32,6 +32,10 @@ A user decision owns one submission. A reversible toggle can show an immediate p
 4. Correlate independent evidence with owner, target, operation, desired state and this attempt. An HTTP success code, a menu closing, a navigation, optimistic markup or the next response to a similar call is insufficient. A late answer to A must never settle B.
 
 ### The write queue
+
+Before dispatch, persist the owner, target, intended change and attempt ID. If that fails, stop and explain why. A restarted app must list every unresolved attempt for a read-only check. Give each tap a visible outcome on its row or form. Show the confirmed state, explain a refusal and offer a fresh tap, or mark the outcome unknown and link to recovery. Keep this feedback when a toast expires.
+
+When serializing work with promises, return the individual result to its caller and recover the queue tail on rejection. Verify that a failed first job cannot prevent the second from running or cause the first to run twice.
 
 Declare `capabilities.storage: true`. Check [action support](sdk-reference.md#receipts-and-gestures) before enabling a control. Keep only identifiers in the journal. The following adapter takes a captured account epoch, a target and an evidence reader. Its `run` invokes the command once and reads the result for the same submission.
 
@@ -122,7 +126,7 @@ await hn.run(
 
 ### Attaching files
 
-`attachFiles(target, files, { via })` hands 1 to 16 picked files, 128 MiB in all, to the page. `files` holds ids from `hacklet.files.pick` or the picked files themselves. Only the user picks files, so the UI calls `files.pick` from a tap ([user actions](#user-actions-and-grants)); a page module cannot pick. The bytes go from Hacklet straight to the page.
+`attachFiles(target, files, { via })` hands 1 to 16 picked files, 128 MiB in all, to the page. `files` holds ids from `hacklet.files.pick` or the picked files themselves. Only the user picks files, so the UI calls `files.pick` from a tap ([user actions](#user-actions-and-grants)); a page module cannot pick. The bytes go from Moksha straight to the page.
 
 | `via` | Effect |
 | --- | --- |
@@ -190,6 +194,8 @@ const result = await hn.click(vote, { until: { target: vote, state: "hidden" } }
 ```
 
 ### Confirm by the response
+
+When the site returns a generic acknowledgement, an [opt-in request body](page-modules.md#responses-as-a-source) can identify the target. Match the operation, owner, target and intended change, check the response for errors and verify the inverse control. If `typeof response.requestBody !== "string"`, require independent evidence such as a fresh read of the target. Leave uncertain attempts unresolved and never resend them.
 
 For a write, the strongest evidence is the site's own response. The page module taps the write's URL and keeps the answer; the command's `until` waits for it ([the page module command](#the-page-module-command)). A failed response makes the write `failed`; no response within the deadline makes it `unknown`.
 
@@ -303,7 +309,7 @@ Some things only the user may start: picking files, saving to Downloads, sharing
 | Turn notifications on | `hacklet.notifications.enable()` |
 | Let the hidden page use a feature once | `context.allow(grant)`, or `allow` from `useGrant(contextId?)` |
 
-- Call it straight from the handler of a tap on the applet control that names it, before any other `await`. Hacklet carries it out only within 3 s of that tap, once per tap.
+- Call it straight from the handler of a tap on the applet control that names it, before any other `await`. Moksha carries it out only within 3 s of that tap, once per tap.
 - One tap starts one user action. Never chain two, and never start one from a timer, a watch, a page event, a backend, a retry or after a slow request.
 - A tap on the website and trusted input do not count as a tap on the applet UI.
 - Without a fresh tap it rejects with `HackletError` code `USER_ACTION_REQUIRED`. Ask the user to tap again; never call it again yourself.
@@ -343,7 +349,7 @@ export function actionMessage(error: unknown, fallback: string): string {
 
 ## User-paced writes
 
-Hacklet is a different face for websites the user already uses, not an automation tool. Websites watch for bot-like input, and an account that looks automated can be locked.
+Moksha is a different face for websites the user already uses, not an automation tool. Websites watch for bot-like input, and an account that looks automated can be locked.
 
 - Every input that changes something on a website (a vote, a post, a follow, a delete, a form submit) comes from one tap on the applet control that names it. One tap may run one input or one sequence (`run`, a command) that does that one thing. Filling a composer, attaching its files and clicking the site's Post button after one Post tap is one sequence.
 - No loops of writes over a list, no writes from timers, page events, watches or a backend, and no writes while the user is not in the applet.
@@ -361,7 +367,7 @@ The page agent treats a field as protected when it is a password or hidden input
 
 ## Website dialogs
 
-A website's `alert`, `confirm`, `prompt` or "leave this page?" question, often asked before it deletes, discards or leaves something, waits for the user. In a hidden context Hacklet shows it at once as its own dialog over the applet, titled with the site's origin and with its exact text, and the website stays hidden. The user answers it there and the page continues.
+A website's `alert`, `confirm`, `prompt` or "leave this page?" question, often asked before it deletes, discards or leaves something, waits for the user. In a hidden context Moksha shows it at once as its own dialog over the applet, titled with the site's origin and with its exact text, and the website stays hidden. The user answers it there and the page continues.
 
 - The applet renders nothing for it.
 - A page module never replaces `window.alert`, `confirm` or `prompt`, never removes the site's `beforeunload` question, and never answers a dialog for the user from a stored preference.
@@ -369,7 +375,7 @@ A website's `alert`, `confirm`, `prompt` or "leave this page?" question, often a
 
 ## Website features
 
-A hidden page cannot show a file picker, a download, a share sheet, a fullscreen player, a sign-in window or a location prompt. The applet keeps these features in its own screens: the UI asks Hacklet from the user's tap, and Hacklet shows Android's picker, sheet or prompt over the applet while the website stays hidden. Do not send the user to the website for them.
+A hidden page cannot show a file picker, a download, a share sheet, a fullscreen player, a sign-in window or a location prompt. The applet keeps these features in its own screens: the UI asks Moksha from the user's tap, and Moksha shows Android's picker, sheet or prompt over the applet while the website stays hidden. Do not send the user to the website for them.
 
 While you inspect the website ([product scope](product-scope.md#start-from-the-website)), list every place it offers one of these features, pick the handling from the table, and record it in the Website features table of `.specs/current.md`.
 
@@ -523,7 +529,7 @@ Sign-in normally shows the website. When an applet screen offers the site's "Sig
 
 ### Location
 
-For the site's "Use my location" control, use `allow("location")` and a trusted click on it. The prompt shows over the applet, and the site gets the location only after the user allows it in Hacklet and in Android.
+For the site's "Use my location" control, use `allow("location")` and a trusted click on it. The prompt shows over the applet, and the site gets the location only after the user allows it in Moksha and in Android.
 
 ### Turn notifications on
 
@@ -545,7 +551,7 @@ On the revealed website, features work as in a browser: downloads carry the webs
 
 - A pick returns up to 16 files of at most 64 MiB each. File ids last until released, until the applet closes, or 30 minutes. Never store them.
 
-Read the flags from `hacklet.limits` before rendering a control. Each is absent in an older Hacklet:
+Read the flags from `hacklet.limits` before rendering a control. Each is absent in an older Moksha:
 
 | Flag | Without it |
 | --- | --- |
@@ -594,10 +600,34 @@ A row whose video record carries a file the applet can play has three tap target
 | Content in a cross-origin iframe or a closed shadow root | It cannot be targeted; `frame` reports `cross-origin-frame` |
 | A menu opens only on CSS `:hover` | `hover` with `input: "trusted"` |
 | The website refuses an attached file | The site's error shows on the page and `until` does not hold: `unknown` with `DEADLINE`. Read the site's message and show it |
-| The website's scripts try to call Hacklet | The agent removes the bridge before any website script runs, and the host checks every message's size and role |
+| The website's scripts try to call Moksha | The agent removes the bridge before any website script runs, and the host checks every message's size and role |
 
 ## Checking effects
 
 Check the current account and exact connected target again inside a command sequence’s synchronous `guard(element, completed)`. A guard runs after asynchronous target preparation and before each effect. Treat a lost result after a possible effect as unknown. Use [action records](protocol.md#action-records) for recovery.
 
 A page module can require `allowCommand(document, name, args)` to return true before the agent calls a command. Check the verified owner and required arguments here, including for commands that can report an already satisfied state. Keep the per-step guard as well because target lookup may yield.
+
+## Optional foreground capabilities
+
+Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` default to false, including when absent. These flags are reserved pending device verification. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
+
+### Outside links
+
+When `limits.browser` is true, call `hacklet.browser.open({url})` once from a tap. Pass an HTTP or HTTPS URL outside the declared site origins, without credentials. Prefer HTTPS. Invalid URLs reject with `INVALID_ARGUMENT` and a missing tap with `USER_ACTION_REQUIRED`. Android looks for a generic browser with Custom Tabs, preferring the default when available. Otherwise it tries a regular browser window. The browser uses its own sign-in. Expect `{opened:true}` or `{ok:false,reason:"unavailable"}`. Offer Copy Link or Share when no browser opens the link.
+
+### Generated files
+
+Check `limits.fileTransfer`. Prepare one file per applet with `hacklet.files.begin({name,mime,size})` for `{transferId}`. Use a plain filename and JSON, plain text, Markdown, CSV or PNG up to 16 MiB. Await each `files.chunk({transferId,seq,data})` in order from zero. Encode fewer than 192 KiB per chunk as base64, allowing for the 256 KiB message including JSON. Cancel with `files.cancel({transferId})`. Start delivery within five minutes. A pending delivery can finish after that deadline.
+
+From a fresh tap call either `files.save({transferId})` for the system picker and `{saved}` or `files.share({transferId})` for `{opened:true}`. Opening the chooser does not prove delivery. The read grant lasts five minutes from sharing or until the applet retires, whichever comes first. A second transfer conflicts, invalid chunks reject with `INVALID_ARGUMENT` and incomplete or expired files with `FILE_UNAVAILABLE`.
+
+### Gallery saves
+
+On Android 10 or newer check `limits.mediaSave` and declare `capabilities.mediaSave: {origins:["https://media.example.org"]}` with up to eight distinct HTTPS origins. Verify that the selected URL works without credentials. Subscribe with `hacklet.media.onProgress`, `.onSaved` and `.onFailed` before calling `hacklet.media.save({url,kind,name})` from a tap. One image (JPEG, PNG, GIF, WebP up to 32 MiB) or video (MP4 up to 512 MiB) per tap. Use kind `image` or `video`. Undeclared origins reject with `ORIGIN_NOT_DECLARED`.
+
+Match the returned `{saveId}` to `media.progress {saveId,received,total?}`, then `media.saved {saveId}` or `media.failed {saveId,reason}`. Reasons include network, http, type, too-large, storage, cancelled and timeout. A read times out after 60 seconds without bytes. Cancel via `hacklet.media.cancel({saveId})`. Only saved confirms publication. The older Downloads action confirms a start only.
+
+### Haptic feedback
+
+When `limits.haptics` is true, call `hacklet.haptics.tick({kind:"selection"})` on a selection, or choose `light` or `medium`. Never await it or depend on vibration to communicate an outcome. Android honors the system preference. The foreground RPC rejects other kinds with `INVALID_ARGUMENT`. The SDK treats feedback as best effort.

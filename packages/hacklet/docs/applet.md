@@ -1,12 +1,12 @@
 # hacklet applet
 
-The command-line tools for Hacklet applets, in the `hacklet` package. An applet is a phone app that runs in the Hacklet Android app on top of a live website.
+The command-line tools for Hacklet applets, in the `hacklet` package. An applet is a phone app that runs in the Moksha Android app on top of a live website.
 
 The tools do the whole cycle:
 
 - create an applet;
 - check and build it;
-- install it on a phone with Hacklet;
+- install it on a phone with Moksha;
 - copy sign-ins to the phone;
 - run its remote backend for testing;
 - publish and release it.
@@ -18,7 +18,7 @@ The command is `hacklet applet`.
 Create a new applet without installing anything first:
 
 ```sh
-npx hacklet@0.0.3 applet create hn-reader --origin https://news.ycombinator.com
+npx hacklet@0.0.4 applet create hn-reader --origin https://news.ycombinator.com
 ```
 
 A created applet lists `hacklet` as an exact dependency. Inside its folder, run them through npm:
@@ -34,28 +34,28 @@ npx hacklet applet dev install . --device <serial>
 To add `hacklet` to an existing project:
 
 ```sh
-npm install --save-exact hacklet@0.0.3
+npm install --save-exact hacklet@0.0.4
 ```
 
 Requirements:
 
 - Node 24.15.0 or later.
-- For device commands: `adb` from the Android SDK platform tools, and a phone with a debuggable Hacklet. That is the Hacklet Dev build (`hacklet.nirvana.computer.dev`, the `-developer.apk` on the app's releases page) or a debug build.
+- For device commands: `adb` from the Android SDK platform tools, and a phone with a debuggable Moksha. That is the Moksha Dev build (`computer.nirvana.moksha.dev`, the `-developer.apk` on the app's releases page) or a debug build.
 - For `service`: `openssl`.
 
 ## Quick start
 
 ```sh
-npx hacklet@0.0.3 applet create hn-reader --origin https://news.ycombinator.com
+npx hacklet@0.0.4 applet create hn-reader --origin https://news.ycombinator.com
 cd hn-reader && npm install
 npm run check
 npm run build
 adb devices                                   # find the serial
-npx hacklet applet dev install . --device <serial> --application hacklet.nirvana.computer.dev
-npx hacklet applet dev status hn-reader --device <serial> --application hacklet.nirvana.computer.dev
+npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev
+npx hacklet applet dev status hn-reader --device <serial> --application computer.nirvana.moksha.dev
 ```
 
-`dev install` writes the build into Hacklet's private folder through `adb run-as`, then opens Hacklet, which imports it and writes a receipt. The applet then shows in Hacklet's applet list.
+`dev install` writes the build into Moksha's private folder through `adb run-as`, then opens Moksha, which imports it and writes a receipt. The applet then shows in Moksha's applet list.
 
 ## Commands
 
@@ -64,7 +64,7 @@ Every command accepts `--json`, which prints the result as JSON. Device commands
 | Flag | Meaning |
 | --- | --- |
 | `--device <serial>` | The adb serial, as `adb devices` prints it. Required |
-| `--application <id>` | The Hacklet package. Default: `$HACKLET_APPLICATION_ID`, or `hacklet.nirvana.computer`. Use `hacklet.nirvana.computer.dev` for Hacklet Dev |
+| `--application <id>` | Moksha's Android package. Default: `$HACKLET_APPLICATION_ID`, or `computer.nirvana.moksha`. The Hacklet app up to 0.6.0 is `hacklet.nirvana.computer`. Use `computer.nirvana.moksha.dev` for Moksha Dev |
 | `--adb <path>` | The adb program. Default: `$HACKLET_ADB`, then adb in `$ANDROID_HOME`, `$ANDROID_SDK_ROOT`, `~/Library/Android/sdk` or `~/Android/Sdk`, then `adb` on `PATH` |
 
 ### create
@@ -78,7 +78,7 @@ hacklet applet create <directory> --origin <https://host> [--id <id>] [--name <n
 | --- | --- | --- |
 | `--origin` | required | The website, an exact `https://host` origin |
 | `--id` | the directory name | The applet id: `a-z`, `0-9` and `-` |
-| `--name` | the host name | The name shown in Hacklet |
+| `--name` | the host name | The name shown in Moksha |
 | `--template` | `react` | `react` or `vanilla` (no UI framework) |
 | `--kind` | `web` | The UI kind; only `web` is implemented |
 | `--language` | `typescript` | `typescript` or `javascript` (the same sources without types and without `tsconfig.json`) |
@@ -133,7 +133,7 @@ Runs the same checks, then builds into `--out` (default `<directory>/dist`):
 | --- | --- |
 | `revision/` | `bundle.json`, `index.html`, `page.js` and the UI's other files |
 | `revision/servelets/<serviceId>/` | `servelet.wasm` and `servelet.json` for each local service |
-| `applet-<id>.bundle.json` | The import file that `dev install` sends and that Hacklet can import |
+| `applet-<id>.bundle.json` | The import file that `dev install` sends and that Moksha can import |
 
 The UI is built by `build.foreground.command` in `build.foreground.dir`, for any framework, or by esbuild from `build.foreground.entry`. `--debug` defines `__HACKLET_DEBUG__` in the esbuild outputs. The bundle records the compatibility versions it was built for.
 
@@ -145,13 +145,13 @@ A local service names a servelet by id. The tools look for it in `--servelets`, 
 hacklet applet dev install <directory> --device <serial>
 ```
 
-Installs an applet folder (its `dist/`) or a build folder on the phone, and waits up to 15 seconds for Hacklet's receipt. It prints the applet id, its status and its revision.
+Installs an applet folder (its `dist/`) or a build folder on the phone, and waits up to 15 seconds for Moksha's receipt. It prints the applet id, its status and its revision.
 
 It fails with:
 
-- `PACKAGE_REJECTED` when Hacklet refuses the bundle;
-- `APPLET_INCOMPATIBLE` when Hacklet lists the applet as incompatible, with each mismatched version (applet → device);
-- `UNKNOWN_STATUS` when no receipt comes. Open Hacklet on the phone, then run `dev status`.
+- `PACKAGE_REJECTED` when Moksha refuses the bundle;
+- `APPLET_INCOMPATIBLE` when Moksha lists the applet as incompatible, with each mismatched version (applet → device);
+- `UNKNOWN_STATUS` when no receipt comes. Open Moksha on the phone, then run `dev status`.
 
 ### dev status
 
@@ -167,15 +167,15 @@ Lists the installed applets with their name, revision and status. When the statu
 hacklet applet dev cookies <directory> --device <serial> [--port 9222]
 ```
 
-Copies the cookies of the applet's websites from a desktop Chrome to Hacklet on the phone, so you test signed in without typing passwords on the phone.
+Copies the cookies of the applet's websites from a desktop Chrome to Moksha on the phone, so you test signed in without typing passwords on the phone.
 
 1. Start Chrome with `--remote-debugging-port=9222`.
 2. Sign in to the website there.
 3. Run the command.
 
-Only cookies of the applet's hosts and their parent domains are sent, and expired and partitioned cookies stay behind. The command prints counts per domain, never names or values. Websites already open in the applet need Reload from the Hacklet menu.
+Only cookies of the applet's hosts and their parent domains are sent, and expired and partitioned cookies stay behind. The command prints counts per domain, never names or values. Websites already open in the applet need Reload from the Moksha menu.
 
-The import goes into Android WebView's sign-ins. It needs a debuggable Hacklet, and does not reach applets that use GeckoView.
+The import goes into Android WebView's sign-ins. It needs a debuggable Moksha, and does not reach applets that use GeckoView.
 
 ### service
 
@@ -188,14 +188,14 @@ Runs an applet's remote backend, a Node server, on your computer for testing.
 
 | Action | What it does |
 | --- | --- |
-| `start` | Creates a private token and a self-signed certificate, starts the service's `entry` with Node, and waits up to 15 s for its health path to answer `{ "ready": true }`. With `--device`, it also forwards the port with `adb reverse` and gives Hacklet the origin, token and certificate |
+| `start` | Creates a private token and a self-signed certificate, starts the service's `entry` with Node, and waits up to 15 s for its health path to answer `{ "ready": true }`. With `--device`, it also forwards the port with `adb reverse` and gives Moksha the origin, token and certificate |
 | `status` | Whether the started process is running |
 | `stop` | Stops it. Its data stays |
-| `provision` | Gives Hacklet a remote service you run yourself: set `HACKLET_SERVICE_ORIGIN` and `HACKLET_SERVICE_TOKEN_FILE` |
+| `provision` | Gives Moksha a remote service you run yourself: set `HACKLET_SERVICE_ORIGIN` and `HACKLET_SERVICE_TOKEN_FILE` |
 
 The service config is `backend/service.json` by default, or `--service-file`. State lives in `$HACKLET_SERVICE_STATE_ROOT` or `~/.local/share/hacklet/services`, under the applet and service ids. The token must be 32 to 4096 printable ASCII characters.
 
-A local service is a servelet, which Hacklet runs on the phone. For it the command prints "This applet's services run on the phone; nothing to start."
+A local service is a servelet, which Moksha runs on the phone. For it the command prints "This applet's services run on the phone; nothing to start."
 
 ### kit export
 
@@ -257,7 +257,7 @@ The steps of the workflows that `create --ci` writes. `--source` defaults to the
 
 ## Versions and compatibility
 
-`check` and `build` compare `applet.json`'s `schemaVersion` with the manifest schema the tools read. On a difference they fail with `APPLET_INCOMPATIBLE`, name both numbers and say which side to update: an older applet updates `applet.json`, a newer one updates `hacklet`. When the applet resolves another copy of `hacklet` than the tools' own (for example, tools run with a global `hacklet` on an applet that installs its own), they also compare that copy's protocol, bundle format, page control API and manifest schema with the tools' ones, and fail the same way on a difference, naming both `hacklet` versions and the side to update. Different `hacklet` versions with the same numbers build. Hacklet makes its own check when it imports or loads a bundle. It compares the bundle's format, manifest schema, protocol and page control API versions with its own.
+`check` and `build` compare `applet.json`'s `schemaVersion` with the manifest schema the tools read. On a difference they fail with `APPLET_INCOMPATIBLE`, name both numbers and say which side to update: an older applet updates `applet.json`, a newer one updates `hacklet`. When the applet resolves another copy of `hacklet` than the tools' own (for example, tools run with a global `hacklet` on an applet that installs its own), they also compare that copy's protocol, bundle format, page control API and manifest schema with the tools' ones, and fail the same way on a difference, naming both `hacklet` versions and the side to update. Different `hacklet` versions with the same numbers build. Moksha makes its own check when it imports or loads a bundle. It compares the bundle's format, manifest schema, protocol and page control API versions with its own.
 
 The tools, the SDK and the guidance kit ship together in `hacklet`, which follows semver. The app accepts a bundle by its contract numbers, not by the `hacklet` version. Update `hacklet` when you want a fix or a feature.
 
@@ -271,7 +271,7 @@ Errors print as `CODE: message`, or as JSON with `--json`. A usage error exits w
 | `INVALID_ARGUMENT` | A flag value is not valid |
 | `INVALID_MANIFEST` | `applet.json` is not valid |
 | `INVALID_PACKAGE` | `package.json` is missing or not valid |
-| `APPLET_INCOMPATIBLE` | The applet and the tools, or the applet and Hacklet, differ in version |
+| `APPLET_INCOMPATIBLE` | The applet and the tools, or the applet and Moksha, differ in version |
 | `PAGE_MODULE_INVALID` | The page module failed to bundle, import or validate |
 | `DATA_LAYER_INVALID` | A file under `src/data`, `src/shared` or `src/page` imports a UI framework or is a component file |
 | `NOT_IMPLEMENTED` | A `create` choice that is not implemented |
@@ -279,12 +279,12 @@ Errors print as `CODE: message`, or as JSON with `--json`. A usage error exits w
 | `DEVICE_UNAVAILABLE` | The device is not connected and authorized, or adb failed |
 | `ADB_NOT_FOUND` | adb was not found |
 | `INVALID_APPLICATION` | `--application` is not a package name |
-| `HOST_NOT_DEBUGGABLE` | Hacklet on the device is not debuggable |
-| `PACKAGE_REJECTED` | Hacklet refused the bundle |
-| `UNKNOWN_STATUS` | No receipt came; open Hacklet, then run `dev status` |
+| `HOST_NOT_DEBUGGABLE` | Moksha on the device is not debuggable |
+| `PACKAGE_REJECTED` | Moksha refused the bundle |
+| `UNKNOWN_STATUS` | No receipt came; open Moksha, then run `dev status` |
 | `BROWSER_UNAVAILABLE`, `BROWSER_TIMEOUT`, `BROWSER_FAILED` | Chrome's debugging port did not answer |
 | `NO_COOKIES` | The browser has no cookies for the applet's hosts |
-| `COOKIES_REJECTED` | Hacklet refused the cookies |
+| `COOKIES_REJECTED` | Moksha refused the cookies |
 | `SERVICE_DECLARATION_REQUIRED` | No service config |
 | `SERVICE_PROCESS`, `PORT_OCCUPIED`, `PROCESS_IDENTITY_MISMATCH`, `SERVICE_STOP_TIMEOUT`, `SERVICE_HEALTH_FAILED` | Starting or stopping the backend failed |
 | `INVALID_SERVICE_ORIGIN`, `INVALID_CREDENTIAL`, `CREDENTIAL_REQUIRED`, `SERVICE_REJECTED` | Provisioning failed |
@@ -308,7 +308,7 @@ The package also exports the commands as functions from `hacklet/tools`, for scr
 | `publishApplet`, `releaseRecord`, `releaseApplet`, `listRepository` | `publish`, the release record, `release` and `applets` |
 | `listApplets(directory)`, `findRepository(directory)`, `tagFor(layout, id, version)`, `tagsFor(root, layout, id)` | Repository layout and tags |
 | `appletCompat`, `bundleCompat`, `requireCompatible`, `TOOLS_TABLE`, `TOOLS_VERSION` | The version checks |
-| `Device` | One debuggable Hacklet on one adb device |
+| `Device` | One debuggable Moksha on one adb device |
 | `readApplet`, `requireValue`, `safePath`, `sha256` | Helpers |
 
 ## Licence

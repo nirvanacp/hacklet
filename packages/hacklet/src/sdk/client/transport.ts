@@ -10,10 +10,10 @@ export interface Transport {
   close(): void;
 }
 
-/** The transport of a UI document in a Hacklet WebView: the bridge the shell installs as `window.__hackletBridge`. */
+/** The transport of a UI document in a Moksha WebView: the bridge the shell installs as `window.__hackletBridge`. */
 export function webViewTransport(bridge?: BridgeObject): Transport {
   const target = bridge ?? (globalThis as { __hackletBridge?: BridgeObject }).__hackletBridge;
-  if (!target) throw new HackletError("NOT_READY", "The Hacklet bridge is missing; the UI must run inside Hacklet");
+  if (!target) throw new HackletError("NOT_READY", "The Moksha bridge is missing; the UI must run inside Moksha");
   const listeners = new Set<(text: string) => void>();
   let closed = false;
   target.addEventListener("message", event => {

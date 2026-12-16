@@ -1,6 +1,6 @@
 # Navigation
 
-An applet has one or more contexts; one is the default, and every other one costs memory ([lazy contexts](#lazy-contexts)). Each context is a live website session with one history, the website's own. At any moment the active context shows either the applet's screen for its page or the website itself ([when the website shows](#when-the-website-shows)). Overlay screens show applet data above the active context. The shell owns the floating Hacklet menu button, the website bar and Android Back.
+An applet has one or more contexts; one is the default, and every other one costs memory ([lazy contexts](#lazy-contexts)). Each context is a live website session with one history, the website's own. At any moment the active context shows either the applet's screen for its page or the website itself ([when the website shows](#when-the-website-shows)). Overlay screens show applet data above the active context. The shell owns the floating Moksha menu button, the website bar and Android Back.
 
 ## Routes in code
 
@@ -81,7 +81,7 @@ A route covers the URL the site actually shows, not the URL the applet asked for
 The website shows for three reasons, and no others:
 
 1. **Signed out.** The page needs an account the person is not signed in to, so the website shows its own sign-in until a page reports an account again.
-2. **The person asked.** They chose View website in the Hacklet menu, or a control such as "Open on the website", and the website shows until Done ([pins](#pins)).
+2. **The person asked.** They chose View website in the Moksha menu, or a control such as "Open on the website", and the website shows until Done ([pins](#pins)).
 3. **On purpose.** The URL has no route, or its route is marked `website: true`, such as the site's settings when the applet does not customize them.
 
 A slow page, a failed page or an empty page never shows the website. The screen shows its own loading, error and empty states ([screen states](native-feel.md#screen-states)), and no timer decides anything. A page whose feed never publishes ends in the screen's error state.
@@ -142,20 +142,20 @@ navigate({ screen: "saved", mode: "root" });                       // an overlay
 
 - Use `{ url }` for every link that came from the website, so the routes decide where it goes.
 - Navigating to the URL a context already shows switches to that context instead of adding an entry, and does not reload it; use `reload()`.
-- Hacklet refuses a navigation it cannot make, such as a URL outside the declared origins, and the router logs the refusal to the console. A direct `context.navigate`, `back`, `forward` or `reload` rejects with a `HackletError` instead; catch it where the screen shows the failure.
+- Moksha refuses a navigation it cannot make, such as a URL outside the declared origins, and the router logs the refusal to the console. A direct `context.navigate`, `back`, `forward` or `reload` rejects with a `HackletError` instead; catch it where the screen shows the failure.
 
 ### Same-document navigation
 
 Use same-document navigation where the site supports it: it keeps the page's scripts and state and skips a full load. Turn it on per route with `navigation: "inPage"`, or per call with `sameDocument: true`. It applies where `limits.inPageNavigation` is true and the URL is on the context page's origin.
 
-- When the page has no link to the URL to click, or with `replace`, Hacklet changes the page's history entry to the URL in place (`history.pushState`, or `replaceState` for `replace`) and sends the page a `popstate` event, as Back or Forward would.
+- When the page has no link to the URL to click, or with `replace`, Moksha changes the page's history entry to the URL in place (`history.pushState`, or `replaceState` for `replace`) and sends the page a `popstate` event, as Back or Forward would.
 - When no element of the page is added or removed and the title stays the same within one second, the website did not route, and the URL loads over that entry. History holds one entry for it either way.
 - A URL on another origin, or with the same path and query as the current page, always loads. The router's own moves, such as returning a tab to its start page and Done, always load.
 - A page reached in-page that fails, or is still loading at its deadline, is reloaded once, with a new deadline, before the screen shows the error.
 - It suits only a single-page website whose router reads the URL on `popstate`. Leave it off for a site that renders each page on the server: there every navigation falls back, one second late.
 - Turn it on for a route only after trying it on the device: an open, and Back from it, each commit in the same document, and the screen shows the right content.
 
-`linkHint` tells Hacklet whether the current page shows a link to the URL, so it can skip looking for one. Pass `"absent"` for a URL the applet built itself, and `"present"` for a row's link read from the page. Omit it when unknown.
+`linkHint` tells Moksha whether the current page shows a link to the URL, so it can skip looking for one. Pass `"absent"` for a URL the applet built itself, and `"present"` for a row's link read from the page. Omit it when unknown.
 
 ## One history per context
 
@@ -176,9 +176,9 @@ Use one context by default. Every other context is a second website in memory, a
 ]
 ```
 
-- Hacklet starts the context on screen first, and other non-lazy contexts one at a time a few seconds apart. A navigation or call that names a context starts it at once.
+- Moksha starts the context on screen first, and other non-lazy contexts one at a time a few seconds apart. A navigation or call that names a context starts it at once.
 - A lazy context starts the first time the applet uses it: a navigation to it, a `select`, a hold or a page call that names it. Until then it costs nothing. The first context cannot be lazy.
-- Where `limits.discard` is true, Hacklet releases a started lazy context that had no page call, hold or load for 60 seconds, and starts it again on its next use. Its watches keep their last data, stale, meanwhile. The SDK has no call that releases a context: hold it (`context.hold()`) while it must stay, and otherwise let Hacklet release it.
+- Where `limits.discard` is true, Moksha releases a started lazy context that had no page call, hold or load for 60 seconds, and starts it again on its next use. Its watches keep their last data, stale, meanwhile. The SDK has no call that releases a context: hold it (`context.hold()`) while it must stay, and otherwise let Moksha release it.
 - A lazy context also serves writes whose target no open page shows: send it to the target's own page, run the command there, and leave it hidden ([writes](interactions.md#writes)).
 - Keep the count low. There is no limit, but every started context is a live WebView, and the websites' WebViews share one renderer process: a heavy site holds about 200 MB there and about 100 MB more in the app, and a resting context keeps that memory, only its work stops. Up to 3 applets stay live at once, each with its started contexts. On a phone with 4 GB, a few heavy sites are enough for Android to trim memory or kill the renderer, and a killed renderer stops the applet until the person taps Reload. So declare a context only for a website or session the app really needs at the same time as the others, make every one after the first lazy, and justify more than 3 in the applet's decisions. Where one site's pages can share a session, navigate one context instead of adding another. `hacklet applet check` warns above 3.
 - Choose a `startUrl` the website does not redirect: open it on the device and use the URL the page settles on. A redirect loads the site twice before the first screen. Keep route patterns for both addresses.
@@ -211,7 +211,7 @@ const choose = () => tab.context ? select(tab.id) : navigate({ screen: tab.id, m
 
 ## Pins
 
-The person can look at the website for any page: the Hacklet menu's View website item, or a screen control that calls `viewWebsite()`.
+The person can look at the website for any page: the Moksha menu's View website item, or a screen control that calls `viewWebsite()`.
 
 - The router pins the context to the website and shows it under the website bar. Viewing the website closes the overlay screens above that context; a screen with a leave guard asks first.
 - Done on the bar, or `done()`, unpins it and shows the applet screen again, and so does Back while the page has a route. When the website page has no route, Done goes back one entry, or to the context's start page when there is none.
@@ -219,9 +219,11 @@ The person can look at the website for any page: the Hacklet menu's View website
 - If the person leaves that sign-in with Done or Back, the router goes back past the page that needed the account; when that page was the start page, it selects the primary context. When the first context's own start page needs the account, Done leaves the applet, so the person is never held on the sign-in.
 - Open the website only on an explicit action: View website, a control whose label or cue says it opens the website, or a sign-in prompt. Never open it to cover a loading or failed screen.
 
-The shell's menu offers Open Hacklet, Reload applet, View website, Service connections and Applet info. Do not rebuild these in the UI. Reload applet recreates the UI and its contexts at their start pages.
+The shell's menu offers Open Moksha, Reload applet, View website, Service connections and Applet info. Do not rebuild these in the UI. Reload applet recreates the UI and its contexts at their start pages.
 
 ## Back
+
+Keep the start screen reachable before Android Back can leave during ordinary in-app navigation. Replacing a root tab can remove the only history entry. Handle Back there explicitly and check the system gesture as well as the toolbar arrow. Keep nested overlay handlers in a stack. Each consumes only its own dismissal and unregisters on close so the previous handler resumes.
 
 Test the actual entry history. A redirect to login can leave a protected URL directly underneath it. Provide a signed-out destination for Done and let Back leave at the root. Replaying the protected URL would reopen login. Keep authentication itself on the website.
 
@@ -231,7 +233,7 @@ Android Back reaches the UI through `hacklet.onBack(handler)`. The newest handle
 2. The top overlay screen closes.
 3. A sign-in the router opened is left ([pins](#pins)).
 4. The active context goes back one entry in its history. The previous entry shows its last copy at once, marked `stale`, with its scroll position.
-5. On a context's first entry, when it shows a page other than its start page that Hacklet restored after the applet was closed, Back returns the context to its start page, replacing the entry. A page opened by a link from outside the applet is not restored: Back from it leaves.
+5. On a context's first entry, when it shows a page other than its start page that Moksha restored after the applet was closed, Back returns the context to its start page, replacing the entry. A page opened by a link from outside the applet is not restored: Back from it leaves.
 6. Otherwise Android Back leaves the applet: its window moves behind the screen it was opened from, and reopening it from Recents within a short while shows the same screen. `back()` never leaves the applet: on a context's first entry it returns the context to its start page when it shows another page, and does nothing on the start page itself.
 
 - Answer Back within 300 ms: keep Back handlers synchronous.
@@ -260,19 +262,19 @@ A window that a script opens from a tap, such as a sign-in with another account 
 
 ## Links from other apps
 
-A link the person shares with Hacklet, or types in Open a link on the Home screen, asks first. The chooser lists Open in *applet* for each applet whose manifest declares the link's origin, then Create a new applet.
+A link the person shares with Moksha, or types in Open a link on the Home screen, asks first. The chooser lists Open in *applet* for each applet whose manifest declares the link's origin, then Create a new applet.
 
 - An applet opened this way starts again with the link loaded in the context whose start page is on that origin, or in the first context, and the UI hears `showContext` for it.
-- The router decides what shows: a route renders its screen, any other page shows the website. Hacklet does not pin the website for a shared link.
+- The router decides what shows: a route renders its screen, any other page shows the website. Moksha does not pin the website for a shared link.
 - The link has a fresh history, so Back from its first entry leaves the applet and, for a link shared from another app, returns to that app.
-- Hacklet opens only `https` links: an `http` link from another app or Open a link is refused with a message, and a website page cannot load `http`. Manifest origins and start URLs are `https`.
+- Moksha opens only `https` links: an `http` link from another app or Open a link is refused with a message, and a website page cannot load `http`. Manifest origins and start URLs are `https`.
 
 ## The switch to the website
 
 When a context starts showing the website, the shell reveals that context's page under the website bar; when it returns to the applet, the shell covers it again. No screen code runs for the switch. Design for it:
 
 - When the website is shown, the router shows it first and then tells the UI, so the screen changes under the website unseen. When the applet returns, the router tells the UI first, so the screen renders before the website hides.
-- While the website or a window it opened covers the applet, Hacklet does not draw the applet's UI. While the UI is quiet its document is hidden: `visibilityState` is `"hidden"`, animations and `requestAnimationFrame` pause, and timers run at most about once a second.
+- While the website or a window it opened covers the applet, Moksha does not draw the applet's UI. While the UI is quiet its document is hidden: `visibilityState` is `"hidden"`, animations and `requestAnimationFrame` pause, and timers run at most about once a second.
 - Do not read `visibilityState` to learn whether the applet is covered. `useRevealed()` returns the id of the context whose website is shown, or `null` while the applet is.
 - End a script animation that is running when the website is revealed with `finish()`, as the screen stack does.
 - A link to a page the applet does not customize opens the website in the same session and history. Back goes to the previous entry, which shows the applet screen again if it has a route.

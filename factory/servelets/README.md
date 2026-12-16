@@ -1,6 +1,6 @@
 # Hacklet servelet factory
 
-A servelet is an app's own backend: a small CRUD service in Go with its own SQLite database. Hacklet runs it on the phone as a WebAssembly module, so the app's records stay on the device and need no server, address or token. The applet calls it like any declared service.
+A servelet is an app's own backend: a small CRUD service in Go with its own SQLite database. Moksha runs it on the phone as a WebAssembly module, so the app's records stay on the device and need no server, address or token. The applet calls it like any declared service.
 
 Example request to an agent:
 
@@ -33,10 +33,6 @@ npx hacklet servelet run servelets/notes --port 8790
 
 ## Where servelets live
 
-An applet names its servelet by id in its service config (see [contract](guides/contract.md#the-applets-service-config)). The applet tools look for the servelet directory in this order:
-
-1. `--servelets <directory>` on `hacklet applet check`, `build`, `publish` and `release`;
-2. the `HACKLET_SERVELETS_DIR` environment variable;
-3. `servelets/<id>` in the nearest ancestor of the applet directory that has a `servelets/` directory.
+An applet names its servelet by id in its service config (see [contract](guides/contract.md#the-applets-service-config)). For each id, the tools use the first matching directory under the applet's own `servelets/`, then each `--servelets <directory>` in argument order, then each `HACKLET_SERVELETS_DIR` entry (separated by `:` on Unix or `;` on Windows), then each ancestor's `servelets/` from nearest to farthest.
 
 So a servelet can sit in the applet's own repository, in a `servelets/` directory beside it, or in a separate repository you check out anywhere and name with `--servelets` or `HACKLET_SERVELETS_DIR`. `npm run build` does not pass `--servelets`, so for a separate checkout set `HACKLET_SERVELETS_DIR` or run `npx hacklet applet build . --servelets <directory>`. When the servelets live in another repository, the applet repository's check and release workflows need that repository, the commit and the Go version, as the applet guide [publishing](../applets/guides/publishing.md#set-up-a-repository) describes.

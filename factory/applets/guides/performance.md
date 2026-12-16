@@ -50,6 +50,8 @@ The hidden page renders and runs scripts on the same phone. Every image it decod
 
 ### Render narrowly
 
+Keep context objects and action callbacks read by rows stable across unrelated updates. Check render counts while scrolling and changing one row. Slide bars over a fixed-size scroller and reserve their insets once. Verify that hiding the bars leaves the viewport height and scroll position unchanged and that restored controls do not overlap.
+
 - Read stores through the data layer and subscribe each component to the smallest value it draws: `useRouterActions()` for a component that only navigates, `useEntity` or a per-record selector for a row, never the whole router state or the whole list in a row.
 - Key rows by the feed's keys and wrap them in `memo`. A record keeps its identity while unchanged, so one changed record renders one row.
 - Split React contexts by how often they change; a context value that changes on every publish re-renders every consumer.
@@ -82,17 +84,17 @@ Load more is one bounded step per call ([interactions](interactions.md#loading-m
 - A cold open is: swipe the app from Recents, wait 30 s, tap its icon. Compare with the official app on the same phone, never clearing its data and never tapping a control that acts on the account. Scroll with `adb shell input swipe`.
 - Record the screen at 60 fps and step through the frames for pressed states, flashes and first rows (`ffmpeg -i run.mp4 -vf fps=60 frames/%04d.png`).
 - Memory comes from `adb shell dumpsys meminfo` (summed PSS of the app's processes), scrolling from `adb shell dumpsys gfxinfo <package> framestats` over scripted flings.
-- In a Hacklet runtime checkout, `node android/tools/bench.mjs --device <serial> --applet <id> --scenario idle|cold|journey --seconds <n>` measures CPU, memory and the time to first data. Run it before and after any change that could affect speed.
+- In a Moksha runtime checkout, `node android/tools/bench.mjs --device <serial> --applet <id> --scenario idle|cold|journey --seconds <n>` measures CPU, memory and the time to first data. Run it before and after any change that could affect speed.
 
 ## The debug log
 
-Turn the applet's debug log on in Hacklet's Applet info (Troubleshooting, Debug log), walk the journeys, then read it from the developer build:
+Turn the applet's debug log on in Moksha's Applet info (Troubleshooting, Debug log), walk the journeys, then read it from the developer build:
 
 ```sh
-adb -s <serial> exec-out run-as hacklet.nirvana.computer.dev cat files/logs/<applet-id>/log-0.jsonl
+adb -s <serial> exec-out run-as computer.nirvana.moksha.dev cat files/logs/<applet-id>/log-0.jsonl
 ```
 
-Use `run-as hacklet.nirvana.computer` on a debug build of Hacklet. Each line is one event. With the log off, nothing is recorded and nothing costs time.
+Use `run-as computer.nirvana.moksha` on a debug build of Moksha. Each line is one event. With the log off, nothing is recorded and nothing costs time.
 
 | Event | Fields | Read it for |
 | --- | --- | --- |

@@ -61,4 +61,4 @@ A blocked sign-in or a missing device blocks the affected verification; it does 
 
 ## Finishing
 
-Start acceptance at the launcher. Walk each core journey with the real website and the intended store, including errors and Back. Do not post, message, follow or purchase to prove a form works. Remove temporary test applets from the device with the tools that exist, and never reset Hacklet to clean up. Report each unmet requirement as failed, blocked or deferred by the user, and do not call the app complete while a core journey is unmet.
+Start acceptance at the launcher. Walk each core journey with the real website and the intended store, including errors and Back. Do not post, message, follow or purchase to prove a form works. Remove temporary test applets from the device with the tools that exist, and never reset Moksha to clean up. Report each unmet requirement as failed, blocked or deferred by the user, and do not call the app complete while a core journey is unmet.
