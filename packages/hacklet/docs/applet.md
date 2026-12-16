@@ -211,7 +211,7 @@ Writes the guidance kit for this tools version: the applet and servelet guides, 
 hacklet applet applets [<repository>]
 ```
 
-Lists the applets of a repository with their versions, published builds and release tags. An `applet.json` at the root makes a single-applet repository. Otherwise, each immediate subfolder with an `applet.json` is one applet.
+Lists the applets of a repository with their versions, published builds and release tags. An `applet.json` at the root makes a single-applet repository. Otherwise, each folder with an `applet.json`, at any depth up to 6 levels below the root, is one applet; the search never enters an applet's folder and skips dot-folders and `node_modules`, `dist`, `build`, `published`, `hacklet`, `let`, `legacy`, `servelets` and `target`.
 
 ### publish
 

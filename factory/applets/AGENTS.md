@@ -45,7 +45,7 @@ Each rule is stated once, in the linked section. Do not weaken any of them witho
 
 ## Scope and the platform boundary
 
-Work inside the selected applet. One requested app keeps one applet id and one launcher entry. Preserve neighboring applets, existing features, stored data and the user's explicit choices. Ask only about unresolved intent that would change what the user receives, or about a conflict with a requirement ([rules](guides/rules.md#conflicts-and-questions)). Choose ordinary technical and design details yourself.
+Work inside the selected applet's directory, the folder with its `applet.json`. A repository can hold several applets in folders at any depth ([layouts](guides/publishing.md#what-a-release-is)); the other applet directories are neighbors, and repository-wide files (the root `package.json`, `package-lock.json`, `.github/workflows/`) change only when the task needs it. One requested app keeps one applet id and one launcher entry. Preserve neighboring applets, existing features, stored data and the user's explicit choices. Ask only about unresolved intent that would change what the user receives, or about a conflict with a requirement ([rules](guides/rules.md#conflicts-and-questions)). Choose ordinary technical and design details yourself.
 
 The Android shell, Rust host, SDK and tools provide general capabilities. Selectors, screens, application rules and backend data stay in the applet. Do not patch platform code from an applet task. When a capability is missing, describe the capability, the public contract you need and a sanitized reproduction. If the user wants that platform change made in the same task, it is platform work: follow the platform layer rules in the root `AGENTS.md` for it, and keep its records out of the applet. Build a servelet the app needs with [the servelet guidance](../servelets/AGENTS.md). Never start backend services unless the user asks.
 
@@ -59,6 +59,6 @@ An applet's version is `version` in its `package.json`, as `MAJOR.MINOR.PATCH`. 
 
 ## Records and completion
 
-Keep flat `.specs/` and `.changelog/` folders in the applet ([records](guides/applet-records.md)). Create the current spec and decisions on creation or first customization, record material choices before the code that depends on them, and finish the change record before committing. The applet README links to the current spec and explains operator setup.
+Keep flat `.specs/` and `.changelog/` folders in the applet directory ([records](guides/applet-records.md)). Create the current spec and decisions on creation or first customization, record material choices before the code that depends on them, and finish the change record before committing. The applet README links to the current spec and explains operator setup.
 
 Run [verification](guides/verification.md) scoped to the change. Do not create or modify test files unless the user asks for test coverage. Do not post, message, purchase or change account settings during checks unless the user asked for that. Report each requirement as implemented, verified, failed, blocked or deferred by the user. Do not call the app complete while a core journey is unmet.
