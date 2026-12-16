@@ -204,7 +204,7 @@ Build and install it:
 
 ```sh
 npx hacklet applet build .
-npx hacklet applet dev install . --device <serial> --application hacklet.nirvana.computer.dev
+npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev
 ```
 
 A larger Vue applet keeps one `.vue` file per screen in `src/screens` and a shared component per row. The feed stores, presentation and writes stay in `src/data`, which `check` keeps free of Vue. The full API is in the [SDK reference](sdk-reference.md).

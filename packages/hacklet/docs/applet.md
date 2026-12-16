@@ -40,7 +40,7 @@ npm install --save-exact hacklet@0.0.4
 Requirements:
 
 - Node 24.15.0 or later.
-- For device commands: `adb` from the Android SDK platform tools, and a phone with a debuggable Moksha. That is the Moksha Dev build (`hacklet.nirvana.computer.dev`, the `-developer.apk` on the app's releases page) or a debug build.
+- For device commands: `adb` from the Android SDK platform tools, and a phone with a debuggable Moksha. That is the Moksha Dev build (`computer.nirvana.moksha.dev`, the `-developer.apk` on the app's releases page) or a debug build.
 - For `service`: `openssl`.
 
 ## Quick start
@@ -51,8 +51,8 @@ cd hn-reader && npm install
 npm run check
 npm run build
 adb devices                                   # find the serial
-npx hacklet applet dev install . --device <serial> --application hacklet.nirvana.computer.dev
-npx hacklet applet dev status hn-reader --device <serial> --application hacklet.nirvana.computer.dev
+npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev
+npx hacklet applet dev status hn-reader --device <serial> --application computer.nirvana.moksha.dev
 ```
 
 `dev install` writes the build into Moksha's private folder through `adb run-as`, then opens Moksha, which imports it and writes a receipt. The applet then shows in Moksha's applet list.
@@ -64,7 +64,7 @@ Every command accepts `--json`, which prints the result as JSON. Device commands
 | Flag | Meaning |
 | --- | --- |
 | `--device <serial>` | The adb serial, as `adb devices` prints it. Required |
-| `--application <id>` | Moksha's Android package. Default: `$HACKLET_APPLICATION_ID`, or `hacklet.nirvana.computer`. Use `hacklet.nirvana.computer.dev` for Moksha Dev |
+| `--application <id>` | Moksha's Android package. Default: `$HACKLET_APPLICATION_ID`, or `computer.nirvana.moksha`. The Hacklet app up to 0.6.0 is `hacklet.nirvana.computer`. Use `computer.nirvana.moksha.dev` for Moksha Dev |
 | `--adb <path>` | The adb program. Default: `$HACKLET_ADB`, then adb in `$ANDROID_HOME`, `$ANDROID_SDK_ROOT`, `~/Library/Android/sdk` or `~/Android/Sdk`, then `adb` on `PATH` |
 
 ### create

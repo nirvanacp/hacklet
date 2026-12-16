@@ -52,12 +52,12 @@ The tools are tested on macOS. Linux is expected to work. Windows is untested.
    npm install
    npx hacklet applet check .
    npx hacklet applet build .
-   npx hacklet applet dev install . --device <serial> --application hacklet.nirvana.computer.dev
+   npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev
    ```
 
    Add `--ci` to `create` if you publish on GitHub: it also writes workflows that check and release the applet.
 
-3. Open Moksha Dev on the device. Your applet is in its list. `npx hacklet applet dev status --device <serial> --application hacklet.nirvana.computer.dev` shows what is installed.
+3. Open Moksha Dev on the device. Your applet is in its list. `npx hacklet applet dev status --device <serial> --application computer.nirvana.moksha.dev` shows what is installed.
 
 4. Need a backend? Start a servelet next to the applet with `npx hacklet servelet create servelets/notes`, then follow the [servelet guide](factory/servelets/README.md).
 
@@ -193,7 +193,7 @@ import { COMPAT, parseSourceManifest } from "hacklet/contracts";
 | `create <dir> --origin <https://host>` | Starts an applet from the `react` (default) or `vanilla` template |
 | `check <dir>` | Checks compatibility and the manifest, type-checks, and loads the page module |
 | `build <dir>` | Bundles the screens, the page module and any servelets into `dist/` |
-| `dev install <dir> --device <serial>` | Installs the last build on a device. Add `--application hacklet.nirvana.computer.dev` for Moksha Dev |
+| `dev install <dir> --device <serial>` | Installs the last build on a device. Add `--application computer.nirvana.moksha.dev` for Moksha Dev |
 | `dev status`, `dev cookies` | Lists installed applets; copies a desktop Chrome sign-in to Moksha Dev |
 | `publish <dir>`, `release <dir>` | Writes the published build and tags the version for a GitHub release |
 | `kit export --out <dir>` | Copies the agent instructions and guides |

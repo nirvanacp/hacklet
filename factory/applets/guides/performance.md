@@ -91,10 +91,10 @@ Load more is one bounded step per call ([interactions](interactions.md#loading-m
 Turn the applet's debug log on in Moksha's Applet info (Troubleshooting, Debug log), walk the journeys, then read it from the developer build:
 
 ```sh
-adb -s <serial> exec-out run-as hacklet.nirvana.computer.dev cat files/logs/<applet-id>/log-0.jsonl
+adb -s <serial> exec-out run-as computer.nirvana.moksha.dev cat files/logs/<applet-id>/log-0.jsonl
 ```
 
-Use `run-as hacklet.nirvana.computer` on a debug build of Moksha. Each line is one event. With the log off, nothing is recorded and nothing costs time.
+Use `run-as computer.nirvana.moksha` on a debug build of Moksha. Each line is one event. With the log off, nothing is recorded and nothing costs time.
 
 | Event | Fields | Read it for |
 | --- | --- | --- |

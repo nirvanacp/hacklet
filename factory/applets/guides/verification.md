@@ -39,9 +39,9 @@ When a package has several entry points, launch its named activity and verify th
 
 Use a device that only your task drives. When several agents work at the same time, each one uses its own emulator, and every device command names that device's serial. Never use a physical phone unless the user asked for it in the current task: when a check seems to need one, ask first, and until the user agrees, use an emulator or report the check as blocked. The Moksha runtime's `AGENTS.md` gives the full device rules.
 
-Install on the Moksha developer build ([getting started](getting-started.md#install-the-moksha-developer-build)). Device commands then take `--application hacklet.nirvana.computer.dev`, or read it from `HACKLET_APPLICATION_ID`; a debug build made from Moksha source is `hacklet.nirvana.computer`, the default.
+Install on the Moksha developer build ([getting started](getting-started.md#install-the-moksha-developer-build)). Device commands then take `--application computer.nirvana.moksha.dev`, or read it from `HACKLET_APPLICATION_ID`; a debug build made from Moksha source is `computer.nirvana.moksha`, the default.
 
-1. Install with `dev install . --device <serial> --application hacklet.nirvana.computer.dev` and confirm the receipt names the new revision with status `current`. `dev status <applet-id> --device <serial>` shows the installed revision, its status and, for an incompatible applet, the direction and mismatches.
+1. Install with `dev install . --device <serial> --application computer.nirvana.moksha.dev` and confirm the receipt names the new revision with status `current`. `dev status <applet-id> --device <serial>` shows the installed revision, its status and, for an incompatible applet, the direction and mismatches.
 2. Open the applet from the Moksha launcher.
 3. For each affected journey: open the screen, watch its loading state, wait for content, perform the action, see the outcome, press Back, and confirm the previous entry returns at once with its scroll position.
 4. Check loading, empty, sign-in and failure where safe. If signed out, the user controls sign-in. Verify Done and Back. Use isolated sample rows for additional rendering checks, restore the normal bundle and record its revision. Keep authenticated coverage marked blocked.

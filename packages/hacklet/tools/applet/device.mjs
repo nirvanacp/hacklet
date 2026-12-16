@@ -28,7 +28,7 @@ export class Device {
   constructor(options = {}) {
     if (!options.device || !/^[a-zA-Z0-9._:-]+$/.test(options.device)) throw toolError('DEVICE_REQUIRED', 'Select a device with --device <serial>');
     this.serial = options.device;
-    this.application = options.application ?? process.env.HACKLET_APPLICATION_ID ?? 'hacklet.nirvana.computer';
+    this.application = options.application ?? process.env.HACKLET_APPLICATION_ID ?? 'computer.nirvana.moksha';
     if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(this.application)) throw toolError('INVALID_APPLICATION', 'Invalid application id');
     this.adb = options.adb ?? process.env.HACKLET_ADB ?? defaultAdb();
   }
@@ -67,7 +67,9 @@ export class Device {
 
   /** Starts the activity. It is `singleTask`: a running app scans from `onNewIntent`, a background one also on resume. */
   scan() {
-    this.run(['shell', 'am', 'start', '-n', `${this.application}/hacklet.nirvana.computer.MainActivity`]);
+    // Hacklet, the app before Moksha (up to 0.6.0), kept its activities in its own package.
+    const code = this.application.startsWith('hacklet.nirvana.computer') ? 'hacklet.nirvana.computer' : 'computer.nirvana.moksha';
+    this.run(['shell', 'am', 'start', '-n', `${this.application}/${code}.MainActivity`]);
   }
 
   async waitForReceipt(name) {
