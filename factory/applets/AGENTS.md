@@ -4,12 +4,12 @@ Build the user's application from a website address and an ordinary description 
 
 ## What an applet is
 
-An applet is an Android app that Hacklet runs: a native-feeling web UI over one or more live website sessions (contexts) that stay hidden behind it. Each context is a live website in the phone's memory, so use one and add others only as [lazy contexts](guides/navigation.md#lazy-contexts).
+An applet is an Android app that the Moksha app runs: a native-feeling web UI over one or more live website sessions (contexts) that stay hidden behind it. Each context is a live website in the phone's memory, so use one and add others only as [lazy contexts](guides/navigation.md#lazy-contexts).
 
 - **Page side.** The page module (`src/page.ts`, `definePageModule` from `hacklet/sdk/page`) runs inside every website page the applet opens. It copies the site's own responses, or reads its documents, and publishes small records as feeds. Its commands act through the site's own controls.
 - **Data layer.** `src/data` holds a feed store per feed (`feedStore` from `hacklet/sdk/data`), the applet's own records and the write queue. It imports no UI framework.
 - **UI.** The UI is a web app in any framework (React by default). It renders the stores as screens through the router (`createRouter` from `hacklet/sdk/router`), whose routes live in code and whose `decide` says when the website itself shows.
-- **Shell.** Hacklet draws the menu button, the website bar and the launcher, runs the websites, and passes Android Back to the UI.
+- **Shell.** Moksha draws the menu button, the website bar and the launcher, runs the websites, and passes Android Back to the UI.
 
 ## Reading order
 
