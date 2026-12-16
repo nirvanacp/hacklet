@@ -21,7 +21,7 @@ const TEXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.map']);
 const ROOT_ATTRIBUTE = /(?<![\w-])(?:src|href)\s*=\s*["']?\//gi;
 const SRCSET = /(?<![\w-])srcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 const CSS_URL = /\burl\(\s*["']?\//gi;
-/** The largest import file Hacklet accepts, as `IMPORT_MAX_BYTES` in the runtime's contracts. */
+/** The largest import file Moksha accepts, as `IMPORT_MAX_BYTES` in the runtime's contracts. */
 const IMPORT_MAX_BYTES = 64 * 1024 * 1024;
 const JS_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'`]\//g;
 const ROOT_URL_RULES = {
@@ -214,7 +214,7 @@ export async function buildApplet(directory, output, { debug = false, builtAt, s
   const importJson = JSON.stringify({ envelope: COMPAT.importEnvelope, bundle: bundleJson, entries });
   const importBytes = Buffer.byteLength(importJson, 'utf8');
   requireValue(importBytes <= IMPORT_MAX_BYTES,
-    `${importName} is ${importBytes} bytes; Hacklet imports at most ${IMPORT_MAX_BYTES} (binary assets grow by a third in it)`);
+    `${importName} is ${importBytes} bytes; Moksha imports at most ${IMPORT_MAX_BYTES} (binary assets grow by a third in it)`);
 
   const staging = `${destination}.staging-${randomUUID()}`;
   try {

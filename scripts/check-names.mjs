@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PATTERN = 'genesis|nirvana';
 // Allowed spellings, removed from each line before it is checked again.
-const ALLOWED = [/nirvanacp/gi, /nirvana-applets/gi, /nirvana\.computer/gi, /\bgenesisCommit\b/g];
+const ALLOWED = [/nirvanacp/gi, /nirvana-applets/gi, /nirvana\.computer/gi, /computer\.nirvana\.moksha/gi, /\bgenesisCommit\b/g];
 // Allowed only in these files.
 const ALLOWED_IN = [[/(^|\/)LICENSE$/, /Nirvana Computers/g]];
 // Dated history records name what was true on their date and never change.

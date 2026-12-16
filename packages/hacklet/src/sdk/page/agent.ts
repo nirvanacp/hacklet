@@ -184,7 +184,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
   };
 
   if (compat.adapterApi !== COMPAT.adapterApi) {
-    const message = `This applet's page script uses adapter API ${COMPAT.adapterApi}; this Hacklet uses ${compat.adapterApi}`;
+    const message = `This applet's page script uses adapter API ${COMPAT.adapterApi}; this version of Moksha uses ${compat.adapterApi}`;
     console.error(`Hacklet: ${message}`);
     connection.on("call", (event: PageCallEvent) => {
       calls.set(event.callId, { event, arrived: Date.now(), view: view.current().n, cancelled: false, stopped: false });

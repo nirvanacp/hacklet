@@ -119,7 +119,7 @@ export interface WatchOptions {
   /** The watch reads only while the URL matches one of these. */
   when?: UrlGuard[];
   /**
-   * Hacklet also keeps the watch's last value on the phone, for up to 7 days, and shows it, marked
+   * Moksha also keeps the watch's last value on the phone, for up to 7 days, and shows it, marked
    * `stale`, when the applet starts again, until the page reads. Part of the watch's specification.
    */
   persist?: boolean;
@@ -155,13 +155,13 @@ export interface ContextHandle {
   onNavigated(listener: (navigation: ContextNavigated) => void): () => void;
 
   /**
-   * Navigations reject with a `HackletError` when Hacklet refuses them, such as a URL outside the
+   * Navigations reject with a `HackletError` when Moksha refuses them, such as a URL outside the
    * declared origins. `sameDocument: true`, for a URL on the page's own origin, first asks the
    * website's router to show the URL inside the current document, as a single-page website does
    * for Back, and loads the URL when the website does not; playing audio and page state then stay.
-   * `linkHint` says whether the current page shows a link to `url`: `"absent"` lets Hacklet skip
-   * looking for one and go straight to its own navigation. Omitted, Hacklet looks as before; an
-   * older Hacklet ignores it.
+   * `linkHint` says whether the current page shows a link to `url`: `"absent"` lets Moksha skip
+   * looking for one and go straight to its own navigation. Omitted, Moksha looks as before; an
+   * older Moksha ignores it.
    */
   navigate(url: string, options?: { mode?: NavigateMode; sameDocument?: boolean; linkHint?: LinkHint }): Promise<void>;
   back(steps?: number): Promise<void>;
@@ -193,7 +193,7 @@ export interface ContextHandle {
   submit(target: Locator, options?: Omit<InputCallOptions, "navigates">): Promise<ActionResult>;
   /**
    * Hands files from `hacklet.files.pick` to the website: sets an `<input type="file">`'s files
-   * (`via: "input"`, the default) or drops or pastes them on the target. The bytes go from Hacklet
+   * (`via: "input"`, the default) or drops or pastes them on the target. The bytes go from Moksha
    * straight to the page. Needs `limits.userActions`.
    */
   attachFiles(target: Locator, files: ReadonlyArray<string | { id: string }>, options?: InputCallOptions & { via?: AttachVia }): Promise<ActionResult>;
@@ -226,7 +226,7 @@ export interface ContextHandle {
   onGrantEnded(listener: (ended: GrantEnded) => void): () => void;
 
   /**
-   * Asks Hacklet to keep this covered website running: "running" keeps scripts and media going
+   * Asks Moksha to keep this covered website running: "running" keeps scripts and media going
    * without drawing; "awake" is full speed for at most 30 s. Returns the release function. Calls
    * and inputs wake the page by themselves; hold only for work the page does on its own.
    * Does nothing without `limits.activity`.
@@ -244,7 +244,7 @@ export interface ContextHandle {
   /** Asks every open watch for a fresh snapshot. */
   resync(): void;
   /**
-   * Forgets every copy the watches and Hacklet kept of this context's pages, and every entity, so
+   * Forgets every copy the watches and Moksha kept of this context's pages, and every entity, so
    * none shows after the account changed; with `current`, also the data shown now. Pending inputs settle as `unknown` with
    * `CONTEXT_REPLACED`, unless `keepInputs` is set. With `retireSource`, drop current data
    * and refuse the old document until the caller navigates to a fresh one.
@@ -710,7 +710,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     session.request<{ incarnation?: number }>("watch.subscribe", params).then(reply => {
       if (!params.ordered || !currentAttempt()) return;
       if (!Number.isSafeInteger(reply?.incarnation) || !reply.incarnation) {
-        throw new HackletError("NOT_READY", "Update Hacklet to use ordered watches");
+        throw new HackletError("NOT_READY", "Update Moksha to use ordered watches");
       }
       entry.incarnation = reply.incarnation;
       if (entry.earlyEmit) resyncWatch(entry);
@@ -889,7 +889,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
       entry.filed = { value: null, records: null };
     }
     entities.clear();
-    // Hacklet's own copies of the pages, too, so none shows on the next start.
+    // Moksha's own copies of the pages, too, so none shows on the next start.
     session.request("store.forget", { context: id }).catch(fail("store.forget"));
     if (options.keepInputs) return;
     for (const record of [...inputs.values()]) {
@@ -930,7 +930,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
     // A close and reopen can also happen while a large snapshot yields.
     if (session.bound.features?.orderedWatches && data.incarnation !== watches.get(data.stream)?.incarnation) return;
     if (data.cached) {
-      // A value Hacklet kept, sent before the page has bound: it belongs to no document.
+      // A value Moksha kept, sent before the page has bound: it belongs to no document.
       const entry = watches.get(data.stream);
       if (entry?.subscribed) entry.store.emit(data);
       return;
@@ -1176,7 +1176,7 @@ export function createContext(id: string, startUrl: string, session: Session, en
   const fail = (method: string) => (error: unknown) => {
     if (!(error instanceof HackletError && error.code === "RETIRED")) console.error(`Hacklet ${method} failed`, error);
   };
-  /** Rejects with the host's `HackletError` when Hacklet refuses the navigation. */
+  /** Rejects with the host's `HackletError` when Moksha refuses the navigation. */
   const navigation = (method: "context.navigate" | "context.back" | "context.forward" | "context.reload", params: Record<string, unknown>) => {
     leftBy();
     return session.request(method, { id, ...params }).then(() => {});

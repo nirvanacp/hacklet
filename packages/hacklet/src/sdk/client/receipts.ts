@@ -11,7 +11,7 @@ export function createActions(session: Session) {
     session.request<Receipt>("action.record", { ...decision, transition });
   return {
     async begin(scope: string, key: string, desired: boolean) {
-      if (!session.bound.features?.actionJournal) throw new Error("Update Hacklet to enable verified actions");
+      if (!session.bound.features?.actionJournal) throw new Error("Update Moksha to enable verified actions");
       const decision = { scope, key, desired, sequence: ++sequence, submission: crypto.randomUUID() };
       let grant: Receipt;
       try {

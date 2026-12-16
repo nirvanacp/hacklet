@@ -1,6 +1,6 @@
 # Services and data
 
-An applet reads website data through feeds and keeps its own data in Hacklet document storage, in a local servelet, in its own HTTPS service, or a mix. The website keeps its own data. Decide which store owns each record type and write it in `.specs/current.md`.
+An applet reads website data through feeds and keeps its own data in Moksha document storage, in a local servelet, in its own HTTPS service, or a mix. The website keeps its own data. Decide which store owns each record type and write it in `.specs/current.md`.
 
 ## Choosing the store
 
@@ -11,7 +11,7 @@ An applet reads website data through feeds and keeps its own data in Hacklet doc
 | Data the app owns that needs queries or rules, on this device | A local servelet ([servelet guidance](../../servelets/AGENTS.md)) |
 | Data shared across devices or with other tools, or computed on a server | A [declared service](#declaring-a-service) |
 
-- Never mirror website state in applet storage or a service as a second database. For faster starts use a persisted feed ([website state is kept by Hacklet](#website-state-is-kept-by-hacklet)).
+- Never mirror website state in applet storage or a service as a second database. For faster starts use a persisted feed ([website state is kept by Moksha](#website-state-is-kept-by-moksha)).
 - When a feature joins applet records with website data (categories over the website's bookmarks), store only what the applet owns, keyed by the website's stable ids, and read the rest from the feeds.
 - Keep one authoritative store per record type and name it in the current spec.
 - Do not invent synchronization or migrations the user did not ask for.
@@ -96,7 +96,7 @@ Bound row memory and keyed stores. Evict idle entries first. Track mounted consu
 
 | Option | Meaning |
 | --- | --- |
-| `persist` | Hacklet keeps the last value on the phone and shows it, marked `stale`, at the next start. Set it to match `persist` on the module's `feed()`. |
+| `persist` | Moksha keeps the last value on the phone and shows it, marked `stale`, at the next start. Set it to match `persist` on the module's `feed()`. |
 | `scheduler` | The data layer's one scheduler. |
 | `key` | The entity of a keyed feed, such as a thread id. |
 | `id` | The watch id. Default `name`, or `name:key` for a keyed feed. It must match `[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}`, or `feedStore` throws; pass `id` when a key would break it. |
@@ -155,9 +155,9 @@ The entity table is also where a write shows at once. Keep an overlay per id, in
 - After the write, a fresh copy that agrees with the overlay replaces the stored record and drops the overlay.
 - Build a new object only for ids that have an overlay, so every other row keeps its identity.
 
-## Website state is kept by Hacklet
+## Website state is kept by Moksha
 
-Hacklet keeps the last value of every watch while the applet runs and shows it at once, as `stale`, when a page of that context opens again. Each entity of a keyed feed keeps its own value. A watch with `persist: true` is also kept on the phone for up to 7 days, so the next start shows it before the website loads. This is the applet's cache: open the feeds a screen starts on with `persist` in the data layer, and declare `persist` on the module's `feed()` to match. How the first frame waits for the kept copy is in [performance](performance.md#start-from-kept-data).
+Moksha keeps the last value of every watch while the applet runs and shows it at once, as `stale`, when a page of that context opens again. Each entity of a keyed feed keeps its own value. A watch with `persist: true` is also kept on the phone for up to 7 days, so the next start shows it before the website loads. This is the applet's cache: open the feeds a screen starts on with `persist` in the data layer, and declare `persist` on the module's `feed()` to match. How the first frame waits for the kept copy is in [performance](performance.md#start-from-kept-data).
 
 | Limit | Value |
 | --- | --- |
@@ -169,7 +169,7 @@ Hacklet keeps the last value of every watch while the applet runs and shows it a
 
 - Keep overlays, drafts, read markers and account-specific fields out of shared replay. Clear in-memory views immediately on sign-out or switch, even if the next identity is still unknown.
 - A value that read nothing never replaces a kept value with data, so a page that is still loading never blanks a cached list.
-- When the applet signs the user out or switches account, call `hacklet.forgetCached()` (every context) or `hacklet.forgetCached(contextId)`, or `context.forget()` for one context's watches, kept copies and entities, so the next account never sees the last one's data. Hacklet erases kept values itself when the user clears the website's data.
+- When the applet signs the user out or switches account, call `hacklet.forgetCached()` (every context) or `hacklet.forgetCached(contextId)`, or `context.forget()` for one context's watches, kept copies and entities, so the next account never sees the last one's data. Moksha erases kept values itself when the user clears the website's data.
 
 **Website sign-in.** By default every applet shares one website sign-in with the others: signing in to a site in one applet signs every applet in. The user can turn on a separate sign-in in Applet info; the applet then starts signed out in its own profile, and turning it off deletes that sign-in. Design every journey to work either way: never assume another applet is signed in, and handle `auth` on every page that needs an account.
 
@@ -236,7 +236,7 @@ The UI calls either kind with `hacklet.services.request("bookmarks", path, { met
 ## Handling service failures
 
 - A 4xx or 5xx status is a response: read its body and show a specific message. The exceptions are 401 and 403, which the shell turns into `ServiceError` with `AUTHENTICATION_FAILED`.
-- `ServiceError` means the shell could not complete the request. `CONFIGURATION_REQUIRED` means the user has not connected the service yet; tell them to use Service connections in the Hacklet menu. Use `serviceMessage(error)` for the others.
+- `ServiceError` means the shell could not complete the request. `CONFIGURATION_REQUIRED` means the user has not connected the service yet; tell them to use Service connections in the Moksha menu. Use `serviceMessage(error)` for the others.
 - A local servelet never answers `CONFIGURATION_REQUIRED` or `AUTHENTICATION_FAILED`, and its 401 and 403 are ordinary responses. `SERVICE_FAILURE` means the servelet could not run; its message names the reason.
 - After `DEADLINE` or `SERVICE_UNREACHABLE` on a write, the write may have happened. Reread before offering to retry, or make the write idempotent with a client-generated id.
 - A failed read is not an empty collection. Keep showing the last good data with a failure notice.
@@ -284,12 +284,12 @@ This section applies to remote services; a local servelet has nothing to start. 
 
 ```sh
 npx hacklet applet service start . --local                      # local process and health check
-npx hacklet applet service start . --device emulator-5554       # also forwards the port and connects Hacklet on the device
+npx hacklet applet service start . --device emulator-5554       # also forwards the port and connects Moksha on the device
 npx hacklet applet service status . --local
 npx hacklet applet service stop . --local                       # data is preserved
 ```
 
-With the Hacklet developer build, add `--application hacklet.nirvana.computer.dev` to each `--device` command, as for `dev install`. The tools keep the token, a self-signed certificate, the database and the log in a private directory under `~/.local/share/hacklet/services/<applet-id>/<service-id>/`. Never print, copy or commit its contents. `service provision . --device <serial>` with `HACKLET_SERVICE_ORIGIN` and `HACKLET_SERVICE_TOKEN_FILE` connects the device to a remote server instead. The user can also enter a server address and token under Service connections in the Hacklet menu.
+With the Moksha developer build, add `--application computer.nirvana.moksha.dev` to each `--device` command, as for `dev install`. The tools keep the token, a self-signed certificate, the database and the log in a private directory under `~/.local/share/hacklet/services/<applet-id>/<service-id>/`. Never print, copy or commit its contents. `service provision . --device <serial>` with `HACKLET_SERVICE_ORIGIN` and `HACKLET_SERVICE_TOKEN_FILE` connects the device to a remote server instead. The user can also enter a server address and token under Service connections in the Moksha menu.
 
 Give each service a fixed port that no other applet in the same workspace uses, and record it in the applet's service declaration. In a workspace, `node hacklet/scripts/applet-servers.mjs <applet directory>` starts every backend the applet declares, and `--stop` stops them.
 

@@ -211,26 +211,26 @@ export interface Hacklet {
   /** A context by id; the first context by default. */
   context(id?: string): ContextHandle;
   /**
-   * Forgets the page values Hacklet kept to show before a page reads, in memory and on the
+   * Forgets the page values Moksha kept to show before a page reads, in memory and on the
    * phone: those of one context, or of every context. Watches keep the data they show now.
    */
   forgetCached(contextId?: string): Promise<void>;
   /** The records watches with `entity` filed, from every context. `ContextHandle.forget` clears it. */
   readonly entities: EntityStore;
   /**
-   * Tells Hacklet which context the applet shows now, so it never discards that one's page; the
+   * Tells Moksha which context the applet shows now, so it never discards that one's page; the
    * router calls it. Sent only where `limits.discard` is true, and only when it changed.
    */
   setActiveContext(contextId: string | null): void;
   readonly website: Website;
   /**
    * Handles Android Back. The latest handler runs first; the first that returns true consumes
-   * Back. When none does, Hacklet leaves the applet. Handlers must answer at once.
+   * Back. When none does, Moksha leaves the applet. Handlers must answer at once.
    */
   onBack(handler: () => boolean): () => void;
   /** Leaves the applet, after a Back that was consumed to ask the user first. */
   leave(): void;
-  /** The state saved before Hacklet recreated this UI, or undefined. */
+  /** The state saved before Moksha recreated this UI, or undefined. */
   readonly saved: SavedState | undefined;
   /** Saves `router` and `app` state, each key replacing its earlier value. Debounced. */
   save(value: SavedState): void;
@@ -272,14 +272,14 @@ export interface ConnectOptions {
   url?: string;
 }
 
-/** Connects the UI document to Hacklet. Rejects when the host refuses it or speaks another protocol. */
+/** Connects the UI document to Moksha. Rejects when the host refuses it or speaks another protocol. */
 export async function connect(options: ConnectOptions = {}): Promise<Hacklet> {
   const transport = options.transport ?? webViewTransport();
   const url = options.url ?? (globalThis as { location?: { href: string } }).location?.href ?? "";
   const session = await openSession(transport, url);
   const { compat } = session.bound;
   if (compat.protocol !== COMPAT.protocol || compat.sessionState !== COMPAT.sessionState) {
-    throw new HackletError("PROTOCOL_MISMATCH", "This applet was built for another Hacklet version");
+    throw new HackletError("PROTOCOL_MISMATCH", "This applet was built for another version of Moksha");
   }
   return createHacklet(session);
 }

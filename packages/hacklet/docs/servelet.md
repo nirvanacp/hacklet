@@ -1,16 +1,16 @@
 # hacklet servelet
 
-The command-line tools for Hacklet servelets, in the `hacklet` package. A servelet is a small backend, written in Go, that the Hacklet app runs on the phone. The tools compile it to WebAssembly and gives it a SQLite database. An applet calls it as a local service, with `hacklet.services.request`, and no server or network is involved.
+The command-line tools for Hacklet servelets, in the `hacklet` package. A servelet is a small backend, written in Go, that the Moksha app runs on the phone. The tools compile it to WebAssembly and gives it a SQLite database. An applet calls it as a local service, with `hacklet.services.request`, and no server or network is involved.
 
 The command is `hacklet servelet`. It creates a servelet, builds it to `servelet.wasm`, checks it, and runs it on your computer over HTTP for testing.
 
 ## Install
 
 ```sh
-npm install --save-exact hacklet@0.0.3
+npm install --save-exact hacklet@0.0.4
 ```
 
-Or run it once with `npx hacklet@0.0.3 servelet <command>`.
+Or run it once with `npx hacklet@0.0.4 servelet <command>`.
 
 You need Node 24.15.0 or later, and Go 1.24 or later on `PATH` for `build`, `check` and `run`. The package carries the Go library (`github.com/nirvanacp/hacklet/go/servelet`) and the templates. Applet repositories already have it, since the applet tools ship in the same package.
 
@@ -62,7 +62,7 @@ hacklet servelet create <directory> [--id <id>] [--name <name>] [--language go]
 | `--language` | `go` | Only Go is implemented |
 | `--framework` | `default` | The router: `default` (the standard library's `http.ServeMux`), `chi`, `gin` or `echo` |
 | `--runtime` | `local` | Only `local`, on the phone, is implemented |
-| `--engine` | `wasm` | Only `wasm`, inside Hacklet, is implemented |
+| `--engine` | `wasm` | Only `wasm`, inside Moksha, is implemented |
 
 The directory must be empty or missing (`TARGET_EXISTS`). It writes:
 
@@ -125,9 +125,9 @@ Log lines print to stderr as `servelet: <line>`.
 
 `check` and `run` execute the servelet's code in Node, with no time limit. Run only servelets you trust.
 
-## How the runner differs from Hacklet
+## How the runner differs from Moksha
 
-The runner is the same interface as Hacklet's host, with the same message limits:
+The runner is the same interface as Moksha's host, with the same message limits:
 
 | Limit | Value |
 | --- | --- |
@@ -138,7 +138,7 @@ The runner is the same interface as Hacklet's host, with the same message limits
 
 The differences:
 
-| | Runner | Hacklet |
+| | Runner | Moksha |
 | --- | --- | --- |
 | Caller | None: `servelet.Caller(r)` is empty | The id of the applet that sent the request |
 | Time | No limit | 5 s per request |

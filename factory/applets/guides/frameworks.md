@@ -1,6 +1,6 @@
 # Frameworks
 
-The UI of an applet is an ordinary web app. Hacklet loads its HTML file from the bundle into the UI WebView, and the app talks to Hacklet through `hacklet/sdk`. Any framework that builds to static HTML, JavaScript and CSS works. This guide covers the two ways `hacklet applet build` builds a UI, what it checks in the output, and a complete Vite and Vue applet.
+The UI of an applet is an ordinary web app. Moksha loads its HTML file from the bundle into the UI WebView, and the app talks to Moksha through `hacklet/sdk`. Any framework that builds to static HTML, JavaScript and CSS works. This guide covers the two ways `hacklet applet build` builds a UI, what it checks in the output, and a complete Vite and Vue applet.
 
 The page side and the data layer do not change with the framework. `page.js` is always built by the tool from the page agent and the optional `build.page` module, which stays plain TypeScript (see [page modules](page-modules.md)), and the data layer in `src/data` uses no UI framework.
 
@@ -53,24 +53,24 @@ Pick an output directory other than `dist/`. `hacklet applet build` writes its o
 
 ## What the build checks
 
-`hacklet applet build` refuses a UI that Hacklet could not serve. Each check fails with a message that names the file.
+`hacklet applet build` refuses a UI that Moksha could not serve. Each check fails with a message that names the file.
 
 | Check | Rule |
 | --- | --- |
-| Relative URLs | The build refuses a built file that references a path starting with `/`: an HTML `src`, `href` or `srcset` entry, a CSS `url(/…)` or a JS import specifier. The check reads the built text, so a URL assembled at run time escapes it. Hacklet serves the UI from a revision directory, so every URL must be relative. A Vite project sets `base: "./"`. |
+| Relative URLs | The build refuses a built file that references a path starting with `/`: an HTML `src`, `href` or `srcset` entry, a CSS `url(/…)` or a JS import specifier. The check reads the built text, so a URL assembled at run time escapes it. Moksha serves the UI from a revision directory, so every URL must be relative. A Vite project sets `base: "./"`. |
 | File names | Every path segment uses only `A-Z a-z 0-9 . _ -`, does not start with a dot, and is at most 256 characters. A build that writes `.vite/` or other dot directories into the output fails. |
 | No symlinks | The output directory may not contain symbolic links. |
 | Reserved names | The UI may not write `page.js` or `bundle.json`, and no two files may share a path. |
 | Required files | The bundle must contain the HTML file that `foreground.entry` names (usually `index.html`) and `page.js`. |
 | Size | The import file that `dev install` and the APK carry must stay under 64 MiB, with binary files encoded as base64. |
 
-Run `npx hacklet applet build .` and read `dist/revision/` to see exactly what Hacklet will load.
+Run `npx hacklet applet build .` and read `dist/revision/` to see exactly what Moksha will load.
 
 ## Routing
 
-Hacklet decides which screen shows from the website's URL in each context, not from the UI's own URL. The UI document always stays at its HTML file. Render screens from `hacklet/sdk/router` (`router.screen()` returns `{ key, id, params, context, overlay }`) or from `useRouter` in React. A framework router that reads or writes `location.pathname` or the hash does not see the website's navigation and breaks Back, so do not use one for screens. If a component library needs a router instance, give it an in-memory history.
+Moksha decides which screen shows from the website's URL in each context, not from the UI's own URL. The UI document always stays at its HTML file. Render screens from `hacklet/sdk/router` (`router.screen()` returns `{ key, id, params, context, overlay }`) or from `useRouter` in React. A framework router that reads or writes `location.pathname` or the hash does not see the website's navigation and breaks Back, so do not use one for screens. If a component library needs a router instance, give it an in-memory history.
 
-State that should survive Hacklet recreating the UI goes through `hacklet.save({ app })` and comes back in `hacklet.saved`, and the router saves its own state. See [navigation](navigation.md).
+State that should survive Moksha recreating the UI goes through `hacklet.save({ app })` and comes back in `hacklet.saved`, and the router saves its own state. See [navigation](navigation.md).
 
 ## Components, styles and assets
 
@@ -204,11 +204,11 @@ Build and install it:
 
 ```sh
 npx hacklet applet build .
-npx hacklet applet dev install . --device <serial> --application hacklet.nirvana.computer.dev
+npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev
 ```
 
 A larger Vue applet keeps one `.vue` file per screen in `src/screens` and a shared component per row. The feed stores, presentation and writes stay in `src/data`, which `check` keeps free of Vue. The full API is in the [SDK reference](sdk-reference.md).
 
 ## Debugging the UI
 
-On a debuggable Hacklet build, the UI WebView and the website WebViews appear in Chrome's remote inspector at `chrome://inspect`. Open the UI to read its console and inspect its layout, and open a website page to try locators against the live page. When the applet's websites run on GeckoView, inspect them from desktop Firefox's `about:debugging` over USB instead.
+On a debuggable Moksha build, the UI WebView and the website WebViews appear in Chrome's remote inspector at `chrome://inspect`. Open the UI to read its console and inspect its layout, and open a website page to try locators against the live page. When the applet's websites run on GeckoView, inspect them from desktop Firefox's `about:debugging` over USB instead.

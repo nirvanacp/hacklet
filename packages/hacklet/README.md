@@ -6,7 +6,7 @@
 <br>
 [![Publish](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml)
 [![Latest release](https://img.shields.io/github/v/release/nirvanacp/hacklet?include_prereleases&label=release)](https://github.com/nirvanacp/hacklet/releases)
-[![Hacklet app 0.5.0](https://img.shields.io/badge/Hacklet_app-0.5.0-3DDC84?logo=android&logoColor=white)](https://github.com/nirvanacp/runtime/releases)
+[![Moksha](https://img.shields.io/github/v/release/nirvanacp/runtime?label=Moksha&logo=android&logoColor=white&color=3DDC84)](https://github.com/nirvanacp/runtime/releases)
 [![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![MIT licence](https://img.shields.io/github/license/nirvanacp/hacklet)](https://github.com/nirvanacp/hacklet/blob/main/LICENSE)
@@ -15,14 +15,14 @@ Hacklet is a framework for building phone apps on top of websites you already us
 
 You don't need access to the website's code or API. A Hacklet app works with the pages the website already serves.
 
-Hacklet apps run in the [Hacklet Android app](https://github.com/nirvanacp/runtime). The `hacklet` npm package gives you everything else: the SDK, the `hacklet` command, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
+Hacklet apps run in the [Moksha Android app](https://github.com/nirvanacp/runtime). The `hacklet` npm package gives you everything else: the SDK, the `hacklet` command, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
 
 ## How an app is made
 
 An app has one or two parts:
 
 - **An applet** is the app's screens and its page logic. It is a web app in any framework, plus an optional page module that runs inside the website's pages and turns them into records.
-- **A servelet** is the app's own backend, when it needs one: a small Go service with a SQLite database. Hacklet runs it on the phone as WebAssembly, so there is no server to host.
+- **A servelet** is the app's own backend, when it needs one: a small Go service with a SQLite database. Moksha runs it on the phone as WebAssembly, so there is no server to host.
 
 Where the data lives decides which parts you need:
 
@@ -43,22 +43,22 @@ You need:
 
 The tools are tested on macOS. Linux is expected to work. Windows is untested.
 
-1. Install Hacklet Dev. Download `hacklet-0.5.0-developer.apk` from the [Hacklet releases](https://github.com/nirvanacp/runtime/releases) and run `adb -s <serial> install hacklet-0.5.0-developer.apk` (`adb devices` lists the serials). Hacklet Dev installs beside the regular Hacklet app and accepts development installs; the regular app refuses them.
+1. Install Moksha Dev. Download `moksha-<version>-developer.apk` from the [Moksha releases page](https://github.com/nirvanacp/runtime/releases) (releases up to 0.6.0 name it `hacklet-<version>-developer.apk`) and run `adb -s <serial> install moksha-<version>-developer.apk` (`adb devices` lists the serials). Moksha Dev installs beside the regular Moksha app and accepts development installs; the regular app refuses them.
 
 2. Create an applet, build it and put it on the device:
 
    ```sh
-   npx hacklet@0.0.3 applet create my-applet --origin https://news.ycombinator.com
+   npx hacklet@0.0.4 applet create my-applet --origin https://news.ycombinator.com
    cd my-applet
    npm install
    npx hacklet applet check .
    npx hacklet applet build .
-   npx hacklet applet dev install . --device <serial> --application hacklet.nirvana.computer.dev
+   npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev
    ```
 
    Add `--ci` to `create` if you publish on GitHub: it also writes workflows that check and release the applet.
 
-3. Open Hacklet Dev on the device. Your applet is in its list. `npx hacklet applet dev status --device <serial> --application hacklet.nirvana.computer.dev` shows what is installed.
+3. Open Moksha Dev on the device. Your applet is in its list. `npx hacklet applet dev status --device <serial> --application computer.nirvana.moksha.dev` shows what is installed.
 
 4. Need a backend? Start a servelet next to the applet with `npx hacklet servelet create servelets/notes`, then follow the [servelet guide](https://github.com/nirvanacp/hacklet/blob/main/factory/servelets/README.md).
 
@@ -100,7 +100,7 @@ export default definePageModule({
 });
 ```
 
-A data layer with no UI framework opens a store on the feed. Hacklet shows the copy kept from the last run at once, then what the page publishes:
+A data layer with no UI framework opens a store on the feed. Moksha shows the copy kept from the last run at once, then what the page publishes:
 
 ```ts
 // src/data/index.ts
@@ -194,8 +194,8 @@ import { COMPAT, parseSourceManifest } from "hacklet/contracts";
 | `create <dir> --origin <https://host>` | Starts an applet from the `react` (default) or `vanilla` template |
 | `check <dir>` | Checks compatibility and the manifest, type-checks, and loads the page module |
 | `build <dir>` | Bundles the screens, the page module and any servelets into `dist/` |
-| `dev install <dir> --device <serial>` | Installs the last build on a device. Add `--application hacklet.nirvana.computer.dev` for Hacklet Dev |
-| `dev status`, `dev cookies` | Lists installed applets; copies a desktop Chrome sign-in to Hacklet Dev |
+| `dev install <dir> --device <serial>` | Installs the last build on a device. Add `--application computer.nirvana.moksha.dev` for Moksha Dev |
+| `dev status`, `dev cookies` | Lists installed applets; copies a desktop Chrome sign-in to Moksha Dev |
 | `publish <dir>`, `release <dir>` | Writes the published build and tags the version for a GitHub release |
 | `kit export --out <dir>` | Copies the agent instructions and guides |
 
@@ -239,7 +239,7 @@ The tools refuse a choice that isn't available and tell you which ones are.
 
 The contract numbers are the manifest schema, the bundle format, the protocol and the page control API: `COMPAT` in `hacklet/contracts`, recorded in every bundle's `bundle.json`. `create` pins `hacklet` to an exact version, so a release rebuilds the same way.
 
-If your applet and the Hacklet app don't match, you find out early:
+If your applet and the Moksha app don't match, you find out early:
 
 - `hacklet applet check` and `build` stop with `APPLET_INCOMPATIBLE` before building anything when `applet.json` has another schema version than your `hacklet` reads, and say which side to update.
 - The app lists the applet as needing an update, or a newer app, and doesn't open it. `dev install` and `dev status` show what differs.

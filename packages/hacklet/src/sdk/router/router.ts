@@ -61,7 +61,7 @@ export interface RouterOptions {
   onError?: "applet" | "website";
   /**
    * How `navigate({ url })` reaches a same-origin page. `"inPage"` asks the website to route
-   * inside its document, where `limits.inPageNavigation` is true; Hacklet loads the URL when the
+   * inside its document, where `limits.inPageNavigation` is true; Moksha loads the URL when the
    * website does not answer. Default `"load"`.
    */
   navigation?: "load" | "inPage";
@@ -99,9 +99,9 @@ export interface RouterOptions {
  * `{ url }` loads a website URL in a context; `{ screen }` opens an overlay screen. `skipGuard`
  * navigates without asking the leave guard, which the navigation clears: for a guard that only
  * intercepts Back, such as one that clears a selection, when a tap should open the next screen.
- * `linkHint` tells Hacklet whether the context's page shows a link to `url` (an applet that knows
+ * `linkHint` tells Moksha whether the context's page shows a link to `url` (an applet that knows
  * a row is on the website's page passes `"present"`, one that knows it is not `"absent"`), so
- * Hacklet can skip looking for the link; omit it when unknown. An older Hacklet ignores it.
+ * Moksha can skip looking for the link; omit it when unknown. An older Moksha ignores it.
  */
 export type NavigateTarget =
   | { url: string; context?: string; mode?: NavigateMode; sameDocument?: boolean; linkHint?: LinkHint; skipGuard?: boolean }
@@ -275,7 +275,7 @@ export function createRouter(hacklet: Hacklet, options: RouterOptions): Router {
   let state = restore(savedSession(hacklet.saved?.router), table);
   /**
    * The entry each context was restored to from the saved state, by context, when that entry is
-   * off the context's start page. Hacklet loads it as a fresh document with no history behind it,
+   * off the context's start page. Moksha loads it as a fresh document with no history behind it,
    * so Android Back there goes to the start page rather than leaving. A link from outside the
    * applet drops the context's entry: Back from a page the person was sent to leaves.
    */
@@ -832,7 +832,7 @@ export function createRouter(hacklet: Hacklet, options: RouterOptions): Router {
    * screen waits for data, also past the readiness deadline: a page that rests stops reading, so
    * the screen would never fill. A visit is held awake, at full speed, for at most
    * `HOLD_AWAKE_MAX_MS` in all, and `running` after that. Every other context runs as much as
-   * Hacklet decides.
+   * Moksha decides.
    */
   function holdLoading() {
     if (destroyed) return;
@@ -1131,7 +1131,7 @@ export function createRouter(hacklet: Hacklet, options: RouterOptions): Router {
   return router;
 }
 
-/** Reports a navigation the router started and Hacklet refused; a retired applet needs no report. */
+/** Reports a navigation the router started and Moksha refused; a retired applet needs no report. */
 const failed = (method: string) => (error: unknown) => {
   if (!(error instanceof HackletError && error.code === "RETIRED")) console.error(`Hacklet router: ${method} failed`, error);
 };
