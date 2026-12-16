@@ -1,6 +1,6 @@
 # Applet records
 
-Keep the applet's current intent and development history in two tracked folders inside the applet:
+Keep the applet's current intent and development history in two tracked folders inside the applet directory, the folder with its `applet.json`. In a repository with several applets, each applet directory keeps its own:
 
 ```text
 .specs/current.md

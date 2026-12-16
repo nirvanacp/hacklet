@@ -18,7 +18,7 @@ The command is `hacklet applet`.
 Create a new applet without installing anything first:
 
 ```sh
-npx hacklet@0.0.4 applet create hn-reader --origin https://news.ycombinator.com
+npx hacklet@0.0.5 applet create hn-reader --origin https://news.ycombinator.com
 ```
 
 A created applet lists `hacklet` as an exact dependency. Inside its folder, run them through npm:
@@ -34,7 +34,7 @@ npx hacklet applet dev install . --device <serial>
 To add `hacklet` to an existing project:
 
 ```sh
-npm install --save-exact hacklet@0.0.4
+npm install --save-exact hacklet@0.0.5
 ```
 
 Requirements:
@@ -46,7 +46,7 @@ Requirements:
 ## Quick start
 
 ```sh
-npx hacklet@0.0.4 applet create hn-reader --origin https://news.ycombinator.com
+npx hacklet@0.0.5 applet create hn-reader --origin https://news.ycombinator.com
 cd hn-reader && npm install
 npm run check
 npm run build
@@ -211,7 +211,7 @@ Writes the guidance kit for this tools version: the applet and servelet guides, 
 hacklet applet applets [<repository>]
 ```
 
-Lists the applets of a repository with their versions, published builds and release tags. An `applet.json` at the root makes a single-applet repository. Otherwise, each immediate subfolder with an `applet.json` is one applet.
+Lists the applets of a repository with their versions, published builds and release tags. An `applet.json` at the root makes a single-applet repository. Otherwise, each folder with an `applet.json`, at any depth up to 6 levels below the root, is one applet; the search never enters an applet's folder and skips dot-folders and `node_modules`, `dist`, `build`, `published`, `hacklet`, `let`, `legacy`, `servelets` and `target`.
 
 ### publish
 

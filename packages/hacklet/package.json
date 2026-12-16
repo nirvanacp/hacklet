@@ -1,6 +1,6 @@
 {
   "name": "hacklet",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "Build applets for the Moksha Android app: the SDK, the contracts and the hacklet command.",
   "license": "MIT",
   "homepage": "https://www.nirvana.computer",

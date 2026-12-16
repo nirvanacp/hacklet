@@ -22,43 +22,63 @@ async function readJson(file) {
   catch (error) { throw toolError('INVALID_PACKAGE', `Cannot read ${file}: ${error.message}`); }
 }
 
+// Folders the applet search never enters: dependencies, build output, published builds, kit copies
+// (hacklet/, let/), servelets and kept history. The Moksha workspace finder skips the same names.
+export const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', 'build', 'published', 'hacklet', 'let', 'legacy', 'servelets', 'target']);
+/** How many folders deep below the repository root the search looks for applets. */
+export const MAX_APPLET_DEPTH = 6;
+
+/**
+ * The applet directories below `root`, as `/`-separated paths relative to it, sorted. An applet
+ * directory is a folder that holds `applet.json`; the search never enters one, so applets do not
+ * nest, and it skips dot-folders, symbolic links, SKIPPED_DIRECTORIES and anything deeper than
+ * MAX_APPLET_DEPTH.
+ */
+async function findAppletDirectories(root) {
+  const found = [];
+  const visit = async (segments) => {
+    for (const item of await readdir(path.join(root, ...segments), { withFileTypes: true })) {
+      if (!item.isDirectory() || item.name.startsWith('.') || SKIPPED_DIRECTORIES.has(item.name)) continue;
+      const child = [...segments, item.name];
+      if (await isFile(path.join(root, ...child, 'applet.json'))) found.push(child.join('/'));
+      else if (child.length < MAX_APPLET_DEPTH) await visit(child);
+    }
+  };
+  await visit([]);
+  return found.sort();
+}
+
 /**
  * The applets of a repository directory. `applet.json` at the root makes it a single-applet
- * repository (path `.`); otherwise every immediate subdirectory with `applet.json` is one applet
- * of a multi-applet repository. Returns `{ root, layout, applets, warnings }`, where each applet
- * is `{ id, path, directory, version }`. Throws when the layout is empty or ids repeat.
+ * repository (path `.`); otherwise every applet directory below the root, at any depth up to
+ * MAX_APPLET_DEPTH, is one applet of a multi-applet repository. Returns
+ * `{ root, layout, applets, warnings }`, where each applet is `{ id, path, directory, version }`.
+ * Throws when the layout is empty or ids repeat.
  */
 export async function listApplets(directory) {
   const root = await realpath(directory);
   const warnings = [];
   const entry = async (relative) => {
-    const appletDirectory = path.join(root, relative);
+    const appletDirectory = path.join(root, ...relative.split('/'));
     const manifest = await readJson(path.join(appletDirectory, 'applet.json'));
     const pkg = await isFile(path.join(appletDirectory, 'package.json')) ? await readJson(path.join(appletDirectory, 'package.json')) : null;
     return { id: manifest?.id, path: relative, directory: appletDirectory, version: pkg?.version ?? null };
   };
-  const subdirectories = [];
-  for (const item of await readdir(root, { withFileTypes: true })) {
-    if (item.isDirectory() && !item.name.startsWith('.') && item.name !== 'node_modules'
-      && await isFile(path.join(root, item.name, 'applet.json'))) subdirectories.push(item.name);
-  }
-  subdirectories.sort();
   let layout, applets;
   if (await isFile(path.join(root, 'applet.json'))) {
     layout = 'single';
     applets = [await entry('.')];
-    if (subdirectories.length) warnings.push(`applet.json at the root makes this a single-applet repository; ignoring ${subdirectories.join(', ')}`);
   } else {
     layout = 'multi';
-    applets = await Promise.all(subdirectories.map(entry));
+    applets = await Promise.all((await findAppletDirectories(root)).map(entry));
   }
-  requireValue(applets.length > 0, `${root} has no applet.json at its root or in an immediate subdirectory`);
+  requireValue(applets.length > 0, `${root} has no applet.json at its root or in a folder up to ${MAX_APPLET_DEPTH} levels below it`);
   const seen = new Map();
   for (const applet of applets) {
     requireValue(typeof applet.id === 'string' && applet.id, `${applet.path}/applet.json has no id`);
     requireValue(!seen.has(applet.id), `Applet id ${applet.id} is used by both ${seen.get(applet.id)} and ${applet.path}`);
     seen.set(applet.id, applet.path);
-    if (layout === 'multi' && applet.path !== applet.id) warnings.push(`Directory ${applet.path} holds applet ${applet.id}; name it after the applet id`);
+    if (layout === 'multi' && path.posix.basename(applet.path) !== applet.id) warnings.push(`Directory ${applet.path} holds applet ${applet.id}; name its folder after the applet id`);
   }
   return { root, layout, applets, warnings };
 }

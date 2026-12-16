@@ -18,15 +18,43 @@ A repository holds applets in one of two layouts:
 | Layout | Applets | Tag |
 | --- | --- | --- |
 | Single-applet | `applet.json` at the repository root | `v<version>`, such as `v1.2.0` |
-| Multi-applet | Each immediate subdirectory with `applet.json`, named after its applet id | `<id>/v<version>`, such as `notes/v1.2.0` |
+| Multi-applet | Each folder with `applet.json`, at any depth up to 6 levels below the root, named after its applet id | `<id>/v<version>`, such as `notes/v1.2.0` |
 
-A root `applet.json` makes the repository single-applet, and subdirectories are then ignored. `npx hacklet applet applets <repository>` lists the applets with their versions, published builds and last tags, and warns about a directory not named after its applet id.
+Three folders matter, and the guides name each one:
+
+- **The repository root** holds git, `.github/workflows/`, the committed `package-lock.json` and the root `package.json`.
+- **The applet directory** is the folder with `applet.json`: the repository root in a single-applet repository, a folder below it in a multi-applet one. It holds the applet's `package.json`, `src/`, `published/` and the applet's own `AGENTS.md`.
+- **The servelet directory** is `servelets/<id>/` beside the applet that uses it, or in any folder above it.
+
+For example, a multi-applet repository can keep its applets in nested folders:
+
+```
+repository root
+├── package.json          names hacklet; workspaces lists the applet directories
+├── package-lock.json
+├── .github/workflows/
+├── social/
+│   ├── x-bookmarks/      applet directory: applet.json, package.json, src/, published/
+│   └── hn-bookmarks/     applet directory
+└── notes/                applet directory
+```
+
+The search for applets follows these rules:
+
+- A root `applet.json` makes the repository single-applet, and no other folder is searched.
+- The search never enters an applet directory, so applets do not nest inside applets.
+- It skips dot-folders, symbolic links and folders named `node_modules`, `dist`, `build`, `published`, `hacklet`, `let`, `legacy`, `servelets` or `target`.
+- Applet ids are unique within a repository. An applet's identity is its repository and its id, not its folder, so moving an applet to another folder keeps its tags and updates.
+
+`npx hacklet applet applets <repository>` lists the applets with their folders, versions, published builds and last tags, and warns about a folder not named after its applet id.
+
+People can add an applet from a link to the repository, to a folder in it, or to a file in an applet directory. Moksha 0.7.1 and later offer every applet below a folder link, and the applet that holds a linked file.
 
 ## Publish a version
 
 A release is rebuilt from the applet repository alone: its committed sources and `package-lock.json`, the tools version and the Node version in the record. So the tools must come from npm, installed by that lockfile:
 
-- Each applet's `package.json` names `hacklet` at an exact version. In a multi-applet repository the root `package.json` also names `hacklet` at that version, so `npx hacklet` resolves there, and lists the applet directories in `workspaces`.
+- Each applet's `package.json` names `hacklet` at an exact version. In a multi-applet repository the root `package.json` also names `hacklet` at that version, so `npx hacklet` resolves there, and lists the applet directories, by their paths from the root, in `workspaces`.
 - `package-lock.json` at the repository root is committed. Install with `npm ci` and run the tools with `npx hacklet applet`.
 
 `publish`, `publish --verify` and `release` refuse tools or an SDK that are not installed packages, such as a linked or workspace copy, because the record could not name a published version. `publish` and `release` also refuse a missing, untracked or changed `package-lock.json`.

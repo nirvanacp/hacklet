@@ -14,7 +14,7 @@ The tools are tested on macOS; Linux is expected to work; Windows is untested.
 
 ## Install the Moksha developer build
 
-Download `moksha-<version>-developer.apk` from the [Moksha releases page](https://github.com/nirvanacp/runtime/releases) (releases up to 0.6.0 name it `hacklet-<version>-developer.apk`) and install it on your emulator or device:
+Download `moksha-<version>-developer.apk` from the [Moksha releases page](https://github.com/nirvanacp/moksha/releases) (releases up to 0.6.0 name it `hacklet-<version>-developer.apk`) and install it on your emulator or device:
 
 ```sh
 adb -s <serial> install moksha-<version>-developer.apk
@@ -165,21 +165,22 @@ To sign in once on your laptop instead of on the phone, start Chrome with a sepa
 
 This section is for Hacklet platform developers, who change the framework and applets side by side. Applet builders skip it.
 
-A workspace is a folder that holds the framework checkout, the runtime checkout and an `applets/` folder of applet repositories, each its own git repository:
+A workspace is a clone of the Moksha repository (`nirvanacp/moksha`). It holds this repository as a git submodule and an untracked `applets/` folder for applet repositories, each its own git repository:
 
 ```
-<workspace>/
-  hacklet/    this repository
-  runtime/    the app's repository
-  applets/    applet repositories, at any depth; a repository holds one applet or several
+<moksha>/                the app's repository
+  hacklet/               this repository, as a git submodule
+  applets/               untracked, except its README and the example.com template
+    <owner>/<repository>/  applet repositories, cloned under their GitHub owner; a repository
+                         holds one applet or several, in folders at any depth
 ```
 
 ```sh
-(cd hacklet && npm install)                                           # the framework's own dependencies
-node hacklet/scripts/link-framework.mjs applets/<repository>          # install a packed copy of hacklet/packages/hacklet into the repository
-node hacklet/scripts/link-framework.mjs applets/<repository> --ensure # the same, only when the package's sources changed
-node hacklet/scripts/link-framework.mjs applets/<repository> --unlink # npm ci, back to the npm versions
-node hacklet/scripts/applet-servers.mjs applets/<repository> [--device <serial>] [--check | --stop]
+npm run setup                                                                  # in <moksha>: the submodule, the hooks and dependencies
+node hacklet/scripts/link-framework.mjs applets/<owner>/<repository>          # install a packed copy of hacklet/packages/hacklet into the repository
+node hacklet/scripts/link-framework.mjs applets/<owner>/<repository> --ensure # the same, only when the package's sources changed
+node hacklet/scripts/link-framework.mjs applets/<owner>/<repository> --unlink # npm ci, back to the npm versions
+node hacklet/scripts/applet-servers.mjs <applet directory> [--device <serial>] [--check | --stop]
 ```
 
 `link-framework` replaces the npm copy of `hacklet` in the repository's `node_modules` with a packed copy of the checkout's `hacklet/packages/hacklet` without changing `package.json` or the lockfile; a debug build of the app runs it by itself for the applets it bundles when the package's sources changed. `publish` refuses tools and an SDK that differ from the lockfile, so run `--unlink` before publishing. `applet-servers` starts, checks or stops the computer-side backends an applet declares, and has nothing to do for servelets, which run on the phone.
