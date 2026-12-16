@@ -12,7 +12,7 @@ export interface PickedFile extends FileHandle {
 }
 
 /**
- * Picked files. They stay with Hacklet: the applet holds ids, valid until released, until the
+ * Picked files. They stay with Moksha: the applet holds ids, valid until released, until the
  * applet is retired or its window closes, or for 30 minutes. Never store an id.
  */
 export interface Files {

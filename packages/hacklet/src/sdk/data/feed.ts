@@ -35,7 +35,7 @@ export interface FeedStoreOptions {
   windowed?: boolean;
   /** The entity of a keyed feed, such as a thread id. */
   key?: string;
-  /** Hacklet keeps the last value on the phone and shows it, marked `stale`, at the next start. */
+  /** Moksha keeps the last value on the phone and shows it, marked `stale`, at the next start. */
   persist?: boolean;
   /** Stores sharing a scheduler change together, once per flush. Without one, each change shows. */
   scheduler?: Scheduler;

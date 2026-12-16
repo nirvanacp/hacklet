@@ -480,7 +480,7 @@ function feedStoreCalls(code, text) {
 
 /**
  * Warnings for a feed whose `persist` on the page module's `feed()` disagrees with the
- * `feedStore(context, name, { persist })` calls of the UI side, which decide whether Hacklet keeps
+ * `feedStore(context, name, { persist })` calls of the UI side, which decide whether Moksha keeps
  * a copy. A feed name is read from a string literal or from the property of a member expression
  * such as `FEEDS.home`; a call whose name or `persist` is not literal is skipped.
  */
@@ -505,7 +505,7 @@ async function persistWarnings(base, definition, pageFiles) {
       if (persist === null || persist === declared.get(name)) continue;
       warnings.push(persist
         ? `${file}:${line}: feedStore persists the feed ${name}, but its feed() reader does not declare persist: true`
-        : `${file}:${line}: the feed ${name} declares persist: true, but this feedStore does not pass persist: true, so Hacklet keeps no copy for it`);
+        : `${file}:${line}: the feed ${name} declares persist: true, but this feedStore does not pass persist: true, so Moksha keeps no copy for it`);
     }
   }
   return warnings;
@@ -535,7 +535,7 @@ async function checkLocalServices(base, manifest, services) {
   const local = services.filter(service => service.runtime === 'local');
   const polled = manifest.capabilities.notifications?.service;
   if (polled !== undefined && local.some(service => service.serviceId === polled)) {
-    throw toolError('NOTIFICATIONS_NEED_REMOTE', 'Background notification checks need a remote service; a local servelet runs only while Hacklet runs.');
+    throw toolError('NOTIFICATIONS_NEED_REMOTE', 'Background notification checks need a remote service; a local servelet runs only while Moksha runs.');
   }
   const results = [];
   for (const service of local) {

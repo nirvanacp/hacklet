@@ -56,8 +56,8 @@ export interface MountOptions extends ConnectOptions {
 }
 
 /**
- * Connects to Hacklet, renders `element` into `#root` (or `container`), reports the first layout,
- * and unmounts when Hacklet retires the document.
+ * Connects to Moksha, renders `element` into `#root` (or `container`), reports the first layout,
+ * and unmounts when Moksha retires the document.
  */
 export async function mount(element: ReactNode, options: MountOptions = {}): Promise<{ hacklet: Hacklet; router: Router | null }> {
   const { container, router: routerOptions, ...connectOptions } = options;

@@ -41,7 +41,7 @@ const help = `hacklet applet
   dev status [<applet-id>] --device <serial>     status and mismatches of installed applets
   dev cookies <directory> --device <serial> [--port 9222]
                                                  copy the applet's website cookies from a
-                                                 desktop Chrome to a debug Hacklet build
+                                                 desktop Chrome to a debug Moksha build
   service start|status|stop <directory> --local [--service-file <path>]
   service start|status|stop|provision <directory> --device <serial> [--service-file <path>]
   kit export --out <directory>

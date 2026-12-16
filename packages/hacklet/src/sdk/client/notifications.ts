@@ -4,7 +4,7 @@ import type { Session } from "./session.js";
 export interface Notifications {
   /**
    * Notifies the user, when the manifest declares `capabilities.notifications`. `posted` means
-   * Hacklet accepted it; it shows only if the user turned the applet's notifications on.
+   * Moksha accepted it; it shows only if the user turned the applet's notifications on.
    */
   post(input: NotificationInput): Promise<NotificationResult>;
   /**

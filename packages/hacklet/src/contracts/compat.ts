@@ -1,6 +1,6 @@
 /**
  * The version of every serialized boundary. Only the developer changes these values;
- * the Hacklet runtime's `crates/contracts` holds the same constants and its `tools/check-packages.mjs`
+ * the Moksha runtime's `crates/contracts` holds the same constants and its `tools/check-packages.mjs`
  * compares the two.
  */
 export const COMPAT = {
