@@ -53,6 +53,14 @@ export interface Limits {
    * only for a foreground whose hello declared `client.discard`. Absent in an older Hacklet.
    */
   discard?: boolean;
+  secrets?: boolean;
+  outbound?: boolean;
+  mediaSave?: boolean;
+  fileTransfer?: boolean;
+  clipboard?: boolean;
+  haptics?: boolean;
+  bars?: boolean;
+  browser?: boolean;
 }
 
 /**
@@ -164,12 +172,21 @@ export type ForegroundMethod =
   | "page.call" | "page.cancel"
   | "watch.range" | "watch.ack" | "watch.subscribe" | "watch.unsubscribe" | "store.forget"
   | "context.grant" | "context.idle" | "context.hold" | "context.active"
+  | "secrets.set" | "secrets.has" | "secrets.delete"
+  | "outbound.confirmOrigin" | "outbound.request" | "outbound.cancel"
+  | "browser.open"
+  | "files.begin" | "files.chunk" | "files.cancel" | "files.save" | "files.share"
+  | "media.save" | "media.cancel"
+  | "haptics.tick"
+  | "shell.setBars"
   | "files.pick" | "files.release" | "downloads.save" | "share.open" | "links.openExternal" | "notifications.enable"
   | "debug.log";
 export type ContextMethod = "page.result" | "page.progress" | "page.emit" | "page.input" | "page.files" | "page.share" | "debug.log";
 export type Method = ForegroundMethod | ContextMethod;
 
 export type ForegroundEventName =
+  | "media.progress" | "media.saved" | "media.failed"
+  | "outbound.chunk" | "outbound.done" | "outbound.error"
   | "resumed" | "suspended" | "storage.changed"
   | "context.navigated" | "context.started" | "context.gone" | "context.discarded"
   | "user.viewWebsite" | "user.showContext" | "user.done"

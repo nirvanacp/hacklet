@@ -35,6 +35,8 @@ Before merging a release to `main`, run `npx hacklet applet publish . --verify` 
 
 ## Device walkthrough
 
+When a package has several entry points, launch its named activity and verify the destination. End each fix pass with a walk of every main screen, including unchanged screens, in light and dark appearances. Check edge taps, Back, restored bars and the accessibility tree for controls from covered pages.
+
 Use a device that only your task drives. When several agents work at the same time, each one uses its own emulator, and every device command names that device's serial. Never use a physical phone unless the user asked for it in the current task: when a check seems to need one, ask first, and until the user agrees, use an emulator or report the check as blocked. The Hacklet runtime's `AGENTS.md` gives the full device rules.
 
 Install on the Hacklet developer build ([getting started](getting-started.md#install-the-hacklet-developer-build)). Device commands then take `--application hacklet.nirvana.computer.dev`, or read it from `HACKLET_APPLICATION_ID`; a debug build made from Hacklet source is `hacklet.nirvana.computer`, the default.
@@ -96,6 +98,10 @@ These check the [native feel](native-feel.md) bar. Fast flashes last one or two 
 | Leave the applet for a minute, then return; and go Back to a screen seen before | The last data shows at once as stale, with no skeleton, then updates in place |
 
 ## Writes
+
+When a flow can submit without a separate review, an agent must stop at the opening screen. Never choose a category or advance a step on a live account. A button labelled “Next” can submit an irreversible report immediately. Close the flow without making a selection. Verify later steps on an isolated synthetic page and label any potentially final action in the applet with its actual effect, such as “Submit report”.
+
+After changing a write or anything it waits on, repeat a live write of each affected kind on the final revision on the authorized phone. Record the revision, confirmation time, result and cleanup. Verify a refusal and recovery after restart. If permission, a safe target or the phone is missing, mark live verification blocked. Earlier revisions and synthetic checks are separate evidence.
 
 A write acts on the person's account, so it is verified at three levels, each with its own device and account. Never tap a like, follow, post or any other action control to check a write, except at the level that allows it.
 

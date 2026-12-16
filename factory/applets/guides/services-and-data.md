@@ -11,14 +11,24 @@ An applet reads website data through feeds and keeps its own data in Hacklet doc
 | Data the app owns that needs queries or rules, on this device | A local servelet ([servelet guidance](../../servelets/AGENTS.md)) |
 | Data shared across devices or with other tools, or computed on a server | A [declared service](#declaring-a-service) |
 
-- Never copy website data into a store as a second source of truth, and never as a cache for faster starts: a persisted feed is that cache ([website state is kept by Hacklet](#website-state-is-kept-by-hacklet)).
+- Never mirror website state in applet storage or a service as a second database. For faster starts use a persisted feed ([website state is kept by Hacklet](#website-state-is-kept-by-hacklet)).
 - When a feature joins applet records with website data (categories over the website's bookmarks), store only what the applet owns, keyed by the website's stable ids, and read the rest from the feeds.
 - Keep one authoritative store per record type and name it in the current spec.
 - Do not invent synchronization or migrations the user did not ask for.
 
+### Saved copies
+
+An applet may keep a snapshot only when the reader explicitly saves or files the item, runs an import command that includes it, or attaches it to a chat. Scrolling, viewing, liking and passive observation never create snapshots.
+
+- Keep only what the reader could see in the item when saving. Exclude tokens, cookies and protected fields.
+- Record the source address and the time of the save. The snapshot is immutable.
+- Always label it as a saved copy with its save date. Never present it as live. Where both appear, live state takes precedence.
+- Partition copies by verified account. Show a copy only to that account. Erase it on the reader's request and when erasing that account's data.
+- Use a service database or bounded applet storage, never the feed cache.
+
 ## The data layer
 
-Website data reaches the screens on one path: the site's own responses or documents, the page module's normalizers, a feed, a feed store in `src/data`, and the renderer ([page modules](page-modules.md#the-data-path) covers the page side). The applet never sends requests of its own to the site.
+Live website data reaches the screens on one path: the site's own responses or documents, the page module's normalizers, a feed, a feed store in `src/data`, and the renderer ([page modules](page-modules.md#the-data-path) covers the page side). The applet never sends requests of its own to the site.
 
 `src/data` holds everything the screens read, so every screen reads one kind of thing: a store.
 
@@ -134,6 +144,8 @@ const timeline = derived(scheduler, () => timelineFeed.getSnapshot().items.map(p
 `createEntities` is the data layer's own table. `hacklet.entities` and `useEntity` are a different store: they hold records of watches opened with an `entity` option so a screen can draw a seed before its page answers ([navigation](navigation.md#opening-a-screen)).
 
 ### Overlays
+
+Patch changed fields in every loaded placement by item key. Preserve pagination, unrelated fields and the current scroll anchor. Do not reload page one to reflect a mutation.
 
 The entity table is also where a write shows at once. Keep an overlay per id, in the data layer beside the table, over the stored record; the write queue sets and settles it ([interactions](interactions.md#writes)).
 
@@ -283,4 +295,20 @@ Give each service a fixed port that no other applet in the same workspace uses, 
 
 ## Account changes
 
+Use a single canonical account key for every store, queue, cache and recovery record. Resolve aliases from verified evidence before opening a partition. A mutable handle or display name cannot safely substitute for a stable account ID.
+
 An account change invalidates pending actions and derived rows. Keep local drafts separate by verified owner. Preserve data of unknown ownership without displaying it under the next account. Retire pages that can republish the previous account’s rows with [forget](sdk-reference.md).
+
+### Native secret entry
+
+Wait for `limits.secrets`. Declare `capabilities.secrets: { names: ["key"] }` with up to 16 unique names matching `[a-z][a-z0-9-]{0,31}`. A provider header must reference the name. Pass `{name, account, outbound}` to `hacklet.secrets.has` for `{present}` or `.delete` for `{deleted}`. Use the verified account partition, 1–64 ASCII letters, digits, underscores or hyphens. Call `hacklet.secrets.set` with that binding from a fresh tap, adding `origin` only for a custom provider. Native entry returns `{status: "saved" | "cancelled"}`. There is no read operation. Delete explicitly on account erase. Cache eviction preserves keys. Invalid bindings, unknown providers and storage errors reject with `INVALID_ARGUMENT`, `CONFIGURATION_REQUIRED` and `STORAGE_FAILURE` respectively.
+
+### Provider requests
+
+Declare the narrowest outbound paths for each service. Where declarations match prefixes, enforce exact method and path pairs in the sender as well. Reject unexpected suffixes and sibling endpoints before sending data.
+
+Wait for `limits.outbound`. Declare `capabilities.outbound: [{id:"provider", label:"Provider", origin:"https://api.example.org", methods:["POST"], paths:["/v1/"], headers:{Authorization:"Bearer {secret:key}"}, stream:true}]`. IDs follow secret naming rules. Use one declared placeholder per header at most. The provider receives the key, so choose one you trust. Replace origin with `userOrigin:true` for custom destinations. Confirm them through native key entry or, without keys, `hacklet.outbound.confirmOrigin({id, account, origin})` on a tap.
+
+Subscribe with `hacklet.outbound.onChunk`, `.onDone` and `.onError` before `.request({id,account,method,path,contentType?,accept?,body?})`. Each listener returns an unsubscribe function. Send a string body with POST. Content types are application/json or text/plain. Accept also allows text/event-stream. The 256 KiB message budget includes JSON framing. Each applet can run five requests at once. Each response can contain up to 4 MiB of UTF-8 data. A request ends with `timeout` after 60 seconds without receiving bytes during a read or after 10 minutes total. A declared path such as `/v1` allows `/v1` and its descendants but excludes `/v1beta`. A trailing slash requires that slash in the request. Only public HTTPS outside site domains is allowed. No redirects, cookies or compressed bodies.
+
+Match `{requestId}` to `outbound.chunk {requestId,seq,data}` starting at zero, then `outbound.done {requestId,status}` or `outbound.error {requestId,reason,status?}`. Reasons are unavailable, not-confirmed, refused-destination, too-large, timeout, cancelled, network or http. For a non-2xx response, `http` reports only the status. The host discards the response body. Invalid calls reject before a request starts. On account loss call `.cancel({requestId})` for each request and clear caches. Changing account on the next request also cancels prior work.

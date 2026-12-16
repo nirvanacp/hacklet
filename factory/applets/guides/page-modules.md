@@ -155,6 +155,8 @@ page.net.tap(["/api/thread"], response => {
 
 ## Responses as a source
 
+For a mutation whose response omits the target, use `page.net.tap(patterns, handler, { requestBody: true })`. Only that tap receives the optional `requestBody` string. The engine omits it for protected documents, redirects, unreadable bodies and requests over 64 KiB. Older engines omit it too. The privacy boundary is the opt-in tap pattern together with the engine’s request-path deny list. It excludes sign-in, onboarding, account, authentication, recovery, verification and payment paths even without visible inputs. The top document’s protected-field check is a second guard. Generic endpoints can carry sensitive operations, so match narrow operation paths and extract only the fields needed to verify the target. Never log or publish a request body. Compare optional `sentAt` (epoch milliseconds at request start) with the activation time to exclude late replies. Missing timing cannot prove correlation.
+
 Most modern websites load their records with their own `fetch` or `XMLHttpRequest` calls. Tap them.
 
 - **Take a census first.** Open the site on a debuggable Hacklet build, inspect its page from Chrome's remote inspector (`chrome://inspect`) on WebView or desktop Firefox's `about:debugging` on GeckoView, use the site as a person would, and list each request, its URL pattern and its response shape. The census decides the feeds.
@@ -257,6 +259,8 @@ export const account = value((doc: Document): string | false | null => {
 Return `null` for a fact the page does not show. An account reader returns `false` only when the page shows the person is signed out; the router treats `null` as unknown ([routes in code](navigation.md#routes-in-code)). Recognize every signed-out page the site serves: the login link, a signed-out landing page, a sign-up wall, a consent page. When the site shows its own failure text, throw an `Error` with that text from the route's `ready` reader, so the route's status becomes `error` with the site's message.
 
 ## Locators
+
+Choose language-independent evidence for state and actions, such as stable attributes, semantic roles, canonical paths and structured response fields. Translated button labels, date words and sentences can change with locale. Verify a second locale and treat ambiguous evidence as unavailable.
 
 A locator says which element an operation acts on. It is plain JSON, resolved when the operation runs, so it stays valid when the website re-renders the element. The helpers come from `hacklet/sdk`:
 

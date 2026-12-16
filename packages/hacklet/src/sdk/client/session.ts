@@ -1,6 +1,9 @@
+import { createSecrets } from "./secrets.js";
+import { createOutbound } from "./outbound.js";
 import { createActions } from "./receipts.js";
 import {
   COMPAT,
+  USER_ACTION_DEADLINE_MS,
   type Bound,
   type Compat,
   type ContextBound,
@@ -46,6 +49,28 @@ export interface Session {
   request<T = unknown>(method: Method, params?: unknown, options?: { timeoutMs?: number }): Promise<T>;
   /** Subscribes to a host event. Returns the unsubscribe function. */
   on(name: string, handler: (data: any) => void): () => void;
+}
+
+export type Unavailable = { ok: false; reason: "unavailable" };
+
+/** A host can lack an optional method even after accepting the manifest. */
+export async function optionalRequest<T>(
+  session: Session, method: Method, params: unknown, timeoutMs?: number,
+): Promise<T | Unavailable> {
+  try {
+    return await session.request<T>(method, params, { timeoutMs });
+  } catch (error) {
+    if (error instanceof HackletError && error.code === "UNKNOWN_METHOD") {
+      return { ok: false, reason: "unavailable" };
+    }
+    throw error;
+  }
+}
+
+// The wire acknowledgement is an empty object. Expose only the unavailable sentinel.
+export async function optionalVoid(session: Session, method: Method, params: unknown): Promise<void | Unavailable> {
+  const result = await optionalRequest<Record<string, never>>(session, method, params);
+  if (result?.ok === false) return { ok: false, reason: "unavailable" };
 }
 
 interface Pending {
@@ -130,6 +155,17 @@ export function openSession(transport: Transport, url: string): Promise<Session>
       if (message?.type === "bound") {
         if (bound) return;
         bound = message as Bound;
+        bound.limits = {
+          secrets: false,
+          outbound: false,
+          mediaSave: false,
+          fileTransfer: false,
+          clipboard: false,
+          haptics: false,
+          bars: false,
+          browser: false,
+          ...bound.limits,
+        };
         resolveBound(session);
         return;
       }
@@ -157,6 +193,18 @@ export interface Hacklet {
   readonly appletId: string;
   readonly revision: number;
   readonly manifest: Manifest;
+  readonly outbound: ReturnType<typeof createOutbound>;
+  readonly media: {
+    save(input: { url: string; kind: "image" | "video"; name: string }): Promise<{ saveId: number } | Unavailable>;
+    cancel(input: { saveId: number }): Promise<void | Unavailable>;
+    onProgress(fn: (event: { saveId: number; received: number; total?: number }) => void): () => void;
+    onSaved(fn: (event: { saveId: number }) => void): () => void;
+    onFailed(fn: (event: { saveId: number; reason: "network" | "timeout" | "cancelled" | "type" | "too-large" | "storage" | "http" }) => void): () => void;
+  };
+  readonly haptics: { tick(input: { kind: "light" | "medium" | "selection" }): void };
+  readonly shell: { setBars(input: { status: string; navigation: string; darkIcons: boolean }): Promise<void | Unavailable> };
+  readonly browser: { open(input: { url: string }): Promise<{ opened: true } | Unavailable> };
+  readonly secrets: import("./secrets.js").Secrets;
   readonly limits: Limits;
   readonly compat: Compat;
   readonly contextIds: readonly string[];
@@ -282,6 +330,22 @@ function createHacklet(session: Session): Hacklet {
   /** The context last sent with `context.active`; undefined before the first. */
   let activeSent: string | null | undefined;
   return {
+    outbound: createOutbound(session),
+    media: {
+      save: input => optionalRequest<{ saveId: number }>(session, "media.save", input, USER_ACTION_DEADLINE_MS),
+      cancel: input => optionalVoid(session, "media.cancel", input),
+      onProgress: fn => session.on("media.progress", fn),
+      onSaved: fn => session.on("media.saved", fn),
+      onFailed: fn => session.on("media.failed", fn),
+    },
+    haptics: {
+      tick(input) {
+        void optionalVoid(session, "haptics.tick", input).catch(() => {});
+      },
+    },
+    shell: { setBars: input => optionalVoid(session, "shell.setBars", input) },
+    browser: { open: input => optionalRequest<{ opened: true }>(session, "browser.open", input, USER_ACTION_DEADLINE_MS) },
+    secrets: createSecrets(session),
     appletId,
     revision,
     manifest,

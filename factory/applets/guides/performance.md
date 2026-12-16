@@ -50,6 +50,8 @@ The hidden page renders and runs scripts on the same phone. Every image it decod
 
 ### Render narrowly
 
+Keep context objects and action callbacks read by rows stable across unrelated updates. Check render counts while scrolling and changing one row. Slide bars over a fixed-size scroller and reserve their insets once. Verify that hiding the bars leaves the viewport height and scroll position unchanged and that restored controls do not overlap.
+
 - Read stores through the data layer and subscribe each component to the smallest value it draws: `useRouterActions()` for a component that only navigates, `useEntity` or a per-record selector for a row, never the whole router state or the whole list in a row.
 - Key rows by the feed's keys and wrap them in `memo`. A record keeps its identity while unchanged, so one changed record renders one row.
 - Split React contexts by how often they change; a context value that changes on every publish re-renders every consumer.

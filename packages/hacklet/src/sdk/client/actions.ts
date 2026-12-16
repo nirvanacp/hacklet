@@ -1,4 +1,5 @@
 import { USER_ACTION_DEADLINE_MS, type DownloadSave, type FileHandle, type FilesPick, type FilesPicked, type ShareInput } from "hacklet/contracts";
+import { optionalRequest, optionalVoid, type Unavailable } from "./session.js";
 import type { Session } from "./session.js";
 
 /** Where the applet UI shows picked files, for an `<img>` or `<video>` source: on its own origin. */
@@ -15,6 +16,11 @@ export interface PickedFile extends FileHandle {
  * applet is retired or its window closes, or for 30 minutes. Never store an id.
  */
 export interface Files {
+  begin(input: { name: string; mime: string; size: number }): Promise<{ transferId: number } | Unavailable>;
+  chunk(input: { transferId: number; seq: number; data: string }): Promise<void | Unavailable>;
+  cancel(input: { transferId: number }): Promise<void | Unavailable>;
+  save(input: { transferId: number }): Promise<{ saved: boolean } | Unavailable>;
+  share(input: { transferId: number }): Promise<{ opened: true } | Unavailable>;
   /** Opens Android's picker; resolves with no files when the user cancels. Needs a fresh tap. */
   pick(options?: FilesPick): Promise<PickedFile[]>;
   /** Lets go of picked files. */
@@ -53,6 +59,11 @@ export function createUserActions(session: Session): UserActions {
     session.request<T>(method, params, { timeoutMs: USER_ACTION_DEADLINE_MS });
   return {
     files: {
+      begin: input => optionalRequest<{ transferId: number }>(session, "files.begin", input),
+      chunk: input => optionalVoid(session, "files.chunk", input),
+      cancel: input => optionalVoid(session, "files.cancel", input),
+      save: input => optionalRequest<{ saved: boolean }>(session, "files.save", input, USER_ACTION_DEADLINE_MS),
+      share: input => optionalRequest<{ opened: true }>(session, "files.share", input, USER_ACTION_DEADLINE_MS),
       async pick(options = {}) {
         const { files } = await act<FilesPicked>("files.pick", { ...options });
         return files.map(file => ({ ...file, previewUrl: previewUrl(file.id) }));
