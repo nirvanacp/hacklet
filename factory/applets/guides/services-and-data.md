@@ -284,12 +284,13 @@ This section applies to remote services; a local servelet has nothing to start. 
 
 ```sh
 npx hacklet applet service start . --local                      # local process and health check
-npx hacklet applet service start . --device emulator-5554       # also forwards the port and connects Moksha on the device
+# also forwards the port and connects Moksha Dev on the device
+npx hacklet applet service start . --device emulator-5554 --application computer.nirvana.moksha.dev
 npx hacklet applet service status . --local
 npx hacklet applet service stop . --local                       # data is preserved
 ```
 
-With the Moksha developer build, add `--application computer.nirvana.moksha.dev` to each `--device` command, as for `dev install`. The tools keep the token, a self-signed certificate, the database and the log in a private directory under `~/.local/share/hacklet/services/<applet-id>/<service-id>/`. Never print, copy or commit its contents. `service provision . --device <serial>` with `HACKLET_SERVICE_ORIGIN` and `HACKLET_SERVICE_TOKEN_FILE` connects the device to a remote server instead. The user can also enter a server address and token under Service connections in the Moksha menu.
+Pass `--application computer.nirvana.moksha.dev` with each `--device` command, as for `dev install`. The tools keep the token, a self-signed certificate, the database and the log in a private directory under `~/.local/share/hacklet/services/<applet-id>/<service-id>/`. Never print, copy or commit its contents. `service provision . --device <serial>` with `HACKLET_SERVICE_ORIGIN` and `HACKLET_SERVICE_TOKEN_FILE` connects the device to a remote server instead. The user can also enter a server address and token under Service connections in the Moksha menu.
 
 Give each service a fixed port that no other applet in the same workspace uses, and record it in the applet's service declaration. In a workspace, `node hacklet/scripts/applet-servers.mjs <applet directory>` starts every backend the applet declares, and `--stop` stops them.
 

@@ -157,7 +157,7 @@ npx hacklet applet dev install . --device <serial> --application computer.nirvan
 npx hacklet applet dev status my-applet --device <serial> --application computer.nirvana.moksha.dev
 ```
 
-`npm run check` and `npm run build` run `hacklet applet check .` and `hacklet applet build .`. `--application` names the app to install into; without it, the device commands use `computer.nirvana.moksha`, which is the release build, or a debug build made from the app's source. Set `HACKLET_APPLICATION_ID=computer.nirvana.moksha.dev` in your shell to leave it out.
+`npm run check` and `npm run build` run `hacklet applet check .` and `hacklet applet build .`. `--application` names the app to install into; without it, the device commands use `computer.nirvana.moksha`, which is the production app, so always name Moksha Dev. Set `HACKLET_APPLICATION_ID=computer.nirvana.moksha.dev` in your shell to leave it out.
 
 `check` compares the `schemaVersion` of `applet.json` with the one the tools read and fails with `APPLET_INCOMPATIBLE` on a difference, naming the side to update. It then validates the manifest against schema 6, type-checks the project (the `build.check` command, or `tsc` when there is a `tsconfig.json`), and bundles and imports the page module that `build.page` names. Importing runs the applet's code, so check only applets you trust. It enforces the framework-free folders of the [project layout](#project-layout). `check` and `build` warn, without failing, when the page script is over 100 KiB gzip or the UI's JavaScript is over 350 KiB gzip.
 
