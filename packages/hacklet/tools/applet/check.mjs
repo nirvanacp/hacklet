@@ -7,6 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
+import { MAX_APPLET_DEPTH } from './repo.mjs';
 import { checkServelet } from '../servelet/index.mjs';
 import { containedFile, readApplet, requireValue, toolError } from './manifest.mjs';
 import { requireCompatible, TOOLS_TABLE } from './compat.mjs';
@@ -565,6 +566,8 @@ export async function checkApplet(directory, { servelets, lastBuild = true } = {
   typeCheck(base, config.check);
 
   let module = null, warnings = contextWarnings(manifest);
+  const kitWarning = await guidanceWarning(base, compat.applet.installedSdk);
+  if (kitWarning) warnings.push(kitWarning);
   if (config.page !== undefined) {
     const { definition, files } = await importPageModule(base, config.page);
     if (definition?.kind !== 'page-module') {
@@ -582,4 +585,28 @@ export async function checkApplet(directory, { servelets, lastBuild = true } = {
   if (lastBuild) warnings.push(...sizeWarnings({ foreground: await lastBuildForeground(base), from: ' of the last build in dist/' }));
   const local = await checkLocalServices(base, manifest, applet.services);
   return { ...applet, module, warnings, local, compat: { applet: compat.applet, tools: TOOLS_TABLE } };
+}
+
+// Prefer the applet's kit over a shared repository kit. A kit is optional and
+// its guidance version does not determine runtime compatibility.
+async function guidanceWarning(base, installedSdk) {
+  if (!installedSdk) return;
+  let directory = base;
+  for (let depth = 0; depth <= MAX_APPLET_DEPTH; depth++) {
+    const file = path.join(directory, 'hacklet', 'kit.json');
+    try {
+      const kit = JSON.parse(await readFile(file, 'utf8'));
+      if (typeof kit?.hacklet !== 'string' || !kit.hacklet) return 'Invalid hacklet/kit.json: missing hacklet version';
+      if (kit.hacklet !== installedSdk) {
+        return 'Builder kit ' + kit.hacklet + ' differs from installed hacklet ' + installedSdk +
+          '. Check for a linked framework or export the matching kit with npx hacklet applet kit export --out <empty-directory>.';
+      }
+      return;
+    } catch (error) {
+      if (error.code !== 'ENOENT') return 'Cannot read hacklet/kit.json: ' + error.message;
+    }
+    const parent = path.dirname(directory);
+    if (existsSync(path.join(directory, '.git')) || parent === directory) return;
+    directory = parent;
+  }
 }

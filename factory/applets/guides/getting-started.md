@@ -12,6 +12,10 @@ The tools are tested on macOS; Linux is expected to work; Windows is untested.
 
 **Compatibility.** `hacklet` follows semver. The app accepts a bundle by its contract numbers, not by the `hacklet` version. Update `hacklet` when you want a fix or a feature. The contract numbers are the manifest schema, the bundle format, the protocol and the page control API; `check` reports a schema difference before you install, and `dev install` and `dev status` report any mismatch with the app. An applet's own version in its `package.json` belongs to you and is independent of both; see [publishing](publishing.md).
 
+## Keep the builder kit in step
+
+The exported `hacklet/` folder works before dependencies are installed. After installation, `npx hacklet applet check .` warns if the nearest exported kit version differs from the SDK resolved by the applet. A missing kit is allowed. This warning is separate from bundle compatibility. Check for a deliberate local link first. To refresh, run `npx hacklet applet kit export --out <empty-directory>` using the matching installed tools. Review the diff, preserve local decisions in the project instructions and specs, then replace generated guidance and rerun the check. Keep a shared kit at the repository root only for applets using the same version.
+
 ## Install the Moksha developer build
 
 Download `moksha-<version>-developer.apk` from the [Moksha releases page](https://github.com/nirvanacp/moksha/releases) (releases up to 0.6.0 name it `hacklet-<version>-developer.apk`) and install it on your emulator or device:
@@ -149,8 +153,8 @@ Add the smallest set of dependencies and capabilities the requested features nee
 ```sh
 npm run check                                      # compatibility, manifest, TypeScript and the page module
 npm run build                                      # writes dist/ with the bundle
-npx hacklet applet dev install . --device emulator-5554 --application computer.nirvana.moksha.dev
-npx hacklet applet dev status my-applet --device emulator-5554 --application computer.nirvana.moksha.dev
+npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev
+npx hacklet applet dev status my-applet --device <serial> --application computer.nirvana.moksha.dev
 ```
 
 `npm run check` and `npm run build` run `hacklet applet check .` and `hacklet applet build .`. `--application` names the app to install into; without it, the device commands use `computer.nirvana.moksha`, which is the release build, or a debug build made from the app's source. Set `HACKLET_APPLICATION_ID=computer.nirvana.moksha.dev` in your shell to leave it out.

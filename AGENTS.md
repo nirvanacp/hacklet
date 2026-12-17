@@ -2,6 +2,16 @@
 
 Build the user's app from a website address and an ordinary description of what they want. The user does not need to know how Hacklet works or list every screen.
 
+## Working from an applet repository
+
+Keep project decisions in the applet repository and its specs. Read its instructions and optional ignored `AGENTS.local.md`. Personal preferences cannot relax project restrictions. Follow this kit for the SDK it came with. Check `hacklet/kit.json` against the installed dependency. If they disagree, identify any intentional framework link and use the matching guidance before relying on version-specific behavior. Only use checkout guidance for explicit integration work. See [setup and kit refresh](factory/applets/guides/getting-started.md).
+
+## Device safety and evidence
+
+- Use a dedicated emulator for each active task. Verify ownership and serial before targeting it. Never touch a busy device, copy sessions or use an implicit target. Pass `adb -s <serial>` or `--device <serial>` and select Moksha Dev with `--application computer.nirvana.moksha.dev`. If no emulator is available, report the gap. Physical devices require explicit permission in this task for the intended operation.
+- Prefer same-signer upgrades. Ask before erasing existing data, replacing a signer or removing an existing app or applet. Name the device, versions and data and sessions at risk. Use disposable fixtures for destructive checks. Remove only temporary installs you made for verification unless asked to keep them.
+- Let the user sign in. Never move credentials or sessions on their behalf. Require explicit approval for live mutations. Keep private content, identifiers, credentials and unredacted screenshots out of logs, records and commits. Report the exact installed revision, checks run and any missing access. [Verification](factory/applets/guides/verification.md) covers the journeys.
+
 ## Which instructions apply
 
 An app has an applet and, when it needs one, a servelet.
