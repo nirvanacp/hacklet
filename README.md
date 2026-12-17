@@ -1,231 +1,25 @@
 # Hacklet
 
-[![hacklet on npm](https://img.shields.io/npm/v/hacklet?logo=npm)](https://www.npmjs.com/package/hacklet)
-[![Go reference](https://pkg.go.dev/badge/github.com/nirvanacp/hacklet/go/servelet.svg)](https://pkg.go.dev/github.com/nirvanacp/hacklet/go/servelet)
-<br>
-[![Publish](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml/badge.svg?branch=main)](https://github.com/nirvanacp/hacklet/actions/workflows/npm-publish.yml)
-[![Latest release](https://img.shields.io/github/v/release/nirvanacp/hacklet?include_prereleases&label=release)](https://github.com/nirvanacp/hacklet/releases)
-[![Moksha](https://img.shields.io/github/v/release/nirvanacp/moksha?label=Moksha&logo=android&logoColor=white&color=3DDC84)](https://github.com/nirvanacp/moksha/releases)
-[![Node 24.15.0 or later](https://img.shields.io/badge/node-%E2%89%A524.15.0-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
-[![Go 1.24 or later](https://img.shields.io/badge/go-%E2%89%A51.24-00ADD8?logo=go&logoColor=white)](https://go.dev)
-[![MIT licence](https://img.shields.io/github/license/nirvanacp/hacklet)](LICENSE)
+Hacklet lets you build an Android applet for a website you use, even if the site has no public API. You write the screens you want in your favorite web framework. [Moksha](https://github.com/nirvanacp/moksha) runs the applet on your phone.
 
-Hacklet is a framework for building phone apps on top of websites you already use. Your app draws its own screens, while the real website runs underneath in the same session, signed in as you. Your code reads the website's pages into records and acts on them with taps and form fills. Any page your app doesn't customize shows as the website itself.
+Suppose you want to organize Hacker News stories into folders. Your applet can read the headlines on the page, add a **Save to folder** button to each story and keep the folders on your phone. You can leave the original sign-in and comment pages alone. They open in the same session, so you can build one screen at a time.
 
-You don't need access to the website's code or API. A Hacklet app works with the pages the website already serves.
-
-Hacklet apps run in the [Moksha Android app](https://github.com/nirvanacp/moksha). The `hacklet` npm package gives you everything else: the SDK, the `hacklet` command, a Go library for backends, and instructions a coding agent can follow to build an app from a plain description.
-
-Building an app? Start at the [quick start](#quick-start). Changing the framework? Read [Working on Hacklet itself](#working-on-hacklet-itself).
-
-## How an app is made
-
-An app has one or two parts:
-
-- **An applet** is the app's screens and its page logic. It is a web app in any framework, plus an optional page module that runs inside the website's pages and turns them into records.
-- **A servelet** is the app's own backend, when it needs one: a small Go service with a SQLite database. Moksha runs it on the phone as WebAssembly, so there is no server to host.
-
-Where the data lives decides which parts you need:
-
-| Data | Where it goes |
-| --- | --- |
-| What the website already keeps: posts, votes, its own bookmarks | Stays on the website. The applet reads it from the page |
-| A few small things your app owns: preferences, read state, a short list of tags | The applet's document storage. No servelet needed |
-| App data that needs queries, search, sorting, validation or computed results | A servelet |
+[See the Hacker News applet in Moksha](https://github.com/nirvanacp/moksha#moksha-in-action).
 
 ## Quick start
 
-You need:
+With Node.js 24.15.0 or later, create a starter project for Hacker News.
 
-- Node 24.15.0 or later
-- `adb` from the Android SDK platform tools
-- An Android 8.0 (API 26) or later emulator, or a phone with USB debugging
-- Go 1.24 or later, only if your app has a servelet
-
-The tools are tested on macOS. Linux is expected to work. Windows is untested.
-
-1. Install Moksha Dev. Download `moksha-<version>-developer.apk` from the [Moksha releases page](https://github.com/nirvanacp/moksha/releases) (releases up to 0.6.0 name it `hacklet-<version>-developer.apk`) and run `adb -s <serial> install moksha-<version>-developer.apk` (`adb devices` lists the serials). Moksha Dev installs beside the regular Moksha app and accepts development installs; the regular app refuses them.
-
-2. Create an applet, build it and put it on the device:
-
-   ```sh
-   npx hacklet@0.0.5 applet create my-applet --origin https://news.ycombinator.com
-   cd my-applet
-   npm install
-   npx hacklet applet check .
-   npx hacklet applet build .
-   npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev
-   ```
-
-   Add `--ci` to `create` if you publish on GitHub: it also writes workflows that check and release the applet.
-
-3. Open Moksha Dev on the device. Your applet is in its list. `npx hacklet applet dev status --device <serial> --application computer.nirvana.moksha.dev` shows what is installed.
-
-4. Need a backend? Start a servelet next to the applet with `npx hacklet servelet create servelets/notes`, then follow the [servelet guide](factory/servelets/README.md).
-
-The [getting started guide](factory/applets/guides/getting-started.md) walks through the same steps in more detail.
-
-## Build with a coding agent
-
-Hacklet is written so a coding agent can build the app for you. Each new applet has the instructions at `my-applet/hacklet/AGENTS.md`. Point your agent at that file and describe what you want:
-
-> Read hacklet/AGENTS.md. Build an app for https://example.com that keeps my reading list with tags, sorted by date added, and lets me search it.
-
-The agent decides whether the app needs a servelet, looks at the website, writes the page module, the screens and the backend, then installs the app and checks that it works. It asks only about choices that change what you get.
-
-Run `npx hacklet applet kit export --out <directory>` to copy the same instructions anywhere else.
-
-## What the code looks like
-
-A page module runs inside the website's page. It copies the responses the site's own page receives, turns them into small keyed records with a pure normalizer, and publishes them to a feed. It never sends a request of its own:
-
-```ts
-// src/page.ts
-import { definePageModule, feed } from "hacklet/sdk/page";
-import { readStories } from "./page/stories";
-
-export default definePageModule({
-  readers: {
-    stories: feed({ persist: true, max: 100 }),
-  },
-  start(page) {
-    page.net.tap(["/api/stories"], response => {
-      if (response.status !== 200) return;
-      try {
-        page.feed("stories").publish(readStories(JSON.parse(response.body)), { complete: true });
-      } catch {
-        // A body that does not parse publishes nothing.
-      }
-    });
-  },
-});
+```sh
+npx hacklet@0.0.5 applet create my-reader --origin https://news.ycombinator.com
+cd my-reader
+npm install
 ```
 
-A data layer turns the feed into a store, and React screens render it with `useStore`. The [getting started guide](factory/applets/guides/getting-started.md) shows both.
+The starter gives you a project to customize. To try it on Android, follow the [setup and installation guide](factory/applets/guides/getting-started.md). You'll need Android's `adb` tool and [Moksha Dev](https://github.com/nirvanacp/moksha/releases), which installs alongside Moksha.
 
-A servelet is an ordinary Go `http.Handler`:
+You can write the applet yourself or give a coding agent this request inside the project.
 
-```go
-package main
+> Read hacklet/AGENTS.md. Show me the top Hacker News stories. Let me save a story to a folder and find it later in a Saved tab.
 
-import (
-	"net/http"
-
-	"github.com/nirvanacp/hacklet/go/servelet"
-)
-
-func init() {
-	if err := servelet.Migrate(`CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT NOT NULL)`); err != nil {
-		panic(err)
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		servelet.JSON(w, http.StatusOK, map[string]bool{"ready": true})
-	})
-	servelet.Serve(mux)
-}
-
-func main() {}
-```
-
-The applet declares the servelet as a service and calls it like any HTTP backend. `hacklet applet build` compiles the servelet into the applet's bundle.
-
-## Package
-
-Everything ships in one npm package, `hacklet`:
-
-| Import or command | What it is |
-| --- | --- |
-| [`hacklet/sdk`](packages/hacklet/docs/sdk.md) | What your applet imports: the client, page modules (`hacklet/sdk/page`), the data layer (`hacklet/sdk/data`), the router (`hacklet/sdk/router`) and React bindings (`hacklet/sdk/react`) |
-| [`hacklet applet`](packages/hacklet/docs/applet.md) | The applet command; `hacklet/tools` is the same as a Node API |
-| [`hacklet servelet`](packages/hacklet/docs/servelet.md) | The servelet command, with the Go library; `hacklet/tools/servelet` is the same as a Node API |
-| [`hacklet/contracts`](packages/hacklet/REFERENCE.md) | The shared rules underneath: manifest validation, route matching, protocol types, error codes and the compatibility table |
-| [`github.com/nirvanacp/hacklet/go/servelet`](go/servelet/README.md) | The Go library every servelet imports |
-
-`create` adds `hacklet` to your applet at an exact version. Import `hacklet/contracts` only to use its rules in your own code:
-
-```ts
-import { COMPAT, parseSourceManifest } from "hacklet/contracts";
-```
-
-## Tools
-
-`hacklet applet` works with applets:
-
-| Command | What it does |
-| --- | --- |
-| `create <dir> --origin <https://host>` | Starts an applet from the `react` (default) or `vanilla` template |
-| `check <dir>` | Checks compatibility and the manifest, type-checks, and loads the page module |
-| `build <dir>` | Bundles the screens, the page module and any servelets into `dist/` |
-| `dev install <dir> --device <serial>` | Installs the last build on a device. Add `--application computer.nirvana.moksha.dev` for Moksha Dev |
-| `dev status`, `dev cookies` | Lists installed applets; copies a desktop Chrome sign-in to Moksha Dev |
-| `publish <dir>`, `release <dir>` | Writes the published build and tags the version for a GitHub release |
-| `kit export --out <dir>` | Copies the agent instructions and guides |
-
-`hacklet servelet` works with servelets:
-
-| Command | What it does |
-| --- | --- |
-| `create <dir>` | Starts a servelet, optionally with `--framework chi\|gin\|echo` |
-| `build <dir>` | Compiles it to `dist/servelet.wasm` |
-| `check <dir>` | Builds it and runs its `checks.json` against a throwaway database |
-| `run <dir> --port 8790` | Serves it on `127.0.0.2` so you can try it from your computer |
-
-Every command accepts `--json`. `check` and `build` run your project's code, so run them only on code you trust.
-
-## What you can build today
-
-| Part | Available | Not available yet |
-| --- | --- | --- |
-| Applet | Web UI in TypeScript (default) or JavaScript, any web framework | React Native, native Java or Kotlin |
-| Servelet | Go with the standard library router (default), chi, gin or echo | JavaScript on Node.js |
-| Runtime | On the phone, as WebAssembly | On the phone as a native process, in the cloud |
-
-The tools refuse a choice that isn't available and tell you which ones are.
-
-## Guides
-
-| Guide | What it covers |
-| --- | --- |
-| [Getting started](factory/applets/guides/getting-started.md) | From an empty folder to an applet on a phone |
-| [Page modules](factory/applets/guides/page-modules.md) | Readers and commands that run in the website's page |
-| [Navigation](factory/applets/guides/navigation.md) | Routes, contexts, Back and the router |
-| [Services and data](factory/applets/guides/services-and-data.md) | Document storage, services and servelets |
-| [SDK reference](factory/applets/guides/sdk-reference.md) | Every SDK call |
-| [Verification](factory/applets/guides/verification.md) | Checking an applet on a device |
-| [Publishing](factory/applets/guides/publishing.md) | Publishing and releasing an applet |
-| [Servelets](factory/servelets/README.md) | Routes and errors, tables and migrations, the Go library |
-
-The [applet factory](factory/applets/README.md) lists every guide, including native feel, interactions, performance and the optional capabilities an applet can ask Moksha for.
-
-## Versions and compatibility
-
-`hacklet` follows semver. The app accepts a bundle by its contract numbers, not by the `hacklet` version. Update `hacklet` when you want a fix or a feature.
-
-The contract numbers are the manifest schema, the bundle format, the protocol and the page control API: `COMPAT` in `hacklet/contracts`, recorded in every bundle's `bundle.json`. `create` pins `hacklet` to an exact version, so a release rebuilds the same way.
-
-If your applet and the Moksha app don't match, you find out early:
-
-- `hacklet applet check` and `build` stop with `APPLET_INCOMPATIBLE` before building anything when `applet.json` has another schema version than your `hacklet` reads, and say which side to update.
-- The app lists the applet as needing an update, or a newer app, and doesn't open it. `dev install` and `dev status` show what differs.
-
-Your applet's own version, in its `package.json`, is yours to choose.
-
-Hacklet is in early development. Expect breaking changes until the first stable release.
-
-## Working on Hacklet itself
-
-| Path | What it is |
-| --- | --- |
-| `packages/hacklet/src/contracts/` | Rules shared by the tools, the SDK and the Moksha host: manifest validation, routes, protocol types, the compatibility table |
-| `packages/hacklet/src/sdk/` | The client applets import, the page agent and page modules, the data layer, the router and the React bindings |
-| `packages/hacklet/tools/` | The `hacklet applet` and `hacklet servelet` commands |
-| `go/servelet/` | The Go library servelets import |
-| `factory/` | The instructions, guides, skills and templates coding agents follow to build applets and servelets |
-| `scripts/` | Repository scripts, such as the one that installs this checkout into an applet |
-
-Hacklet is developed inside the [Moksha workspace](https://github.com/nirvanacp/moksha), where it is the `hacklet/` submodule, so a framework change can be tried in the Android app straight away. [CONTRIBUTING.md](CONTRIBUTING.md) covers the setup, the checks and how pull requests and releases work.
-
-## Licence
-
-MIT, see [LICENSE](LICENSE).
+[SDK reference](factory/applets/guides/sdk-reference.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
