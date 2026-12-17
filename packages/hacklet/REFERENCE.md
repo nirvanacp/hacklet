@@ -99,7 +99,7 @@ console.log("errors" in result ? result.errors : result.value.id);
 | `importEnvelope` | 1 | The import file around a bundle |
 | `credentialEnvelope` | 1 | The service credential import file |
 | `cookieEnvelope` | 1 | The development cookie import file |
-| `packagesIndex` | 1 | Moksha's `hacklet.packages.json` |
+| `packagesIndex` | 1 | Moksha's `moksha.packages.json` |
 
 Moksha compares a bundle's bundle format, manifest schema, protocol and page control API with its own. When any of them differs, it refuses the bundle and marks the applet as needing an update.
 

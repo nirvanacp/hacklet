@@ -676,7 +676,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 | `importEnvelope` | The import file around a bundle. |
 | `credentialEnvelope` | The service credential import file. |
 | `cookieEnvelope` | The development cookie import file of debug builds. |
-| `packagesIndex` | `hacklet.packages.json`. |
+| `packagesIndex` | `moksha.packages.json`. |
 
 The current values are those in `compat.ts`. What each mismatch does today:
 

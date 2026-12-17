@@ -12,7 +12,7 @@ export const COMPAT = {
   importEnvelope: 1,     // the import file around a bundle
   credentialEnvelope: 1, // service credential import file
   cookieEnvelope: 1,     // development cookie import file (debug builds)
-  packagesIndex: 1,      // hacklet.packages.json
+  packagesIndex: 1,      // moksha.packages.json
 } as const;
 
 export type Compat = typeof COMPAT;
