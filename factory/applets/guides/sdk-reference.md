@@ -553,7 +553,7 @@ React exports `tap(open, prepare?, wakeOnPress?, endWake?)` and `usePullGesture(
 
 ## Optional foreground capabilities
 
-Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` must be treated as false when absent. The current host enables `secrets`, `mediaSave` and `fileTransfer`. The other five flags remain false. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
+Check each flag on `hacklet.limits` before offering its control. Treat missing flags as false. The current host enables `secrets`, `mediaSave`, `fileTransfer`, `bars` and `browser`. It leaves `outbound`, `clipboard` and `haptics` disabled. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
 
 ### Native secret entry
 
