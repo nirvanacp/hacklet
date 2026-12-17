@@ -161,6 +161,7 @@ export function openSession(transport: Transport, url: string): Promise<Session>
           mediaSave: false,
           fileTransfer: false,
           clipboard: false,
+          contextRestart: false,
           haptics: false,
           bars: false,
           browser: false,
