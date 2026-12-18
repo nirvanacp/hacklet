@@ -116,6 +116,7 @@ hacklet.ready();
 | `ContextHandle` member | Signature |
 | --- | --- |
 | State | `id`, `state`, `subscribe(listener)`, `navigation`, `onNavigated(listener)` |
+| Recovery | `restart()` starts a missing page or probes a live page for up to three seconds. `{ ok: true, restarted: false }` means the host requested a start or reload. `{ ok: true, restarted: true }` means it requested renderer recovery. Neither result guarantees a completed load. A refusal returns `{ ok: false, reason: "unavailable" }` or `{ ok: false, reason: "rate-limited" }`. A stalled page can return `"unavailable"` while Moksha offers the user Reload, for example on GeckoView or a revealed website. |
 | Navigation | `navigate(url, { mode?, sameDocument?, linkHint? })`, `back(steps?)`, `forward()`, `reload()` |
 | Reads | `info()`, `read(spec)`, `inspect(target)`, `wait(condition, timeoutMs)`, `scroll(to, { target? })` |
 | Inputs | `click(target, { gesture?, count?, at? })`, `longPress(target, { ms?, at? })`, `hover(target)`, `unhover()`, `focus(target)`, `blur(target)`, `fill(target, value)`, `type(target, text)`, `press(key, { target?, modifiers? })`, `select(target, { values?, labels? })`, `check(target, checked)`, `submit(target)`, `attachFiles(target, files, { via? })` |
@@ -500,6 +501,7 @@ function PlaybackHold() {
 
 | Limit | `Limits` field | Value |
 | --- | --- | --- |
+| Website restart | `contextRestart` | Requires a foreground that declares `client.discard`. If the flag is absent or false, `restart()` returns unavailable without sending a request. The 30-second retry interval applies after a start or a completed probe, but you can retry immediately if a cancelled probe returns `"unavailable"` without restarting anything. |
 | Contexts per applet | | No limit; `hacklet applet check` warns above 3 |
 | Watch snapshot | `pageMaxBytes` | 192 KiB of JSON; a larger list feed snapshot is sent in parts |
 | One watch update | `patchMaxBytes`, `patchRecordsMax` | 64 KiB and 200 records |
@@ -551,7 +553,7 @@ React exports `tap(open, prepare?, wakeOnPress?, endWake?)` and `usePullGesture(
 
 ## Optional foreground capabilities
 
-Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` must be treated as false when absent. The current host enables `secrets`, `mediaSave` and `fileTransfer`. The other five flags remain false. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
+Check each flag on `hacklet.limits` before offering its control. Treat missing flags as false. The current host enables `secrets`, `mediaSave`, `fileTransfer`, `bars` and `browser`. It leaves `outbound`, `clipboard` and `haptics` disabled. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
 
 ### Native secret entry
 

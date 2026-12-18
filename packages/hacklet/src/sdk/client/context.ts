@@ -31,7 +31,7 @@ import {
   type ViewId,
 } from "hacklet/contracts";
 import { HackletError } from "../bridge.js";
-import { AnswerTimeout, type Session } from "./session.js";
+import { AnswerTimeout, optionalRequest, type Session } from "./session.js";
 import { debug } from "./debug.js";
 import type { EntitySpec, EntityStore } from "./entities.js";
 import { batchNotifications, createWatchStore, SNAPSHOT_SLICE_MIN, type WatchStore, type WatchValue } from "./watch.js";
@@ -167,6 +167,8 @@ export interface ContextHandle {
   back(steps?: number): Promise<void>;
   forward(): Promise<void>;
   reload(): Promise<void>;
+  /** Probe the website before reloading it. A hung covered WebView can restart its renderer. */
+  restart(): Promise<{ ok: true; restarted: boolean } | { ok: false; reason: "unavailable" | "rate-limited" }>;
 
   /** One operation of the page agent, as is: rejects with the host's error. */
   call<T = unknown>(op: PageOp, args?: Record<string, unknown>, options?: CallOptions): Promise<T>;
@@ -1215,6 +1217,12 @@ export function createContext(id: string, startUrl: string, session: Session, en
       return expecting(navigation("context.forward", {}));
     },
     reload: () => navigation("context.reload", {}),
+    async restart() {
+      if (!limits.contextRestart) return { ok: false, reason: "unavailable" };
+      return optionalRequest<{ ok: true; restarted: boolean } | { ok: false; reason: "rate-limited" }>(
+        session, "context.restart", { context: id },
+      );
+    },
 
     call: (op, args = {}, options = {}) => send(op, args, options.timeoutMs),
 

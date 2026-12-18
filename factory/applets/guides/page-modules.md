@@ -72,6 +72,7 @@ The timeline example above illustrates the passive case. For a new dynamic DOM f
 | Member | What it does |
 | --- | --- |
 | `net.tap(patterns, handler)` | Calls `handler` with a copy of each of the page's own `fetch` and `XMLHttpRequest` responses whose final URL contains one of `patterns`, plain non-empty substrings such as `"/api/timeline"`. Returns an unsubscribe. |
+| `net.holdMedia(on)` | Pauses audio and video while covered on shells that support it. |
 | `net.block(rule)` | Cancels the page's requests of `rule.types` (`"image"`, `"media"`, `"font"`) and to `rule.urls` while the website is hidden ([blocking resources](#blocking-resources)). |
 | `net.supported` | `false` on an engine without the tap and the block; both calls then do nothing. |
 | `feed(name, key?)` | The `FeedHandle` of a `feed()` reader, with `publish` and `set`. A keyed feed needs `key`; any other feed throws on one. |
@@ -391,6 +392,8 @@ A website the applet covers does not need to draw, so where `limits.activity` is
 | Running | Scripts, requests and media run; nothing is drawn. On GeckoView the document is hidden to the website: timers fire at most about once a second, and animations and frame callbacks stop | While a watch of the page is open, and while the applet holds it |
 | Resting | Timers and drawing are paused; the network and the page's state stay | The rest of the time |
 
+Moksha checks awake and running websites for a stalled renderer. It skips resting pages and allows 15 seconds for a load. Repeated load requests share that grace period. A JavaScript dialog or popup pauses checks for the whole engine profile. After three missed five-second checks Moksha can restart a covered WebView. Other pages in the same renderer may reload too. After two automatic terminations in ten minutes, or when WebView lacks termination support, Moksha asks the user to choose Reload or Wait. Watches keep their last data as stale until the page publishes again. For a revealed website or GeckoView, Moksha offers Reload. Use `context.restart()` for a user-requested retry when `limits.contextRestart` is true.
+
 - Every call, input and navigation wakes the page first, so an action works on the first tap. Nothing in the applet wakes a page.
 - Once the first data reaches an open watch, the page drops from awake to running, so a page whose responses keep arriving keeps feeding its watches without drawing.
 - The router holds the active context's page while its route loads and while a navigation it started is open.
@@ -403,6 +406,8 @@ What a hidden page may cost, and how to keep it idle, is in [keep the hidden pag
 
 ## Blocking resources
 
+Call `page.net.holdMedia(true)` in `start` to pause playing audio and video in the main document while the website is covered. The hold also pauses new playback, including buffered media. Revealing the website lifts the hold until the next cover. Neither reveal nor `page.net.holdMedia(false)` starts playback. The user or site can resume it. The call has no effect on older shells. Leave the hold off if a hidden player needs to keep playing.
+
 While the website is hidden it draws nothing, so cancel the downloads that only drawing uses:
 
 ```ts
@@ -414,7 +419,7 @@ page.net.block({ types: ["image", "media", "font"], urls: ["https://video.exampl
 - Moksha lifts the rule while it shows the website, and the page loads what it had skipped, so the website is complete when the person looks at it.
 - The document's own load is never cancelled, and neither is a request the page started before the rule was set.
 - Never block scripts, styles or the site's API calls: the page would stop working, and the feeds with it.
-- Do not block media a site fetches again when it fails, such as a video player that retries a segment: each failure starts another request. Leave `"media"` out of `types` for such a site and pause the hidden autoplay instead: in `start`, listen for `play` on the document in the capture phase and call `pause()` on the element unless `navigator.userActivation.isActive`.
+- Do not block media a site fetches again when it fails, such as a video player that retries a segment: each failure starts another request. Leave `"media"` out of `types` for such a site. Use `page.net.holdMedia(true)` if the player can pause while covered.
 - Never read an image's size, pixels or load state in the module: a blocked image has none.
 
 ## Website engines
@@ -422,6 +427,7 @@ page.net.block({ types: ["image", "media", "font"], urls: ["https://video.exampl
 An applet's websites run in Android WebView or in GeckoView, the engine of Firefox for Android. The person chooses the engine per applet in Applet info and can change it at any time; the applet's UI always runs in WebView. The same build runs on both, so module code assumes neither.
 
 - Read the DOM and the responses the tap copies, and nothing else of the page. Do not read the website's JavaScript globals, prototypes it changed, or properties it put on elements: on GeckoView the module runs in a content-script world that does not see the page's own objects.
+- GeckoView can hide `Symbol.iterator` on objects from the page. Use indexed access for DOM lists. For query parameters, use `url.searchParams.forEach((value, name) => ...)` instead of spreading `keys()`. Collect names before deleting them so adjacent parameters are all checked.
 - Data the website embeds for its own scripts is DOM too: read the element's text and parse it.
 - Do not branch on the user agent or the engine. A markup difference between the engines is a difference in the website, handled as any other variant.
 - The engines keep separate sign-ins, so the signed-out path must work on both.

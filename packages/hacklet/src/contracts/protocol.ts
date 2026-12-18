@@ -58,6 +58,7 @@ export interface Limits {
   mediaSave?: boolean;
   fileTransfer?: boolean;
   clipboard?: boolean;
+  contextRestart?: boolean;
   haptics?: boolean;
   bars?: boolean;
   browser?: boolean;
@@ -165,7 +166,7 @@ export type ForegroundMethod =
   | "action.record" | "storage.get" | "storage.list" | "storage.commit"
   | "services.request"
   | "notifications.post"
-  | "context.navigate" | "context.back" | "context.forward" | "context.reload"
+  | "context.navigate" | "context.back" | "context.forward" | "context.reload" | "context.restart"
   | "context.reveal" | "context.cover"
   | "session.save"
   | "back.handled" | "back.leave"
