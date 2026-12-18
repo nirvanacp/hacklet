@@ -58,7 +58,7 @@ Keep context objects and action callbacks read by rows stable across unrelated u
 - Create formatters (`Intl.NumberFormat`, `Intl.DateTimeFormat`, `Intl.RelativeTimeFormat`) once per module, never inside a row.
 - Never await a page command before `navigate`, and never compute a heavy derived list in a tap handler. Work over about 50 ms, such as sorting hundreds of records, runs in slices with `await scheduler.yield()` (or `setTimeout(0)` where it is missing) between them.
 - Use `ScreenStack`: it keeps recent screens mounted and frozen, so Back returns without a render ([native feel](native-feel.md#the-screen-stack)).
-- Ship one bundle. The UI builds as a single IIFE, so `React.lazy` and dynamic `import()` give no code splitting; keep dependencies small instead ([rules](rules.md#requirements)).
+- The `{ entry }` build bundles the UI as one classic script, even with dynamic `import()`. To defer a rarely used screen, use a [project build with chunks](frameworks.md#split-the-ui-into-chunks). Measure both startup and the first opening of that screen. The 350 KiB gzip warning counts all UI JavaScript files.
 
 ### Lists and images
 
