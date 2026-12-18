@@ -116,7 +116,7 @@ hacklet.ready();
 | `ContextHandle` member | Signature |
 | --- | --- |
 | State | `id`, `state`, `subscribe(listener)`, `navigation`, `onNavigated(listener)` |
-| Recovery | `restart()` probes the website for up to three seconds. It resolves to `{ ok: true, restarted: false }` for a normal reload or `{ ok: true, restarted: true }` when the host requests recovery of a hung renderer. A refusal returns `{ ok: false, reason: "unavailable" }` or `{ ok: false, reason: "rate-limited" }`. |
+| Recovery | `restart()` starts a missing page or probes a live page for up to three seconds. `{ ok: true, restarted: false }` means the host requested a start or reload. `{ ok: true, restarted: true }` means it requested renderer recovery. Neither result guarantees a completed load. A refusal returns `{ ok: false, reason: "unavailable" }` or `{ ok: false, reason: "rate-limited" }`. A stalled page can return `"unavailable"` while Moksha offers the user Reload, for example on GeckoView or a revealed website. |
 | Navigation | `navigate(url, { mode?, sameDocument?, linkHint? })`, `back(steps?)`, `forward()`, `reload()` |
 | Reads | `info()`, `read(spec)`, `inspect(target)`, `wait(condition, timeoutMs)`, `scroll(to, { target? })` |
 | Inputs | `click(target, { gesture?, count?, at? })`, `longPress(target, { ms?, at? })`, `hover(target)`, `unhover()`, `focus(target)`, `blur(target)`, `fill(target, value)`, `type(target, text)`, `press(key, { target?, modifiers? })`, `select(target, { values?, labels? })`, `check(target, checked)`, `submit(target)`, `attachFiles(target, files, { via? })` |
@@ -501,7 +501,7 @@ function PlaybackHold() {
 
 | Limit | `Limits` field | Value |
 | --- | --- | --- |
-| Website restart | `contextRestart` | One request per context every 30 seconds. If the flag is absent or false, `restart()` returns unavailable without sending a request. |
+| Website restart | `contextRestart` | Requires a foreground that declares `client.discard`. If the flag is absent or false, `restart()` returns unavailable without sending a request. A start or probe starts the 30-second retry interval for that context, even when the probe fails. |
 | Contexts per applet | | No limit; `hacklet applet check` warns above 3 |
 | Watch snapshot | `pageMaxBytes` | 192 KiB of JSON; a larger list feed snapshot is sent in parts |
 | One watch update | `patchMaxBytes`, `patchRecordsMax` | 64 KiB and 200 records |

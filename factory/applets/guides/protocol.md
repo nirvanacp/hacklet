@@ -121,7 +121,7 @@ Params and results use the field names shown.
 | `context.navigate` | `{ id, url, mode? }` | `{}`. `mode` is `push` (default) or `replace`. |
 | `context.back` | `{ id, steps? }` | `{}`. `steps` defaults to 1. |
 | `context.forward` | `{ id }` | `{}` |
-| `context.restart` | `{ context }` | With `limits.contextRestart`, probe for three seconds. Return `{ ok: true, restarted }` with `false` for reload and `true` for requested renderer recovery. Return `{ ok: false, reason }` for `"unavailable"` or `"rate-limited"` within 30 seconds of the last request for that context. |
+| `context.restart` | `{ context }` | With `limits.contextRestart`, start a missing page or probe a live page for up to three seconds. Return `{ ok: true, restarted }` with `false` for a requested start or reload and `true` for requested renderer recovery. Return `{ ok: false, reason }` with `"rate-limited"` during the 30-second retry interval or `"unavailable"` when the host cannot proceed. A suspended session, a dialog or an interrupted probe can prevent a restart. If a stalled page requires user consent, the shell can offer Reload while the call returns `"unavailable"`. |
 | `context.reload` | `{ id }` | `{}` |
 | `context.reveal` | `{ id }` | `{}`. Shows the context's website above the foreground. |
 | `context.cover` | `{}` | `{}`. Covers the revealed website with the foreground again. |
@@ -660,7 +660,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 | `grants` | True when the foreground can let a hidden page use one website feature once with `context.grant`. Absent in an older Moksha. |
 | `activity` | True when the host rests a covered context's page while it is unused and takes `context.hold`. Absent in an older Moksha. |
 | `inputBurst`, `inputRefillMs` | A context's input budget: input page calls at once (20), and milliseconds for one to come back (1000). Absent in an older Moksha, which has no budget. |
-| `contextRestart` | Enables `context.restart`. Absent means false. The shell reports `rendererUnresponsive { view }` to the host internally. The UI sees `context.discarded` on recovery and the usual binding events when the website returns. |
+| `contextRestart` | Enables `context.restart` for a foreground whose `hello` declared `client.discard`. Absent means false. The flag describes support at bind time. The shell checks visibility, shared views and engine support at retry time. The UI sees `context.discarded` on recovery and the usual binding events when a declared website returns. |
 | `discard` | True when the host may discard a covered, idle context's page and takes `context.active`. It discards only for a foreground whose `hello` declared `client.discard`. Absent in an older Moksha. |
 | `debugLog` | True while the user has the applet's debug log on: the document sends its events with `debug.log`. Absent or false otherwise. |
 
