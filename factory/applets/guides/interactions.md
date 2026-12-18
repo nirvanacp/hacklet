@@ -610,7 +610,7 @@ A page module can require `allowCommand(document, name, args)` to return true be
 
 ## Optional foreground capabilities
 
-Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` default to false, including when absent. These flags are reserved pending device verification. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
+Check each flag on `hacklet.limits` before offering its control. Treat missing flags as false. The current host enables `secrets`, `mediaSave`, `fileTransfer`, `bars` and `browser`. It leaves `outbound`, `clipboard` and `haptics` disabled. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
 
 ### Outside links
 

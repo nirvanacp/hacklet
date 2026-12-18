@@ -121,6 +121,7 @@ Params and results use the field names shown.
 | `context.navigate` | `{ id, url, mode? }` | `{}`. `mode` is `push` (default) or `replace`. |
 | `context.back` | `{ id, steps? }` | `{}`. `steps` defaults to 1. |
 | `context.forward` | `{ id }` | `{}` |
+| `context.restart` | `{ context }` | With `limits.contextRestart`, start a missing page or probe a live page for up to three seconds. Return `{ ok: true, restarted }` with `false` for a requested start or reload and `true` for requested renderer recovery. Return `{ ok: false, reason }` with `"rate-limited"` during the 30-second retry interval or `"unavailable"` when the host cannot proceed. A suspended session, a dialog or an interrupted probe can prevent a restart. If a stalled page requires user consent, the shell can offer Reload while the call returns `"unavailable"`. |
 | `context.reload` | `{ id }` | `{}` |
 | `context.reveal` | `{ id }` | `{}`. Shows the context's website above the foreground. |
 | `context.cover` | `{}` | `{}`. Covers the revealed website with the foreground again. |
@@ -187,7 +188,7 @@ Events the foreground receives:
 | `context.started` | `{ id, url }`. A navigation started. |
 | `context.bound` | `{ id, generation, url }`. A page agent in the context accepts calls. |
 | `context.gone` | `{ id, code, message }`. The context's document is gone without a replacement, for example `NOT_READY` when a page on a declared origin did not bind within `limits.documentReadyMs`. |
-| `context.discarded` | `{ id }`. The host discarded the context's idle page (see [Activity](#activity)). The context keeps its URL, history and watches; its page binds again when the context is needed. |
+| `context.discarded` | `{ id }`. The host discarded an idle page or lost its renderer (see [Activity](#activity)). The context keeps its URL and watches. After renderer loss the page can lose its history. The page binds again when needed. |
 | `user.viewWebsite` | `{ id }`. The user chose View website in the Moksha menu. `id` is the revealed context, or null when none is revealed (the foreground then picks its active context). |
 | `user.done` | `{ id }`. The user tapped Done on the website bar. `id` is the revealed context or null. |
 | `user.showContext` | `{ id }`. A link opened the applet in this context; show it. |
@@ -659,6 +660,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 | `grants` | True when the foreground can let a hidden page use one website feature once with `context.grant`. Absent in an older Moksha. |
 | `activity` | True when the host rests a covered context's page while it is unused and takes `context.hold`. Absent in an older Moksha. |
 | `inputBurst`, `inputRefillMs` | A context's input budget: input page calls at once (20), and milliseconds for one to come back (1000). Absent in an older Moksha, which has no budget. |
+| `contextRestart` | Enables `context.restart` for a foreground whose `hello` declared `client.discard`. Absent means false. The flag describes support at bind time. The shell checks visibility, shared views and engine support at retry time. The UI sees `context.discarded` on recovery and the usual binding events when a declared website returns. |
 | `discard` | True when the host may discard a covered, idle context's page and takes `context.active`. It discards only for a foreground whose `hello` declared `client.discard`. Absent in an older Moksha. |
 | `debugLog` | True while the user has the applet's debug log on: the document sends its events with `debug.log`. Absent or false otherwise. |
 
@@ -676,7 +678,7 @@ The user can turn an applet's debug log on in its info screen, under Troubleshoo
 | `importEnvelope` | The import file around a bundle. |
 | `credentialEnvelope` | The service credential import file. |
 | `cookieEnvelope` | The development cookie import file of debug builds. |
-| `packagesIndex` | `hacklet.packages.json`. |
+| `packagesIndex` | `moksha.packages.json`. |
 
 The current values are those in `compat.ts`. What each mismatch does today:
 
@@ -709,7 +711,7 @@ For `lookup`, use the same scope and key with submission "lookup", sequence 1 an
 
 ## Optional foreground capabilities
 
-Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` must be treated as false when absent. The current host enables `secrets`, `mediaSave` and `fileTransfer`. The other five flags remain false. Until a capability passes device verification, its flag stays false and the host rejects its methods with `UNKNOWN_METHOD`. A debuggable host allows those calls for device checks while still reporting false. The usual role and argument checks apply. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
+Check each flag on `hacklet.limits` before offering its control. Treat missing flags as false. The current host enables `secrets`, `mediaSave`, `fileTransfer`, `bars` and `browser`. It leaves `outbound`, `clipboard` and `haptics` disabled. Until a capability passes device verification, its flag stays false and the host rejects its methods with `UNKNOWN_METHOD`. A debuggable host allows those calls for device checks while still reporting false. The usual role and argument checks apply. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
 
 ### Native secret entry
 

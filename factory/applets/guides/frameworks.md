@@ -47,6 +47,14 @@ The tool runs `command` in the applet directory through the shell, then takes ev
 
 Pick an output directory other than `dist/`. `hacklet applet build` writes its own output to `dist/` and refuses to replace a directory it did not create. Add the output directory to `.gitignore`.
 
+### Split the UI into chunks
+
+Use the project command above to ship more than one UI script. With Vite, set `base: "./"` and `build.outDir: "web"`. With esbuild, set `bundle: true`, `format: "esm"`, `splitting: true` and `outdir: "web"`. Have the command write `web/index.html` with a module script such as `<script type="module" src="./foreground.js"></script>` and links to the generated CSS. Clean the output directory before each build.
+
+Load a rarely opened screen with `import("./diagnostics")` when the person opens it. A static import of the same screen can put it back in the initial load. Keep chunk imports, styles and assets relative to the files that reference them. Moksha serves them under the installed revision. The website page script still builds as one script.
+
+Run `npx hacklet applet build .`. Check that `dist/revision/bundle.json` lists the entry and all chunks. Open the screen on the device and check that its chunk loads on first use. The size warning counts all UI scripts, including deferred ones.
+
 ### Type checking
 
 `hacklet applet check` type checks the applet. When `build.check` is declared, that command runs instead of `tsc`, for example `"check": "npx vue-tsc --noEmit"`. Otherwise `tsc -p tsconfig.json --noEmit` runs when the applet has a `tsconfig.json`, and no type check runs when it has neither. `check` does not run the foreground build command; `build` runs `check` first and then the command.

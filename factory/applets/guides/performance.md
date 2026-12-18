@@ -58,7 +58,7 @@ Keep context objects and action callbacks read by rows stable across unrelated u
 - Create formatters (`Intl.NumberFormat`, `Intl.DateTimeFormat`, `Intl.RelativeTimeFormat`) once per module, never inside a row.
 - Never await a page command before `navigate`, and never compute a heavy derived list in a tap handler. Work over about 50 ms, such as sorting hundreds of records, runs in slices with `await scheduler.yield()` (or `setTimeout(0)` where it is missing) between them.
 - Use `ScreenStack`: it keeps recent screens mounted and frozen, so Back returns without a render ([native feel](native-feel.md#the-screen-stack)).
-- Ship one bundle. The UI builds as a single IIFE, so `React.lazy` and dynamic `import()` give no code splitting; keep dependencies small instead ([rules](rules.md#requirements)).
+- The `{ entry }` build bundles the UI as one classic script, even with dynamic `import()`. To defer a rarely used screen, use a [project build with chunks](frameworks.md#split-the-ui-into-chunks). Measure both startup and the first opening of that screen. The 350 KiB gzip warning counts all UI JavaScript files.
 
 ### Lists and images
 
@@ -81,10 +81,10 @@ Load more is one bounded step per call ([interactions](interactions.md#loading-m
 - Measure on a device only your task drives, under the device rules of the instructions you follow. An emulator's absolute times differ from a phone's: use it for before-and-after comparisons, and report absolute budgets only from a phone the user offered.
 - Measure the build the person runs: `npm run build` without `--debug`, installed with `dev install`.
 - Take at least 10 runs per measure, report the median and the worst, and use the same method before and after a change.
-- A cold open is: swipe the app from Recents, wait 30 s, tap its icon. Compare with the official app on the same phone, never clearing its data and never tapping a control that acts on the account. Scroll with `adb shell input swipe`.
+- A cold open is: swipe the app from Recents, wait 30 s, tap its icon. Compare with the official app on the same phone, never clearing its data and never tapping a control that acts on the account. Scroll with `adb -s <serial> shell input swipe`.
 - Record the screen at 60 fps and step through the frames for pressed states, flashes and first rows (`ffmpeg -i run.mp4 -vf fps=60 frames/%04d.png`).
-- Memory comes from `adb shell dumpsys meminfo` (summed PSS of the app's processes), scrolling from `adb shell dumpsys gfxinfo <package> framestats` over scripted flings.
-- In a Moksha runtime checkout, `node android/tools/bench.mjs --device <serial> --applet <id> --scenario idle|cold|journey --seconds <n>` measures CPU, memory and the time to first data. Run it before and after any change that could affect speed.
+- Memory comes from `adb -s <serial> shell dumpsys meminfo` (summed PSS of the app's processes), scrolling from `adb -s <serial> shell dumpsys gfxinfo <package> framestats` over scripted flings.
+- In a Moksha runtime checkout, `node android/tools/bench.mjs --device <serial> --package computer.nirvana.moksha.dev --applet <id> --scenario idle|cold|journey --seconds <n>` measures CPU, memory and the time to first data. Run it before and after any change that could affect speed.
 
 ## The debug log
 
@@ -94,7 +94,7 @@ Turn the applet's debug log on in Moksha's Applet info (Troubleshooting, Debug l
 adb -s <serial> exec-out run-as computer.nirvana.moksha.dev cat files/logs/<applet-id>/log-0.jsonl
 ```
 
-Use `run-as computer.nirvana.moksha` on a debug build of Moksha. Each line is one event. With the log off, nothing is recorded and nothing costs time.
+Each line is one event. With the log off, nothing is recorded and nothing costs time.
 
 | Event | Fields | Read it for |
 | --- | --- | --- |
