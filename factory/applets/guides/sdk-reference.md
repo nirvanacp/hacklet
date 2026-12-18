@@ -501,7 +501,7 @@ function PlaybackHold() {
 
 | Limit | `Limits` field | Value |
 | --- | --- | --- |
-| Website restart | `contextRestart` | Requires a foreground that declares `client.discard`. If the flag is absent or false, `restart()` returns unavailable without sending a request. A start or probe starts the 30-second retry interval for that context, even when the probe fails. |
+| Website restart | `contextRestart` | Requires a foreground that declares `client.discard`. If the flag is absent or false, `restart()` returns unavailable without sending a request. The 30-second retry interval applies after a start or a completed probe, but you can retry immediately if a cancelled probe returns `"unavailable"` without restarting anything. |
 | Contexts per applet | | No limit; `hacklet applet check` warns above 3 |
 | Watch snapshot | `pageMaxBytes` | 192 KiB of JSON; a larger list feed snapshot is sent in parts |
 | One watch update | `patchMaxBytes`, `patchRecordsMax` | 64 KiB and 200 records |
