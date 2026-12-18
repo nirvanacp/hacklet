@@ -11,7 +11,7 @@ Suppose you want to organize Hacker News stories into folders. Your applet can r
 With Node.js 24.15.0 or later, create a starter project for Hacker News.
 
 ```sh
-npx hacklet@0.0.5 applet create my-reader --origin https://news.ycombinator.com
+npx hacklet@0.0.6 applet create my-reader --origin https://news.ycombinator.com
 cd my-reader
 npm install
 ```
