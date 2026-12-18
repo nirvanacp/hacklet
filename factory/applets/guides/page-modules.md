@@ -427,6 +427,7 @@ page.net.block({ types: ["image", "media", "font"], urls: ["https://video.exampl
 An applet's websites run in Android WebView or in GeckoView, the engine of Firefox for Android. The person chooses the engine per applet in Applet info and can change it at any time; the applet's UI always runs in WebView. The same build runs on both, so module code assumes neither.
 
 - Read the DOM and the responses the tap copies, and nothing else of the page. Do not read the website's JavaScript globals, prototypes it changed, or properties it put on elements: on GeckoView the module runs in a content-script world that does not see the page's own objects.
+- GeckoView can hide `Symbol.iterator` on objects from the page. Use indexed access for DOM lists. For query parameters, use `url.searchParams.forEach((value, name) => ...)` instead of spreading `keys()`. Collect names before deleting them so adjacent parameters are all checked.
 - Data the website embeds for its own scripts is DOM too: read the element's text and parse it.
 - Do not branch on the user agent or the engine. A markup difference between the engines is a difference in the website, handled as any other variant.
 - The engines keep separate sign-ins, so the signed-out path must work on both.
