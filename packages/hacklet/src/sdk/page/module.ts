@@ -174,6 +174,8 @@ export interface PageRuntime {
     block(rule: BlockRule): void;
     /** @deprecated The types alone; use `block({ types })`. */
     block(types: BlockType[]): void;
+    /** Pause audio and video while covered. Lifting the hold never starts playback. */
+    holdMedia(on: boolean): void;
     supported: boolean;
   };
   /**

@@ -249,13 +249,14 @@ function jsonBytes(value: unknown): number | null {
 interface NativeNet {
   tap(patterns: string[], handler: (response: unknown) => void, options?: { requestBody?: boolean }): () => void;
   block(rule: { types: string[]; urls: string[] }): void;
+  holdMedia?(on: boolean): void;
 }
 
 const BLOCKABLE = new Set(["image", "media", "font"]);
 
 /** `PageRuntime.net` over the engine's bridge, or a no-op with `supported: false` without one. */
 export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
-  if (!native) return { supported: false, tap: () => () => {}, block() {} };
+  if (!native) return { supported: false, tap: () => () => {}, block() {}, holdMedia() {} };
   return {
     supported: true,
     tap(patterns, handler, options) {
@@ -273,6 +274,9 @@ export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
           console.error("Hacklet: a net.tap handler failed", error);
         }
       }, { requestBody });
+    },
+    holdMedia(on) {
+      native.holdMedia?.(on);
     },
     block(rule: BlockRule | string[]) {
       const { types = [], urls = [] } = Array.isArray(rule) ? { types: rule } : ((rule ?? {}) as BlockRule);

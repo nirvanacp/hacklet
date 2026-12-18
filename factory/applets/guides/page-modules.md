@@ -72,6 +72,7 @@ The timeline example above illustrates the passive case. For a new dynamic DOM f
 | Member | What it does |
 | --- | --- |
 | `net.tap(patterns, handler)` | Calls `handler` with a copy of each of the page's own `fetch` and `XMLHttpRequest` responses whose final URL contains one of `patterns`, plain non-empty substrings such as `"/api/timeline"`. Returns an unsubscribe. |
+| `net.holdMedia(on)` | Pauses audio and video while covered on shells that support it. |
 | `net.block(rule)` | Cancels the page's requests of `rule.types` (`"image"`, `"media"`, `"font"`) and to `rule.urls` while the website is hidden ([blocking resources](#blocking-resources)). |
 | `net.supported` | `false` on an engine without the tap and the block; both calls then do nothing. |
 | `feed(name, key?)` | The `FeedHandle` of a `feed()` reader, with `publish` and `set`. A keyed feed needs `key`; any other feed throws on one. |
@@ -405,6 +406,8 @@ What a hidden page may cost, and how to keep it idle, is in [keep the hidden pag
 
 ## Blocking resources
 
+Call `page.net.holdMedia(true)` in `start` to pause playing audio and video in the main document while the website is covered. The hold also pauses new playback, including buffered media. Revealing the website lifts the hold until the next cover. Neither reveal nor `page.net.holdMedia(false)` starts playback. The user or site can resume it. The call has no effect on older shells. Leave the hold off if a hidden player needs to keep playing.
+
 While the website is hidden it draws nothing, so cancel the downloads that only drawing uses:
 
 ```ts
@@ -416,7 +419,7 @@ page.net.block({ types: ["image", "media", "font"], urls: ["https://video.exampl
 - Moksha lifts the rule while it shows the website, and the page loads what it had skipped, so the website is complete when the person looks at it.
 - The document's own load is never cancelled, and neither is a request the page started before the rule was set.
 - Never block scripts, styles or the site's API calls: the page would stop working, and the feeds with it.
-- Do not block media a site fetches again when it fails, such as a video player that retries a segment: each failure starts another request. Leave `"media"` out of `types` for such a site and pause the hidden autoplay instead: in `start`, listen for `play` on the document in the capture phase and call `pause()` on the element unless `navigator.userActivation.isActive`.
+- Do not block media a site fetches again when it fails, such as a video player that retries a segment: each failure starts another request. Leave `"media"` out of `types` for such a site. Use `page.net.holdMedia(true)` if the player can pause while covered.
 - Never read an image's size, pixels or load state in the module: a blocked image has none.
 
 ## Website engines
